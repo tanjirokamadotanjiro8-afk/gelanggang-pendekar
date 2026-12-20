@@ -270,7 +270,8 @@ try {
   console.log('  panel:', JSON.stringify({ t1, out: t2.out, msg: t2.msg, json }));
   expect(t1.open && t1.sliders === 6, 'tombol Setel membuka Panel Setel berisi 6 penggeser');
   expect(t2.st === t1.st, 'laga Lawan CPU berhenti selama Panel Setel terbuka');
-  expect(t3.st > t2.st && !t3.open, 'laga berlanjut setelah panel ditutup');
+  // stateT kembali ke 0 saat intro berganti laga (frame 75), jadi cukup diperiksa berubah, bukan bertambah.
+  expect(t3.st !== t2.st && !t3.open, 'laga berlanjut setelah panel ditutup');
   expect(/120 ms/.test(t2.out) && t2.saved && t2.cleared, 'penggeser mengubah nilai & tersimpan; Bawaan menghapusnya');
   expect(json && json.hitstopMs.berat === 120 && json.hitstopMs.ringan === 50 && json.getaran.kekuatan === 1 && json.bufferFrame === 6 && /Hit-stop berat: 120 ms \(bawaan 90 ms\)/.test(t2.text), 'Salin Nilai menghasilkan teks + JSON semua nilai');
   await pt.close();
