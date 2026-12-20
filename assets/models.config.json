@@ -78,7 +78,7 @@
         "serangan": {
           "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
           "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
-          "light3": { "klip": "Sword_Regular_C", "mulai": 0.3, "dampak": 0.66, "akhir": 1.2 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.54, "dampak": 0.66, "akhir": 1.2 },
           "light4": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.95 },
           "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0 },
           "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 },
