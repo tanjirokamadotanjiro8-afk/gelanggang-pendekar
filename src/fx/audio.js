@@ -5,8 +5,8 @@
 const BASE = import.meta.env.BASE_URL;
 const rand = (a, b) => a + Math.random() * (b - a);
 const vary = (amt = 0.06) => 1 + (Math.random() * 2 - 1) * amt;   // variasi pitch acak ±6%
-// Jenis bunyi senjata (src/combat/data/weapons.json → bunyi). kayu = bunyi lama (tongkat, busur).
-const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas']);
+// Jenis bunyi senjata (src/combat/data/weapons.json → bunyi). kayu = bunyi lama (tongkat, busur); tiup = anak sumpit.
+const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit']);
 // Desir: [frek awal, frek akhir, lama ringan, lama berat, gain ringan, gain berat, Q]
 const WHOOSH = {
   tusuk: [1300, 4400, 0.08, 0.14, 0.18, 0.3, 1.8],
@@ -14,6 +14,7 @@ const WHOOSH = {
   bacok: [280, 1400, 0.18, 0.28, 0.3, 0.42, 1.1],
   cakar: [2400, 5600, 0.06, 0.1, 0.16, 0.26, 2.2],
   tebas: [2200, 650, 0.17, 0.27, 0.27, 0.4, 0.9],
+  sabit: [1500, 3600, 0.15, 0.24, 0.24, 0.36, 1.3],
 };
 
 export class AudioEngine {
@@ -123,11 +124,18 @@ export class AudioEngine {
   }
 
   // ---------- Efek suara ----------
-  /** Bunyi kena. bunyi = jenis senjata (weapons.json → bunyi): kayu | tusuk | sabet | bacok | cakar | tebas; kosong = kayu/ilmu. */
+  /** Bunyi kena. bunyi = jenis senjata (weapons.json → bunyi): kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup; kosong = kayu/ilmu. */
   hit(strength = 'light', bunyi = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, v = vary();
     if (strength !== 'ultimate' && METAL.has(bunyi)) { this._metalHit(t, v, strength === 'heavy', bunyi); return; }
+    if (strength !== 'ultimate' && bunyi === 'tiup') {
+      // Anak sumpit menancap: ketukan kecil yang tajam, tanpa dentum.
+      this._noiseHit(t, { freq: 3400 * v, q: 2.2, gain: 0.3, dur: 0.035 });
+      this._tone(t, { freq: 620 * v, type: 'triangle', gain: 0.22, dur: 0.05, slide: 0.7 });
+      if (strength === 'heavy') this._tone(t, { freq: 150 * v, type: 'sine', gain: 0.45, dur: 0.12, slide: 0.55 });
+      return;
+    }
     if (strength === 'light') {
       if (this._sample('hitLight')) return;
       this._noiseHit(t, { freq: 2200 * v, q: 0.8, gain: 0.55, dur: 0.07 });
@@ -189,6 +197,16 @@ export class AudioEngine {
       this._noiseHit(t + 0.028, { freq: 3900 * v, q: 2.4, gain: 0.28 * k, dur: 0.035 });
       this._tone(t, { freq: 460 * v, type: 'triangle', gain: 0.26 * k, dur: 0.05, slide: 0.6 });
       if (heavy) this._tone(t, { freq: 140 * v, type: 'sine', gain: 0.5, dur: 0.14, slide: 0.5 });
+    } else if (bunyi === 'sabit') {
+      // Celurit: sayatan melengkung yang naik lalu mengait (dua lapis desing pendek).
+      const c = this.ctx, src = c.createBufferSource(); src.buffer = this.noiseBuf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.9;
+      f.frequency.setValueAtTime(1500 * v, t); f.frequency.exponentialRampToValueAtTime(3900 * v, t + 0.09);
+      const g = c.createGain(); this._env(g, t, 0.004, 0.48 * k, 0.12);
+      src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + 0.17);
+      this._tone(t, { freq: 1620 * v, type: 'sine', gain: 0.09, dur: 0.18 });
+      this._tone(t + 0.03, { freq: 2410 * v, type: 'sine', gain: 0.05, dur: 0.12 });
+      this._tone(t, { freq: 150 * v, type: 'triangle', gain: 0.5 * k, dur: heavy ? 0.18 : 0.1, slide: 0.5 });
     } else if (bunyi === 'tebas') {
       const c = this.ctx, src = c.createBufferSource(); src.buffer = this.noiseBuf;
       const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
@@ -218,10 +236,15 @@ export class AudioEngine {
     this._tone(t, { freq: (id === 'sekar' ? 660 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
   }
 
-  /** Tangkis: bunyi = senjata penyerang. Logam (keris, kujang, golok, kerambit, mandau, rencong, badik) berdenting, kayu/ilmu beradu tumpul. */
+  /** Tangkis: bunyi = senjata penyerang. Logam (keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik. */
   block(bunyi = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, v = vary(0.05);
+    if (bunyi === 'tiup') {
+      this._tone(t, { freq: 1900 * v, type: 'triangle', gain: 0.12, dur: 0.04 });
+      this._noiseHit(t, { freq: 4600 * v, q: 2.5, gain: 0.16, dur: 0.03 });
+      return;
+    }
     if (METAL.has(bunyi)) {
       // Logam beradu: parsial inharmonik dengan dengung pendek.
       for (const [f, g, d] of [[1180, 0.16, 0.2], [1730, 0.1, 0.16], [2690, 0.06, 0.12]]) this._tone(t, { freq: f * v, gain: g, dur: d });
@@ -243,6 +266,18 @@ export class AudioEngine {
     this._tone(t, { freq: 640 * v, type: 'triangle', gain: 0.32, dur: 0.32, slide: 0.25 });
     for (const [f, g] of [[1240, 0.14], [1910, 0.08]]) this._tone(t, { freq: f * v, gain: g, dur: 0.25 });
     this._tone(t, { freq: 80 * v, gain: 0.7, dur: 0.3, slide: 0.6 });
+  }
+
+  /** Kait Tarik (Celurit): sentakan turun yang menarik. */
+  pull() {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, c = this.ctx, v = vary(0.04);
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(2600 * v, t); f.frequency.exponentialRampToValueAtTime(420 * v, t + 0.22);
+    const g = c.createGain(); this._env(g, t, 0.02, 0.32, 0.2);
+    src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + 0.3);
+    this._tone(t, { freq: 330 * v, type: 'triangle', gain: 0.18, dur: 0.2, slide: 0.5 });
   }
 
   /** Serang Balik (Keris): aksen naik singkat. */
@@ -282,6 +317,12 @@ export class AudioEngine {
     if (!this.ok) return;
     const t = this.ctx.currentTime;
     if (kind === 'rock') { this.whoosh('heavy'); this._noiseHit(t, { freq: 400 * vary(), gain: 0.2, dur: 0.08 }); }
+    else if (kind === 'dart') {
+      // Tiupan sumpit: embusan napas pendek + desis anak sumpit yang melesat.
+      this._noiseHit(t, { freq: 520 * vary(), q: 0.7, type: 'lowpass', gain: 0.35, dur: 0.07 });
+      this._noiseHit(t + 0.02, { freq: 6200 * vary(), q: 3, gain: 0.1, dur: 0.09 });
+      this._tone(t, { freq: 180 * vary(), type: 'sine', gain: 0.18, dur: 0.05, slide: 0.6 });
+    }
     else { this._tone(t, { freq: 220 * vary(), type: 'triangle', gain: 0.25, dur: 0.12, slide: 2.2 }); this._noiseHit(t, { freq: 5000, q: 1, gain: 0.12, dur: 0.12 }); }
   }
 

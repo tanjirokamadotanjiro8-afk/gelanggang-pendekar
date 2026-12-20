@@ -193,8 +193,14 @@ export class Effects {
         }
         tr.update(_t, _b, active);
       }
-      // Debu terseret saat terpental.
-      if (f.state === 'knockback' && feel.terpental.debu && Math.hypot(f.vel.x, f.vel.z) > 1.5 && Math.random() < 0.6 * (this.quality + 1) / 3) {
+      // Diperlambat anak sumpit: bintik pucat (warna jejak sumpit) turun pelan di sekitar badan.
+      if (f.lambat > 0 && Math.random() < 0.4 * (this.quality + 1) / 3) {
+        const a = Math.random() * Math.PI * 2;
+        this.add.emit({ pos: { x: f.pos.x + Math.cos(a) * 0.4, y: f.pos.y + 0.25 + Math.random() * 1.3, z: f.pos.z + Math.sin(a) * 0.4 }, vel: { x: 0, y: -0.7, z: 0 }, life: 0.55, size: 0.1, endSize: 0.02, color: f.lambatWarna ?? 0xe3ebc8, alpha: 0.8 });
+      }
+      // Debu terseret saat terpental atau ditarik (Kait Tarik celurit: terhuyung sambil meluncur).
+      const dragged = f.state === 'knockback' || (f.state === 'stagger' && f.lastPull);
+      if (dragged && feel.terpental.debu && Math.hypot(f.vel.x, f.vel.z) > 1.5 && Math.random() < 0.6 * (this.quality + 1) / 3) {
         this.dust.emit({ pos: { x: f.pos.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: f.pos.z + (Math.random() - 0.5) * 0.3 }, vel: { x: -f.vel.x * 0.1, y: 0.8, z: -f.vel.z * 0.1 }, life: 0.5, size: 0.22, endSize: 0.55, color: 0xc8a070, alpha: 0.5, drag: 2 });
       }
       // Perisai Cadas
