@@ -1,0 +1,128 @@
+// Lawan CPU dengan 3 tingkat kesulitan. Menghasilkan input virtual yang sama dengan pemain.
+export const DIFFICULTY = {
+  mudah:  { label: 'Mudah',  reaction: 26, block: 0.18, parry: 0.0,  aggression: 0.35, comboLen: 2, cancel: 0.0, ranged: 0.15, jump: 0.01, ult: 0.4, whiffPunish: 0.1 },
+  sedang: { label: 'Sedang', reaction: 15, block: 0.45, parry: 0.12, aggression: 0.6,  comboLen: 3, cancel: 0.35, ranged: 0.35, jump: 0.02, ult: 0.8, whiffPunish: 0.4 },
+  sulit:  { label: 'Sulit',  reaction: 8,  block: 0.7,  parry: 0.35, aggression: 0.82, comboLen: 4, cancel: 0.8, ranged: 0.5,  jump: 0.02, ult: 1.0, whiffPunish: 0.85 },
+};
+
+export class CpuController {
+  constructor(level = 'sedang', seed = Math.random()) {
+    this.p = DIFFICULTY[level] || DIFFICULTY.sedang;
+    this.t = 0;
+    this.plan = 'approach';
+    this.planT = 0;
+    this.strafe = Math.random() < 0.5 ? 1 : -1;
+    this.comboPressed = 0;
+    this.blocking = 0;
+    this.seenAttackFrame = -1;
+    this.reactQueue = [];
+    this.rnd = mulberry(Math.floor(seed * 1e9));
+  }
+
+  /** Mengembalikan {wx, wz, mag, pressed, blockHeld} */
+  think(me, opp) {
+    const r = this.rnd, p = this.p;
+    this.t++;
+    const out = { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false };
+    const dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const tx = dx / dist, tz = dz / dist;
+
+    // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
+    const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.move?.startup ?? 0)) || opp.state === 'ultimate';
+    if (oppAttacking && this.seenAttackFrame !== opp.buffer.frame - opp.stateFrame) {
+      this.seenAttackFrame = opp.buffer.frame - opp.stateFrame;
+      const willBlock = r() < p.block && dist < 4.5;
+      const willParry = willBlock && r() < p.parry;
+      const delay = Math.max(1, Math.round(p.reaction * (0.7 + r() * 0.6)));
+      this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: opp.move?.startup ?? 10 });
+    }
+    // Serangan jarak jauh lawan
+    if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1 && r() < p.block * 0.8) {
+      this.reactQueue.push({ at: this.t + Math.round(p.reaction * 0.8), kind: 'block', startup: 18 });
+    }
+    for (const q of this.reactQueue) {
+      if (q.at === this.t && me.actionable) {
+        if (q.kind === 'block') this.blocking = q.startup + 14;
+        else if (q.kind === 'parry') { this.blocking = 16; out.pressed.push('block'); }
+      }
+    }
+    this.reactQueue = this.reactQueue.filter((q) => q.at >= this.t);
+
+    if (this.blocking > 0) {
+      this.blocking--;
+      if (this.blocking === 0 || opp.state === 'parried') this.blocking = 0;
+      out.blockHeld = this.blocking > 0;
+      if (out.blockHeld && me.state !== 'block' && me.state !== 'blockstun' && !out.pressed.includes('block')) out.pressed.push('block');
+      if (out.blockHeld) return out;
+    }
+
+    // Lanjutkan rantai serangan.
+    if (me.state === 'attack' && me.moveId?.startsWith('light')) {
+      const idx = parseInt(me.moveId.slice(5), 10);
+      if (me.hitConfirmed && r() < p.cancel && me.meter >= 100 && idx >= 2) out.pressed.push('jurus');
+      else if (idx < p.comboLen && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
+      return out;
+    }
+    if (!me.actionable) return out;
+
+    // Hukum lawan yang terhuyung/meleset.
+    const oppVulnerable = opp.state === 'parried' || (opp.state === 'attack' && opp.stateFrame > (opp.move?.startup ?? 0) + (opp.move?.active ?? 0) && !opp.hitConfirmed);
+    if (oppVulnerable && dist < 2.2 && r() < p.whiffPunish) { out.pressed.push(r() < 0.5 ? 'heavy' : 'light'); return out; }
+
+    // Pamungkas
+    if (me.meter >= 300 && dist < (me.moves.ultimate.range * 0.8) && !opp.invulnerable && r() < p.ult * 0.05) { out.pressed.push('ultimate'); return out; }
+
+    this.planT--;
+    if (this.planT <= 0) {
+      const roll = r();
+      if (dist > 6) this.plan = roll < p.ranged ? 'ranged' : 'approach';
+      else if (dist > 2.2) this.plan = roll < p.aggression ? 'approach' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
+      else this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.2 ? 'retreat' : 'strafe';
+      this.planT = 15 + Math.floor(r() * 30);
+      if (r() < 0.3) this.strafe *= -1;
+    }
+
+    switch (this.plan) {
+      case 'approach':
+        out.wx = tx; out.wz = tz; out.mag = dist > 5 ? 1 : 0.7;
+        if (dist < 1.9) { this.plan = 'attack'; }
+        if (r() < p.jump) out.pressed.push('jump');
+        break;
+      case 'strafe':
+        out.wx = -tz * this.strafe + tx * 0.2; out.wz = tx * this.strafe + tz * 0.2; out.mag = 0.6;
+        break;
+      case 'retreat':
+        out.wx = -tx; out.wz = -tz; out.mag = 0.6;
+        break;
+      case 'ranged':
+        if (me.def.id === 'sekar' && me.meter >= 100 && r() < 0.5) { out.pressed.push('jurus'); this.planT = 0; }
+        else if (me.cooldowns.ranged <= 0) { out.wx = -tx; out.wz = -tz; out.mag = 0.6; out.pressed.push('jurus'); this.planT = 0; }
+        else { out.wx = tx; out.wz = tz; out.mag = 1; }
+        break;
+      case 'attack':
+        if (dist > 2.3) { out.wx = tx; out.wz = tz; out.mag = 0.8; break; }
+        {
+          const roll = r();
+          if (roll < 0.62) out.pressed.push('light');
+          else if (roll < 0.85) out.pressed.push('heavy');
+          else if (me.meter >= 100) out.pressed.push('jurus');
+          else out.pressed.push('light');
+        }
+        this.planT = 20 + Math.floor(r() * 20);
+        this.plan = 'wait';
+        break;
+      default: break;
+    }
+    return out;
+  }
+}
+
+function mulberry(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
