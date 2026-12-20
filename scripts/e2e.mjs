@@ -1,6 +1,7 @@
 // Uji e2e: bangun → sajikan dist/ → buka di Chrome (puppeteer-core, $CHROME_PATH).
-// 1) Layar judul & gaya; model karakter & cadangan placeholder. 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, Panel Setel).
-// 3) Satu ronde CPU vs CPU berjalan sampai selesai, tanpa error konsol.
+// 1) Layar judul & gaya; model karakter & cadangan placeholder; tiap senjata di tangan; layar Pilih Senjata.
+// 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, properti senjata, Panel Setel).
+// 3) Satu ronde CPU vs CPU (senjata acak) berjalan sampai selesai, tanpa error konsol.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,6 +12,12 @@ const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const PORT = 4173 + Math.floor(Math.random() * 500);
 const SHOTS = process.env.SHOTS === '1';
 const OUT = 'test-output';
+// Daftar senjata dari data (id, kelas, tulang, varian, jumlah serangan ringan kelasnya).
+const WEAPONS = JSON.parse(readFileSync('src/combat/data/weapons.json', 'utf8'));
+const WLIST = WEAPONS.senjata.flatMap((w) => (w.model?.varian?.length ? w.model.varian : [{ id: null }]).map((v) => ({
+  id: w.id, k: v.id, nama: w.nama, info: w.info, tulang: w.tulang,
+  lights: Object.keys(WEAPONS.kelas[w.kelas].serangan).filter((x) => /^light\d+$/.test(x)).length,
+})));
 
 if (!process.env.SKIP_BUILD) execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_BASE: './' } });
 // Server statis kecil untuk dist/ (tanpa proses tambahan).
@@ -92,6 +99,29 @@ try {
     ok(r.tongkat === 'hand_r' && r.busur === 'hand_l', 'tongkat di tulang hand_r, busur di tulang hand_l');
     ok(['light1', 'light2', 'light3', 'light4', 'heavy', 'air'].every((k) => r.hitbox.includes(k) && r.hitbox2.includes(k)), 'hitbox serangan jarak dekat dari posisi tulang');
     ok(r.kalah === 'Fixing_Kneeling', 'keadaan kalah memakai klip kalah');
+    // Tiap senjata (dan tiap varian keris): di tulang tangan, ≤ 1.500 segitiga, kapsul hitbox sepanjang bilah dari tulang.
+    const wr = await pq.evaluate((wl) => {
+      const g = window.__game;
+      const boneOf = (o) => { while (o && !o.isBone) o = o.parent; return o?.name; };
+      return wl.map(({ id, k }) => {
+        g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'training', diff: 'mudah', s1: id, k1: k });
+        const r = g.f1.rig, m = g.f1.moves, V = r.root.position.constructor;
+        const melee = Object.keys(m).filter((x) => /^(light\d+|heavy|air)$/.test(x));
+        const L = r.weaponTip.getWorldPosition(new V()).distanceTo(r.weaponBase.getWorldPosition(new V()));
+        return {
+          id, k, senjata: g.f1.weaponId, varian: g.f1.weaponVariant, bone: boneOf(r.weaponTip), tris: r.weaponTris,
+          // baris kapsul senjata = 6 angka; tendangan (busur) = bola 3 angka di ujung kaki
+          lights: melee.filter((x) => x.startsWith('light')).length, hb: melee.filter((x) => (r.hitboxTable?.[x] || []).length === 3 && [3, 6].includes(r.hitboxTable[x][0].length)).length,
+          melee: melee.length, L: +L.toFixed(3), panjang: m.light1.hitbox.panjang,
+        };
+      });
+    }, WLIST);
+    console.log('  senjata (model):', JSON.stringify(wr));
+    for (const [i, w] of WLIST.entries()) {
+      const x = wr[i];
+      ok(x.senjata === w.id && (w.k == null || x.varian === w.k) && x.bone === w.tulang && x.tris <= 1500 && x.lights === w.lights && x.hb === x.melee && Math.abs(x.L - x.panjang) < 0.03,
+        `${w.nama}${w.k ? ` (${w.k})` : ''}: di tulang ${x.bone}, ${x.tris} segitiga, ${x.lights} serangan ringan, kapsul hitbox ${x.panjang} m dari tulang`);
+    }
     await pq.close();
 
     // Cadangan: bila berkas .glb tidak ada, karakter placeholder prosedural dipakai.
@@ -111,7 +141,78 @@ try {
     });
     ok(fb.karakter.raka === 'placeholder' && fb.karakter.sekar === 'placeholder' && !fb.model[0] && !fb.model[1] && fb.tip && fb.mode === 'fight' && !fbErrors.length,
       `tanpa berkas model → karakter placeholder tetap jalan ${fbErrors.length ? JSON.stringify(fbErrors) : ''}`);
+    const pw = await pf.evaluate((wl) => {
+      const g = window.__game;
+      return wl.map(({ id, k }) => {
+        g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'training', diff: 'mudah', s1: id, k1: k });
+        const r = g.f1.rig; let o = r.weaponTip, hand = null;
+        for (; o; o = o.parent) { if (o === r.j.handR) hand = 'hand_r'; else if (o === r.j.handL) hand = 'hand_l'; }
+        return { id, hand, tris: r.weaponTris };
+      });
+    }, WLIST);
+    ok(pw.every((x, i) => x.hand === WLIST[i].tulang && x.tris <= 1500), `senjata di tangan karakter placeholder: ${pw.map((x) => `${x.id}→${x.hand}`).join(', ')}`);
     await pf.close();
+  }
+
+  // 1c) Layar Pilih Senjata: judul → pilih karakter → pilih senjata (pratinjau 3D berputar) → arena → laga. CPU memilih acak.
+  {
+    const ps = await openPage('');
+    await ps.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
+    const click = (txt) => ps.evaluate((txt) => {
+      const b = [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === txt);
+      if (b) b.click();
+      return !!b;
+    }, txt);
+    const nav = [await click('Lawan CPU'), await click('Lanjut'), await click('Pilih Senjata')];
+    await ps.waitForFunction(() => document.querySelector('.screen.wsel') && window.__weaponPreview?.frames > 3, { timeout: 15000 });
+    const ui = [];
+    for (const w of WLIST.filter((x) => !x.k || x.k === 'lurus')) {
+      const r = await ps.evaluate(async (id) => {
+        document.querySelector(`.wcard[data-id="${id}"]`).click();
+        const f0 = window.__weaponPreview.frames;
+        await new Promise((res) => setTimeout(res, 400));
+        const q = (sel) => document.querySelector(`.screen.wsel ${sel}`);
+        return {
+          id: window.__weaponPreview.id, nama: q('h3').textContent, asal: q('.asal').textContent, info: q('.txt').textContent,
+          bars: [...document.querySelectorAll('.wbar')].map((b) => [b.children[0].textContent, parseFloat(b.querySelector('i').style.width)]),
+          varian: [...document.querySelectorAll('.wvar button')].map((b) => b.dataset.v), tris: window.__weaponPreview.tris, spin: window.__weaponPreview.frames > f0,
+        };
+      }, w.id);
+      ui.push(r);
+      if (SHOTS) await ps.screenshot({ path: `${OUT}/senjata-${w.id}.png` });
+    }
+    console.log('  pilih senjata:', JSON.stringify(ui.map(({ info, ...x }) => x)));
+    const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
+    ok(nav.every(Boolean), 'alur: Lawan CPU → Lanjut → Pilih Senjata');
+    ok(ui.every((u, i) => { const w = WLIST.filter((x) => !x.k || x.k === 'lurus')[i]; return u.id === w.id && u.nama === w.nama && u.info === w.info && u.asal.length > 3; }), 'tiap senjata: nama, asal, dan teks info dari weapons.json');
+    ok(ui.every((u) => u.bars.map((b) => b[0]).join() === 'Jangkauan,Kecepatan,Kekuatan' && u.bars.every((b) => b[1] > 0 && b[1] <= 100)), '3 bar statistik: jangkauan, kecepatan, kekuatan');
+    ok(ui.every((u) => u.spin && u.tris > 0 && u.tris <= 1500), 'pratinjau 3D berputar untuk tiap senjata (≤ 1.500 segitiga)');
+    ok(ui.find((u) => u.id === 'keris')?.varian.join() === 'lurus,luk5,luk7', 'keris: varian lurus, luk 5, luk 7');
+    // pilih keris luk 7 → arena → mulai: P1 memakai keris luk 7, CPU memakai senjata acak yang sah
+    const fight = await ps.evaluate(async () => {
+      document.querySelector('.wcard[data-id="keris"]').click();
+      document.querySelector('.wvar button[data-v="luk7"]').click();
+      await new Promise((res) => setTimeout(res, 300));
+      const prev = window.__weaponPreview.variant;
+      [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === 'Pilih Arena').click();
+      [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === 'Mulai!').click();
+      await new Promise((res) => setTimeout(res, 500));
+      const g = window.__game;
+      return { prev, mode: g.mode, w1: g.f1.weaponId, k1: g.f1.weaponVariant, w2: g.f2.weaponId, hud: document.querySelector('.pbar .wpn')?.textContent, freed: window.__weaponPreview === null };
+    });
+    console.log('  laga:', JSON.stringify(fight));
+    ok(fight.prev === 'luk7' && fight.mode === 'fight' && fight.w1 === 'keris' && fight.k1 === 'luk7' && WLIST.some((w) => w.id === fight.w2) && fight.freed,
+      `laga dimulai dengan keris luk 7 (CPU: ${fight.w2}); pratinjau dilepas`);
+    // CPU memilih acak: beberapa kali melewati layar pilih karakter
+    const cpu = await ps.evaluate(async () => {
+      const g = window.__game, seen = [];
+      const btn = (t) => [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === t);
+      for (let i = 0; i < 12; i++) { g.showSelect('vs'); btn('Lanjut').click(); btn('Pilih Senjata').click(); seen.push(g.matchCfg.s2); }
+      g.showTitle();
+      return seen;
+    });
+    ok(new Set(cpu).size >= 2 && cpu.every((id) => WLIST.some((w) => w.id === id)), `CPU memilih senjata secara acak (${[...new Set(cpu)].join(', ')})`);
+    await ps.close();
   }
 
   // 2) Mekanik pertarungan (deterministik, langkah logika dipanggil langsung)
@@ -120,8 +221,8 @@ try {
   const mech = await pm.evaluate(() => {
     const g = window.__game;
     const R = {};
-    const setup = (p1 = 'raka', p2 = 'sekar') => {
-      g.startMatch({ p1, p2, mode: 'training', diff: 'sedang' });
+    const setup = (p1 = 'raka', p2 = 'sekar', s1 = null, s2 = null) => {
+      g.startMatch({ p1, p2, mode: 'training', diff: 'sedang', s1, s2 });
       g.f1.reset(-0.7, 0, Math.PI / 2); g.f2.reset(0.7, 0, -Math.PI / 2);
       g.f1.meter = 300; g.hitstopMs = 0; g.slow = null;
       g.cpu2 = null;
@@ -137,7 +238,8 @@ try {
     };
     const resetTune = () => document.querySelector('.tune [data-act="reset"]').click();
     const hits = [];
-    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs }));
+    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs, bunyi: e.bunyi, counter: e.counter, trip: e.trip, dmg: e.dmg }));
+    let guardBreaks = 0; g.on('guardBreak', () => guardBreaks++);
     let anticip = 0; g.on('anticipate', () => anticip++);
     // a) rantai ringan 4 pukulan: semuanya terhuyung, hit-stop 50 ms
     setup();
@@ -211,6 +313,39 @@ try {
     let logic = 0; g.hitstopMs = 0;
     for (let i = 0; i < 90; i++) { const b = g.f1.buffer.frame; g.frame(1 / 60); logic += g.f1.buffer.frame - b; }
     R.slow.logicSteps = logic; R.slow.done = g.slow === null && g.camera.focus === null;
+    // k) Senjata: rantai ringan penuh, bunyi per jenis senjata, dan properti khusus
+    const chain = (s1, last) => {
+      setup('raka', 'sekar', s1); hits.length = 0;
+      const seen = [];
+      for (let i = 0; i < 100; i++) {
+        if (i % 3 === 0 && g.f1.moveId !== last) { press('light'); release('light'); }
+        steps(1);
+        if (g.f1.state === 'attack' && seen[seen.length - 1] !== g.f1.moveId) seen.push(g.f1.moveId);
+      }
+      return { seen: seen.join(','), hits: hits.length, bunyi: [...new Set(hits.map((h) => h.bunyi))].join() };
+    };
+    R.keris = chain('keris', 'light4');
+    R.golok = chain('golok', 'light3');
+    R.kujang = chain('kujang', 'light4');
+    // keris: tusukan yang mengenai lawan saat lawan sedang menyerang → serang balik (+30%)
+    setup('raka', 'sekar', 'keris'); hits.length = 0;
+    press('light'); release('light'); steps(1);
+    g.f2.startMove('light1', g.f1); steps(g.f1.ph.st + 1);
+    R.counter = hits.length ? { counter: hits[0].counter, dmg: hits[0].dmg, base: g.f1.moves.light1.damage } : null;
+    // kujang: serangan berat = kaitan yang menjatuhkan lawan
+    setup('raka', 'sekar', 'kujang'); hits.length = 0;
+    press('heavy'); release('heavy');
+    const trip = [];
+    for (let i = 0; i < 120; i++) { steps(1); if (trip[trip.length - 1] !== g.f2.state) trip.push(g.f2.state); }
+    R.trip = { hit: hits[0]?.trip, states: trip.join('>') };
+    // golok: serangan berat memecah tangkisan
+    setup('raka', 'sekar', 'golok'); guardBreaks = 0;
+    g.cpu2 = { think: () => ({ wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: true }) };
+    g.f2.setState('block'); steps(20);
+    press('heavy'); release('heavy');
+    let gb = null; for (let i = 0; i < 60 && !gb; i++) { steps(1); if (g.f2.state === 'parried') gb = g.f2.stun; }
+    R.guardBreak = { events: guardBreaks, stun: gb };
+    g.cpu2 = null;
     // h) Sekar: Panah Rasi menembakkan 3 panah
     setup('sekar', 'raka'); g.f1.reset(-5, 0, Math.PI / 2); g.f2.reset(5, 0, -Math.PI / 2); g.f1.meter = 100;
     press('jurus'); release('jurus'); steps(g.f1.moves.jurus.startup + 2);
@@ -235,6 +370,12 @@ try {
   expect(Math.abs(mech.frozen[0] - 3) <= 1 && Math.abs(mech.frozen[1] - 6) <= 1 && Math.abs(mech.frozen[2] - 9) <= 1, `hit-stop nyata 50/90/150 ms ≈ ${mech.frozen.join('/')} frame`);
   expect(mech.slow.scale === 0.3 && mech.slow.focus && mech.slow.logicSteps > 20 && mech.slow.logicSteps < 60 && mech.slow.done, `pukulan penentu: gerak lambat (${mech.slow.logicSteps} langkah dalam 90 frame) lalu normal`);
   expect(mech.arrows === 3, 'Panah Rasi menembakkan 3 panah');
+  expect(mech.keris.seen === 'light1,light2,light3,light4' && mech.keris.hits === 4 && mech.keris.bunyi === 'tusuk', `keris: kombo 4 tusukan, bunyi tusuk (${JSON.stringify(mech.keris)})`);
+  expect(mech.kujang.seen === 'light1,light2,light3,light4' && mech.kujang.hits === 4 && mech.kujang.bunyi === 'sabet', `kujang: kombo 4 sabetan, bunyi sabet (${JSON.stringify(mech.kujang)})`);
+  expect(mech.golok.seen === 'light1,light2,light3' && mech.golok.hits === 3 && mech.golok.bunyi === 'bacok', `golok: kombo 3 bacokan, bunyi bacok (${JSON.stringify(mech.golok)})`);
+  expect(mech.counter?.counter === true && mech.counter.dmg === Math.round(mech.counter.base * 1.3), `keris: serang balik saat lawan menyerang (+30%: ${JSON.stringify(mech.counter)})`);
+  expect(mech.trip.hit === true && /launch>knockdown/.test(mech.trip.states), `kujang: kaitan menjatuhkan lawan (${mech.trip.states})`);
+  expect(mech.guardBreak.events === 1 && mech.guardBreak.stun >= 40, `golok: serangan berat memecah tangkisan (${JSON.stringify(mech.guardBreak)})`);
   await pm.close();
 
   // 2b) Panel Setel: tombol kecil membuka panel, laga berhenti selama panel terbuka, Salin Nilai.
@@ -245,7 +386,10 @@ try {
   const tuneBtn = await pt.evaluateHandle(() => [...document.querySelectorAll('.toolbar .tbtn')].find((b) => b.textContent === 'Setel'));
   await tuneBtn.click();
   await new Promise((r) => setTimeout(r, 200));
-  const t1 = await pt.evaluate(() => ({ open: !!document.querySelector('.tune.open'), sliders: document.querySelectorAll('.tune input[type=range]').length, st: window.__game.stateT }));
+  const t1 = await pt.evaluate(() => ({
+    open: !!document.querySelector('.tune.open'), sliders: document.querySelectorAll('.tune input[data-path]').length, st: window.__game.stateT,
+    wsel: document.querySelector('.tune-wsel')?.value, w1: window.__game.f1.weaponId, wsliders: [...document.querySelectorAll('.tune input[data-senjata]')].map((i) => i.dataset.senjata),
+  }));
   await new Promise((r) => setTimeout(r, 600));
   if (SHOTS) await pt.screenshot({ path: `${OUT}/panel-setel.png` });
   const t2 = await pt.evaluate(async () => {
@@ -254,21 +398,34 @@ try {
     const el = document.querySelector('.tune input[data-path="hitstopMs.berat"]');
     el.value = '120'; el.dispatchEvent(new Event('input', { bubbles: true }));
     const out = el.closest('.tune-row').querySelector('output').textContent;
+    // senjata P1: kerusakan 1,2× → serangan P1 ikut berubah
+    const base = g.f1.moves.light1.damage;
+    const ew = document.querySelector('.tune input[data-senjata="kerusakan"]');
+    ew.value = '1.2'; ew.dispatchEvent(new Event('input', { bubbles: true }));
+    const wdmg = [base, g.f1.moves.light1.damage];
     document.querySelector('.tune [data-act="copy"]').click();
     await new Promise((r) => setTimeout(r, 300));
     const text = document.querySelector('.tune textarea').value;
     const copyMsg = document.querySelector('.tune-msg').textContent;
     const saved = localStorage.getItem('gp.setel');
+    const wsaved = localStorage.getItem('gp.setel.senjata');
     document.querySelector('.tune [data-act="reset"]').click();
-    return { st, out, text, saved: !!saved, cleared: localStorage.getItem('gp.setel') === null, msg: copyMsg };
+    return {
+      st, out, text, saved: !!saved && !!wsaved, cleared: localStorage.getItem('gp.setel') === null && localStorage.getItem('gp.setel.senjata') === null,
+      msg: copyMsg, wdmg, wback: g.f1.moves.light1.damage,
+    };
   });
   await pt.evaluate(() => document.querySelector('.tune [data-act="close"]').click());
   await new Promise((r) => setTimeout(r, 600));
   const t3 = await pt.evaluate(() => ({ open: !!document.querySelector('.tune.open'), st: window.__game.stateT }));
-  let json = null;
-  try { json = JSON.parse(t2.text.split('JSON rasa-pukulan: ')[1]); } catch { /* diperiksa di bawah */ }
+  let json = null, wjson = null;
+  try { json = JSON.parse(t2.text.split('JSON rasa-pukulan: ')[1].split('\n')[0]); } catch { /* diperiksa di bawah */ }
+  try { wjson = JSON.parse(t2.text.split('JSON senjata: ')[1]); } catch { /* diperiksa di bawah */ }
   console.log('  panel:', JSON.stringify({ t1, out: t2.out, msg: t2.msg, json }));
-  expect(t1.open && t1.sliders === 6, 'tombol Setel membuka Panel Setel berisi 6 penggeser');
+  expect(t1.open && t1.sliders === 6, 'tombol Setel membuka Panel Setel berisi 6 penggeser rasa pukulan');
+  expect(t1.wsel === t1.w1 && ['kecepatan', 'kerusakan', 'jangkauan'].every((k) => t1.wsliders.includes(k)), `Panel Setel: bagian senjata P1 (${t1.wsel}: ${t1.wsliders.join(', ')})`);
+  expect(Math.abs(t2.wdmg[1] - t2.wdmg[0] * 1.2) <= 1 && t2.wback === t2.wdmg[0], `penggeser kerusakan senjata mengubah serangan (${t2.wdmg.join(' → ')}), Bawaan memulihkan (${t2.wback})`);
+  expect(wjson && wjson[t1.w1]?.kerusakan === 1.2 && /Senjata \(weapons\.json\):/.test(t2.text), 'Salin Nilai menyertakan statistik senjata + JSON senjata');
   expect(t2.st === t1.st, 'laga Lawan CPU berhenti selama Panel Setel terbuka');
   // stateT kembali ke 0 saat intro berganti laga (frame 75), jadi cukup diperiksa berubah, bukan bertambah.
   expect(t3.st !== t2.st && !t3.open, 'laga berlanjut setelah panel ditutup');

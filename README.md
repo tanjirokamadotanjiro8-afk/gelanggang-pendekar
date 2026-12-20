@@ -14,12 +14,12 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 
 | Mode | Isi |
 |---|---|
-| **Lawan CPU** | Pilih pendekar, lawan CPU (Mudah / Sedang / Sulit), arena. Menang 2 ronde, 99 detik per ronde. |
+| **Lawan CPU** | Pilih pendekar, lawan CPU (Mudah / Sedang / Sulit), **senjata**, arena. Menang 2 ronde, 99 detik per ronde. CPU memilih senjata secara acak. |
 | **Latihan** | Lawan diam, angka kerusakan tampil di layar, nyawa lawan pulih sendiri, Tenaga Anda terisi bila diam. |
-| **Tonton CPU vs CPU** | Dua CPU bertarung — untuk melihat jurus dan menguji. |
+| **Tonton CPU vs CPU** | Dua CPU bertarung dengan senjata acak — untuk melihat jurus dan menguji. |
 
 ### Sistem pertarungan
-- **Serangan ringan** berantai 4 pukulan (tekan beruntun); setiap pukulan ringan membuat lawan **terhuyung**.
+- **Serangan ringan** berantai (tekan beruntun; 4 pukulan, golok 3); setiap pukulan ringan membuat lawan **terhuyung**. Serangan ringan & berat ditentukan oleh **senjata** (lihat [Senjata Nusantara](#senjata-nusantara)).
 - **Serangan berat**: ancang-ancang terlihat (pose ditahan sesaat, senjata berkilau), lawan **terpental**. **Pamungkas** membuat lawan **terlempar**, jatuh, lalu **bangun**.
 - **Cancel**: bila serangan ringan **kena**, langsung tekan **Jurus** (atau Berat) untuk memotong sisa gerakannya.
 - **Input buffer 6 frame**: tombol yang ditekan sedikit lebih awal tetap tercatat (jumlah frame bisa diubah di Panel Setel).
@@ -29,7 +29,7 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 
 ### Rasa pukulan
 
-Semua nilai bawaan ada di **`src/combat/data/rasa-pukulan.json`**. Setiap serangan punya **kelas** (`ringan` / `berat` / `pamungkas`) di data karakter, dan kelas itulah yang menentukan rasanya:
+Semua nilai bawaan ada di **`src/combat/data/rasa-pukulan.json`**. Setiap serangan punya **kelas** (`ringan` / `berat` / `pamungkas`) di data senjata dan data pendekar, dan kelas itulah yang menentukan rasanya:
 
 | | Ringan (Serang ×4, tendangan jatuh, serangan jarak jauh) | Berat (Berat, Panah Rasi) | Pamungkas |
 |---|---|---|---|
@@ -57,15 +57,35 @@ Tombol kecil **Setel** di pojok kanan atas (keyboard: **T**) membuka panel pengg
 
 - Perubahan langsung berlaku dan tersimpan **di perangkat itu saja**. **Bawaan** mengembalikan nilai dari file data.
 - Selama panel terbuka, laga Lawan CPU / Latihan berhenti sementara; di mode Tonton laga tetap berjalan agar perubahan bisa langsung dilihat.
-- **Salin Nilai** menyalin semua nilai sebagai teks (ringkasan + satu baris `JSON rasa-pukulan: {...}`). Bila HP menolak menyalin otomatis, teks tampil di bawah tombol — tekan lama lalu Salin. Tempel teks itu di sesi berikutnya agar nilainya ditulis ke `rasa-pukulan.json`.
+- Bagian **Senjata** di panel (pilihan senjata; saat laga terbuka pada senjata P1): **Kecepatan** (0,6–1,6×), **Kerusakan** (0,5–1,8×), **Jangkauan** (±40%, model & kapsul hitbox ikut memanjang), dan properti khususnya (bonus Serang Balik keris, tinggi Kaitan kujang, lama Pecah Tangkis golok). Berlaku untuk petarung yang memakai senjata itu.
+- **Salin Nilai** menyalin semua nilai sebagai teks (ringkasan + baris `JSON rasa-pukulan: {...}` dan `JSON senjata: {...}`). Bila HP menolak menyalin otomatis, teks tampil di bawah tombol — tekan lama lalu Salin. Tempel teks itu di sesi berikutnya agar nilainya ditulis ke `rasa-pukulan.json` dan `weapons.json`.
 
 ### Pendekar
-| Pendekar | Senjata & ilmu | Jurus (1 bar) | Jarak jauh | Pamungkas (3 bar) |
+| Pendekar | Senjata bawaan & ilmu | Jurus (1 bar) | Jarak jauh | Pamungkas (3 bar) |
 |---|---|---|---|---|
 | **Raka Wisesa** — Perguruan Watu Ruas (cokelat-hijau) | Tongkat bambu, ilmu batu | **Perisai Cadas**: gelombang kejut + lapisan batu (zirah, kerusakan masuk 30%, menahan proyektil) | **Serpih Batu** | **Gempa Tujuh Lapis** |
-| **Sekar Lintang** — Perguruan Rasi Perak (biru-perak) | Busur, ilmu cahaya bintang | **Panah Rasi**: 3 panah menyebar | **Panah Tunggal** | **Hujan Bintang** |
+| **Sekar Lintang** — Perguruan Rasi Perak (biru-perak) | Busur, ilmu cahaya bintang | **Panah Rasi**: 3 panah cahaya menyebar | **Panah Tunggal** (panah cahaya) | **Hujan Bintang** |
 | Bara Geni (menyusul) | Rantai berbandul, ilmu api | – | – | – |
 | Nyi Kabut (menyusul) | Selendang besi, ilmu kabut | – | – | – |
+
+Jurus, serangan jarak jauh, dan Pamungkas milik pendekar, bukan milik senjata, jadi tetap sama dengan senjata apa pun. Panah Sekar adalah **panah cahaya** (ilmu) yang muncul dari tangan, bukan anak panah dari busur.
+
+### Senjata Nusantara
+
+Setelah memilih pendekar, layar **Pilih Senjata** menampilkan pratinjau 3D yang berputar, nama, asal, teks info, 3 bar statistik (**jangkauan**, **kecepatan**, **kekuatan**), dan properti khusus. Senjata bawaan diberi tanda *Bawaan*. Senjata hanya menentukan **serangan ringan dan berat** (jangkauan, kecepatan, kerusakan, kombo); semua data di **`src/combat/data/weapons.json`**.
+
+| Senjata | Kelas · asal | Jangkauan | Kecepatan | Kerusakan | Kombo ringan | Khusus | Bunyi |
+|---|---|---|---|---|---|---|---|
+| **Tongkat Bambu** (bawaan Raka) | Tongkat · Nusantara | 1,48 m | 1,00× | 1,00× | 4 | – | kayu |
+| **Busur Perak** (bawaan Sekar) | Busur · Nusantara | 0,65 m | 1,00× | 1,00× | 4 (dengan tendangan) | – | kayu |
+| **Keris** (lurus, luk 5, luk 7) | Belati · Jawa | 0,40 m | 1,25× (cepat) | 0,85× | 4 tusukan | **Serang Balik**: +30% bila mengenai lawan yang sedang menyerang | tusuk |
+| **Kujang** | Bilah kait · Sunda, Jawa Barat | 0,36 m | 1,00× | 1,00× | 4 sabetan | **Kaitan**: serangan berat mengait dan menjatuhkan lawan | sabet |
+| **Golok** | Parang · Jawa Barat, Banten, Betawi | 0,48 m | 0,85× (lambat) | 1,30× | 3 bacokan | **Pecah Tangkis**: serangan berat yang ditangkis membuat lawan terbuka 50 frame | bacok |
+
+- Model senjata dibuat lewat kode (Shape, ExtrudeGeometry, LatheGeometry), 192–872 segitiga, cel-shading + garis tepi seperti petarung. Keris: bilah sempit dengan pangkal lebar yang asimetris (ganja), pamor keperakan berlapis (tekstur prosedural), hulu sedikit melengkung, varian lurus / luk 5 / luk 7. Kujang: bilah pipih melengkung dengan perut menonjol, ujung lancip, lekukan bergerigi di punggung, lubang kecil di badan bilah, gagang pendek. Golok: bilah tebal bermata satu yang melebar ke ujung, ujung sedikit melengkung, gagang kayu.
+- Senjata dipasang di tulang tangan model (`hand_r`; busur di `hand_l`) atau di tangan karakter placeholder. Kapsul hitbox sepanjang bilah.
+- Jejak senjata: warna logam/kayu senjata (`warnaJejak`); senjata bawaan memakai warna cahaya ilmu pendekar.
+- Bunyi prosedural per jenis senjata: hantaman kayu, tusukan, sabetan, bacokan berat; denting logam saat ditangkis.
 
 ## Kontrol
 
@@ -82,7 +102,7 @@ Tombol kecil **Setel** di pojok kanan atas (keyboard: **T**) membuka panel pengg
 | Jeda | ❚❚ | Esc / P |
 | Penghitung FPS | **FPS** | F |
 | Ganti gaya tampilan | **Gaya 1/2/3** | V (atau URL `?gaya=N`) |
-| Panel Setel (rasa pukulan) | **Setel** | T |
+| Panel Setel (rasa pukulan & senjata) | **Setel** | T |
 
 ## Gaya visual (Gaya 1 / 2 / 3)
 
@@ -112,11 +132,11 @@ Raka dan Sekar memakai model **Quaternius** (CC0, sumber di [CREDITS.md](CREDITS
 |---|---|
 | `assets/characters/raka.glb` | badan pria + rambut *SimpleParted* (≈240 KB) |
 | `assets/characters/sekar.glb` | badan wanita + rambut *Long* (≈280 KB) |
-| `assets/animations/ual1.glb`, `ual2.glb` | 23 klip terpilih dari Universal Animation Library 1 & 2 (≈220 + 245 KB) |
+| `assets/animations/ual1.glb`, `ual2.glb` | 26 klip terpilih dari Universal Animation Library 1 & 2 (≈250 + 275 KB) |
 
 - **Warna:** tekstur kulit/pakaian dalam asli dibuang. Setiap verteks diberi *wilayah tubuh* (kepala, badan, lengan, gelang, sabuk, rok, paha, betis, kaki, kerah, rambut, …) dan diwarnai dari palet karakter (`CLAUDE.md` §2) — cel-shading + garis tepi seperti gaya di `gaya.json`. Pemain 2 pada laga cermin memakai palet gelap.
-- **Senjata buatan kode** dipasang di tulang tangan: tongkat bambu Raka di `hand_r`, busur Sekar di `hand_l`. Hiasan kecil (sanggul, liontin amber, pelindung bahu, bintang perak) juga dari kode.
-- **Hitbox** serangan jarak dekat mengikuti titik senjata (atau ujung kaki untuk tendangan) pada frame aktif, dibatasi 0,35 m dari offset di data serangan; jari-jari tetap dari data.
+- **Senjata buatan kode** dipasang di tulang tangan menurut `weapons.json` (`tulang` + `pegangan`): tongkat, keris, kujang, golok di `hand_r`, busur di `hand_l`. Hiasan kecil (sanggul, liontin amber, pelindung bahu, bintang perak) juga dari kode.
+- **Hitbox** serangan senjata = kapsul dari pangkal ke ujung bilah pada frame aktif (awal–tengah–akhir), digeser bila titik 60% bilah lebih dari 0,35 m dari offset di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data.
 - **Transisi halus**: perpindahan klip memakai *crossfade* (0,04–0,3 dtk per jenis, `transisi` di config). Serangan disinkronkan dengan data frame: pose benturan klip tepat di frame aktif pertama.
 - **Cadangan:** bila berkas model/animasi tidak ada atau gagal dimuat, game otomatis memakai karakter placeholder prosedural.
 
@@ -127,26 +147,34 @@ Raka dan Sekar memakai model **Quaternius** (CC0, sumber di [CREDITS.md](CREDITS
 | diam | Sword_Idle | Sword_Idle (dicerminkan: busur di depan) |
 | jalan / lari | Walk_Loop / Sprint_Loop (kecepatan menyesuaikan, mundur = diputar balik) | sama |
 | lompat / mendarat | NinjaJump_Idle_Loop / Jump_Land | sama |
-| serangan ringan 1–4 | Sword_Regular_A, Sword_Regular_B, Sword_Regular_C, Sword_Attack | Sword_Regular_A ⇄, **tendangan** (Sword_Idle ⇄ + kaki diangkat kode), Melee_Hook ⇄, Sword_Regular_C ⇄ |
-| serangan berat | Sword_Dash (ancang-ancang ditahan) | Sword_Dash ⇄ + **tendangan** kode |
-| serangan udara | Sword_Attack | NinjaJump_Idle_Loop + **tendangan** kode |
+| serangan ringan, berat, udara | menurut **kelas senjata** (tabel berikut) | sama |
 | jurus / jarak jauh | Shield_OneShot / OverhandThrow | Spell_Simple_Shoot (lengan busur ke depan) |
 | pamungkas | Sword_Attack (angkat → hantam) | Spell_Simple_Enter → Spell_Simple_Shoot |
-| tangkis / tangkis terkena | Sword_Block | Sword_Block ⇄ |
+| tangkis / tangkis terkena | Sword_Block (busur: ⇄) | sama |
 | kena (terhuyung) | Hit_Chest / Hit_Head bergantian | sama |
 | terpental / ditepis | Idle_Shield_Break | sama |
 | terlempar → rebah | Hit_Knockback | sama |
 | bangun | LayToIdle | sama |
-| menang | Idle_Torch_Loop (tongkat diangkat) | Idle_Torch_Loop ⇄ (busur diangkat) |
+| menang | Idle_Torch_Loop (senjata diangkat; busur: ⇄) | sama |
 | kalah (waktu habis) | Fixing_Kneeling (berlutut) | sama |
 
-⇄ = klip dicerminkan kiri↔kanan karena Sekar memegang busur di tangan kiri.
+Klip serangan per kelas senjata (`kelasSenjata` di config; diam = Sword_Idle, tangkis = Sword_Block untuk semua kelas):
 
-**Klip yang tidak ada di pustaka** (memakai klip terdekat): tendangan (Tendang Lintang, Tendangan Komet, Tendang Meteor — kaki diangkat oleh kode di atas klip dasar), memanah/menarik tali busur (diganti Spell_Simple), kombo khusus tongkat (memakai klip pedang satu tangan), dan pose kalah khusus (diganti berlutut).
+| Kelas (senjata) | Ringan 1 → N | Berat | Udara |
+|---|---|---|---|
+| Tongkat (Tongkat Bambu) | Sword_Regular_A, Sword_Regular_B, Sword_Regular_C, Sword_Attack | Sword_Dash (ancang-ancang ditahan) | Sword_Attack |
+| Busur (Busur Perak) | Sword_Regular_A ⇄, **tendangan** (Sword_Idle ⇄ + kaki diangkat kode), Melee_Hook ⇄, Sword_Regular_C ⇄ | Sword_Dash ⇄ + **tendangan** kode | NinjaJump_Idle_Loop + **tendangan** kode |
+| Belati (Keris) | Punch_Cross, Punch_Jab ⇄, Sword_Regular_A, Melee_Hook — semuanya **tusukan**: bilah diarahkan ke depan oleh kode (`arahBilah`) | Sword_Regular_C (tusukan menerjang dari atas) | Sword_Attack (tikaman ke bawah) |
+| Bilah kait (Kujang) | Sword_Regular_B, Sword_Regular_A, Sword_Regular_C (sabetan naik berputar), Sword_Regular_C (terjangan) | Melee_Hook (**kaitan** sambil menerjang) | Sword_Attack |
+| Parang (Golok) | Sword_Attack (bacokan), Sword_Regular_B, Sword_Regular_C | Sword_Heavy_Combo (**tetakan** dari atas kepala, ancang-ancang ditahan) | Sword_Attack |
+
+⇄ = klip dicerminkan kiri↔kanan karena busur dipegang di tangan kiri.
+
+**Klip yang tidak ada di pustaka** (memakai klip terdekat): tendangan (Tendang Lintang, Tendangan Komet, Tendang Meteor — kaki diangkat oleh kode di atas klip dasar), memanah/menarik tali busur (diganti Spell_Simple), kombo khusus tongkat (memakai klip pedang satu tangan), tusukan belati (klip pukulan + tangan diputar kode agar bilah keris menunjuk ke depan), kaitan senjata melengkung (Melee_Hook = pukulan kait), bacokan golok (klip pedang), kuda-kuda khusus tiap senjata (semua memakai Sword_Idle), dan pose kalah khusus (diganti berlutut).
 
 ### Mengubah peta klip atau model
 
-Semua diatur di `assets/models.config.json`: `klip` (nama klip + segmen waktu `mulai`/`dampak`/`akhir`, `cermin`, `tendang`), `warna` (wilayah tubuh → slot palet), `senjata` (tulang & soket), `hiasan`, `transisi`, `hitbox`.
+Semua diatur di `assets/models.config.json`: `klip` per karakter (keadaan, jurus, jarak jauh, Pamungkas) dan `kelasSenjata` (klip per kelas senjata) — nama klip + segmen waktu `mulai`/`dampak`/`akhir`, `cermin`, `tendang`, `arahBilah`; `warna` (wilayah tubuh → slot palet), `hiasan`, `transisi`, `hitbox`. Tulang & soket senjata ada di `weapons.json` (`tulang`, `pegangan`).
 Bila memakai klip baru, buat ulang berkas terkompresi:
 
 ```bash
@@ -164,7 +192,8 @@ Bila ingin memakai berkas **CC0**, letakkan di `assets/audio/`, daftarkan di `as
 ## Menyeimbangkan serangan
 
 Semua data serangan ada di JSON, tidak perlu menyentuh kode:
-- `src/combat/data/raka.json`, `src/combat/data/sekar.json` — kerusakan, frame awal/aktif/pulih, hitbox (`offset` [kanan, atas, depan] + `radius`), **kelas** (`ringan` / `berat` / `pamungkas`), `antisipasi`, dorongan, lama terhuyung, Tenaga, cancel.
+- `src/combat/data/weapons.json` — serangan ringan & berat per **kelas senjata** (kerusakan, frame awal/aktif/pulih, hitbox `offset` [kanan, atas, depan] + `radius`, **kelas** `ringan` / `berat`, `antisipasi`, dorongan, Tenaga, cancel) dan statistik tiap senjata (jangkauan, kecepatan, kerusakan, properti khusus, model, pegangan, warna jejak, bunyi).
+- `src/combat/data/raka.json`, `src/combat/data/sekar.json` — jurus, serangan jarak jauh, dan Pamungkas tiap pendekar (format yang sama, kelas `pamungkas` untuk Pamungkas).
 - `src/combat/data/common.json` — Tenaga, jendela Tepis, skala kombo, gravitasi, lama ronde.
 - `src/combat/data/rasa-pukulan.json` — rasa pukulan per kelas: hit-stop, getaran & sentakan kamera, kecepatan serangan, input buffer, reaksi, ancang-ancang, jejak, percikan, cincin kejut, gerak lambat (lihat [Rasa pukulan](#rasa-pukulan)).
 
@@ -174,18 +203,18 @@ Semua data serangan ada di JSON, tidak perlu menyentuh kode:
 npm install
 npm run dev          # server pengembangan (buka alamat jaringan di HP untuk uji langsung)
 npm run build        # hasil di dist/
-npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, satu ronde CPU vs CPU
+npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, senjata, satu ronde CPU vs CPU
 ```
 
-`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, model Quaternius termuat (klip lengkap, senjata di `hand_r`/`hand_l`, hitbox dari tulang) dan cadangan placeholder bila berkas .glb tidak ada, rantai 4 pukulan (terhuyung, hit-stop 50 ms), serangan berat (ancang-ancang, 90 ms, terpental), input buffer (dan penggeser buffer 0/6 frame), penggeser kecepatan serangan, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik (150 ms, terlempar → rebah → bangun), hit-stop nyata 50/90/150 ms ≈ 3/6/9 frame, gerak lambat pukulan penentu, Panel Setel (laga berhenti, Salin Nilai, Bawaan), Panah Rasi 3 panah, dan satu ronde CPU vs CPU sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`.
+`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, model Quaternius termuat (klip lengkap, senjata di `hand_r`/`hand_l`, hitbox dari tulang) dan cadangan placeholder bila berkas .glb tidak ada, tiap senjata & varian keris terpasang di tulang tangan model dan di tangan placeholder (≤ 1.500 segitiga, kapsul hitbox sepanjang bilah), layar Pilih Senjata (pratinjau berputar, teks info, 3 bar, varian keris, laga dimulai dengan senjata pilihan, CPU memilih acak), kombo keris 4 / kujang 4 / golok 3 dengan bunyinya, Serang Balik keris, Kaitan kujang, Pecah Tangkis golok, rantai 4 pukulan (terhuyung, hit-stop 50 ms), serangan berat (ancang-ancang, 90 ms, terpental), input buffer (dan penggeser buffer 0/6 frame), penggeser kecepatan serangan, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik (150 ms, terlempar → rebah → bangun), hit-stop nyata 50/90/150 ms ≈ 3/6/9 frame, gerak lambat pukulan penentu, Panel Setel (laga berhenti, penggeser senjata, Salin Nilai, Bawaan), Panah Rasi 3 panah, dan satu ronde CPU vs CPU (senjata acak) sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`; tambahkan `&s1=keris&k1=luk7&s2=golok` untuk memilih senjata (`acak` = bawaan uji).
 
 ### Struktur
 
 ```
 src/core        mesin, loop 60 Hz, kamera, input (buffer), tabrakan, arena, gaya, fps/kualitas
-src/combat      petarung, sistem serangan, proyektil, Pamungkas, CPU, tuning.js (nilai rasa pukulan), data/*.json
-src/characters  definisi Raka & Sekar, palet, rig placeholder, animator pose, pemuat model GLTF (klip, transisi, warna, senjata, hitbox)
-src/ui          layar menu, HUD, kontrol sentuh, Panel Setel, CSS
+src/combat      petarung, sistem serangan, proyektil, Pamungkas, CPU, tuning.js (nilai rasa pukulan), weapons.js (senjata), data/*.json
+src/characters  definisi Raka & Sekar, palet, rig placeholder, animator pose, pose kelas senjata, model senjata prosedural, pemuat model GLTF (klip, transisi, warna, senjata, hitbox)
+src/ui          layar menu, Pilih Senjata (pratinjau 3D), HUD, kontrol sentuh, Panel Setel, CSS
 src/fx          cel-shading & garis tepi, partikel instanced, jejak senjata, efek, audio
 assets/         disajikan apa adanya: models.config.json, characters/*.glb, animations/*.glb, audio/
 scripts/        uji e2e, siapkan-model.mjs (pipeline gltf-transform), unduh-quaternius.sh
@@ -202,6 +231,6 @@ Proyek sudah siap dibungkus **Capacitor**: bangun dengan `VITE_BASE=./ npm run b
 
 ## Status
 
-**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading + garis tepi inverted hull, 3 gaya visual dari satu file konfigurasi, model Quaternius beranimasi (23 klip, warna dari palet, senjata di tulang tangan), rasa pukulan per kelas (hit-stop 50/90/150 ms, ancang-ancang, reaksi terhuyung/terpental/terlempar, gerak lambat) + Panel Setel, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
+**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading + garis tepi inverted hull, 3 gaya visual dari satu file konfigurasi, model Quaternius beranimasi (26 klip, warna dari palet, senjata di tulang tangan), 5 senjata (Tongkat Bambu, Busur Perak, Keris lurus/luk 5/luk 7, Kujang, Golok) dengan layar Pilih Senjata, rasa pukulan per kelas (hit-stop 50/90/150 ms, ancang-ancang, reaksi terhuyung/terpental/terlempar, gerak lambat) + Panel Setel, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
 
 **Belum:** Bara Geni & Nyi Kabut, arena Dermaga Malam, klip tendangan & memanah asli, audio CC0, mode 2 pemain, pembungkus Android.
