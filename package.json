@@ -1,0 +1,20 @@
+{
+  "name": "gelanggang-pendekar",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Gelanggang Pendekar — game pertarungan pendekar 3D cel-shading untuk browser HP (Three.js + Vite).",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0",
+    "vite": "^8.4.4"
+  }
+}
