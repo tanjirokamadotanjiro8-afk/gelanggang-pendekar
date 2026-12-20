@@ -16,6 +16,7 @@ import { getChar } from '../characters/roster.js';
 import { PALETTES, mirrorPalette } from '../characters/palette.js';
 import { createRig, getModelConfig } from '../characters/modelLoader.js';
 import { feel } from '../combat/tuning.js';
+import { getWeapon, isWeapon, randomWeapon, randomVariant, onWeaponChange } from '../combat/weapons.js';
 import { TunePanel } from '../ui/tunePanel.js';
 import { Effects } from '../fx/effects.js';
 import { audio } from '../fx/audio.js';
@@ -67,7 +68,10 @@ export class Game {
     this.last = performance.now();
     this.menuT = 0;
     this.result = null;
-    this.matchCfg = { p1: 'raka', p2: 'sekar', diff: 'sedang', mode: 'vs' };
+    // s1/s2 = id senjata (weapons.json; null = bawaan karakter), k1/k2 = varian (mis. luk keris).
+    this.matchCfg = { p1: 'raka', p2: 'sekar', diff: 'sedang', mode: 'vs', s1: null, s2: null, k1: null, k2: null };
+    // Nilai senjata diubah di Panel Setel → serangan petarung & model senjata diperbarui langsung.
+    onWeaponChange((id, key) => this._refreshWeapons(id, key));
 
     this._bindEvents();
     addEventListener('resize', () => this._resize());
@@ -82,10 +86,14 @@ export class Game {
 
   _bindEvents() {
     this.on('hit', (e) => {
-      audio.hit(e.strength);
+      audio.hit(e.strength, e.isProjectile ? null : e.bunyi);
       if (this.matchCfg.mode === 'training' || e.strength !== 'light') this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, e.strength);
+      // Properti khusus senjata: teks singkat di atas benturan.
+      if (e.counter) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'SERANG BALIK', 'special', 0.45); }
+      if (e.trip) this.hud.damageNumber(e.pos, this.camera.cam, 'TERKAIT', 'special', 0.45);
     });
-    this.on('block', (e) => { audio.block(); if (this.matchCfg.mode === 'training') this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKIS', 'block'); });
+    this.on('block', (e) => { audio.block(e.h?.bunyi); if (this.matchCfg.mode === 'training') this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKIS', 'block'); });
+    this.on('guardBreak', (e) => { audio.guardBreak(); this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKISAN PECAH', 'special', 0.3); });
     this.on('parry', (e) => { audio.parry(); this.hud.damageNumber(e.pos, this.camera.cam, 'TEPIS!', 'heavy'); });
     this.on('armorHit', (e) => { audio.block(); this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, 'block'); });
     this.on('step', (e) => audio.step(e.run));
@@ -95,7 +103,7 @@ export class Game {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
       else if (m.type === 'shield') audio.jurus(e.f.def.id);
-      else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light');
+      else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.id); });
     this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.id); this.hud.flash(0.85); this.hud.showUltimate(e.name, e.f.def.name, true); });
@@ -134,14 +142,15 @@ export class Game {
     fps.className = 'tbtn';
     fps.textContent = 'FPS';
     fps.addEventListener('click', (e) => { e.stopPropagation(); fps.classList.toggle('on', this.perf.toggle()); });
-    // Panel Setel (rasa pukulan): membuka panel menghentikan sementara laga Lawan CPU/Latihan;
+    // Panel Setel (rasa pukulan & senjata): membuka panel menghentikan sementara laga Lawan CPU/Latihan;
     // di mode Tonton laga tetap berjalan agar perubahan nilai langsung terlihat.
     const tune = document.createElement('button');
     tune.className = 'tbtn';
     tune.textContent = 'Setel';
-    tune.title = 'Panel Setel — rasa pukulan (T)';
+    tune.title = 'Panel Setel — rasa pukulan & senjata (T)';
     tune.addEventListener('click', (e) => { e.stopPropagation(); this.tunePanel.toggle(); });
     this.tunePanel = new TunePanel(this.uiRoot, {
+      currentWeapon: () => (this.mode === 'fight' ? this.f1?.weaponId : null), // panel membuka senjata P1
       onToggle: (open) => {
         tune.classList.toggle('on', open);
         this.tunePause = open && this.mode === 'fight' && this.matchCfg.mode !== 'watch';
@@ -213,8 +222,12 @@ export class Game {
       this.frame(dt);
     };
     requestAnimationFrame(loop);
-    if (params.get('autotest')) this.startMatch({ p1: params.get('p1') || 'raka', p2: params.get('p2') || 'sekar', diff: params.get('diff') || 'sulit', mode: 'watch', rounds: parseInt(params.get('rounds') || '1', 10) });
-    else this.showTitle();
+    if (params.get('autotest')) {
+      // Uji CPU vs CPU: ?s1=/s2= id senjata atau "acak" (bawaan uji = acak, seperti mode Tonton); ?k1=/k2= varian.
+      const pick = (v, k) => { const id = v && v !== 'acak' ? v : randomWeapon(); return [isWeapon(id) ? id : null, k || randomVariant(id)]; };
+      const [s1, k1] = pick(params.get('s1'), params.get('k1')), [s2, k2] = pick(params.get('s2'), params.get('k2'));
+      this.startMatch({ p1: params.get('p1') || 'raka', p2: params.get('p2') || 'sekar', diff: params.get('diff') || 'sulit', mode: 'watch', rounds: parseInt(params.get('rounds') || '1', 10), s1, s2, k1, k2 });
+    } else this.showTitle();
   }
 
   // ---------- layar ----------
@@ -257,39 +270,87 @@ export class Game {
 
   showSelect(mode) {
     this._menuMode();
+    const prev = this.matchCfg.mode === mode ? this.matchCfg : undefined;
     this.screens.charSelect({
       mode,
-      defaults: this.matchCfg.mode === mode ? this.matchCfg : undefined,
+      defaults: prev,
       onBack: () => this.showTitle(),
       onConfirm: ({ p1, p2, diff }) => {
-        this.matchCfg = { p1, p2, diff, mode };
-        this.screens.arenaSelect({ onBack: () => this.showSelect(mode), onConfirm: () => this.startMatch(this.matchCfg) });
+        // CPU (dan lawan latihan) memilih senjata secara acak.
+        const s2 = randomWeapon(), k2 = randomVariant(s2);
+        if (mode === 'watch') {
+          // Tonton: kedua CPU memilih acak, layar Pilih Senjata dilewati.
+          const s1 = randomWeapon();
+          this.matchCfg = { p1, p2, diff, mode, s1, s2, k1: randomVariant(s1), k2 };
+          this.showArena(mode);
+          return;
+        }
+        const keep = prev && prev.p1 === p1 && prev.s1;
+        this.matchCfg = { p1, p2, diff, mode, s1: keep ? prev.s1 : null, k1: keep ? prev.k1 : null, s2, k2 };
+        this.showWeaponSelect(mode);
       },
     });
   }
 
+  /** Layar Pilih Senjata (P1). Senjata awal = pilihan terakhir, atau senjata bawaan karakter. */
+  showWeaponSelect(mode) {
+    const c = this.matchCfg;
+    this.screens.weaponSelect({
+      char: getChar(c.p1),
+      selected: c.s1,
+      variant: c.k1,
+      onBack: () => this.showSelect(mode),
+      onConfirm: ({ id, variant }) => {
+        this.matchCfg = { ...this.matchCfg, s1: id, k1: variant };
+        this.showArena(mode);
+      },
+    });
+  }
+
+  showArena(mode) {
+    this.screens.arenaSelect({
+      onBack: () => (mode === 'watch' ? this.showSelect(mode) : this.showWeaponSelect(mode)),
+      onConfirm: () => this.startMatch(this.matchCfg),
+    });
+  }
+
   // ---------- pertandingan ----------
-  _spawnFighters(id1, id2) {
+  /** w1/w2 = { id, varian } senjata (kosong = senjata bawaan karakter). */
+  _spawnFighters(id1, id2, w1 = {}, w2 = {}) {
     for (const f of [this.f1, this.f2]) if (f?.rig) this.scene.remove(f.rig.root);
     this.fx.detachAll();
     const d1 = getChar(id1), d2 = getChar(id2);
     const p1 = PALETTES[d1.paletteKey];
     const p2 = id1 === id2 ? mirrorPalette(PALETTES[d2.paletteKey]) : PALETTES[d2.paletteKey];
-    this.f1 = new Fighter(this, 0, d1, p1);
-    this.f2 = new Fighter(this, 1, d2, p2);
+    this.f1 = new Fighter(this, 0, d1, p1, w1);
+    this.f2 = new Fighter(this, 1, d2, p2, w2);
     for (const f of [this.f1, this.f2]) {
-      f.rig = createRig(f.def, f.palette);
+      f.rig = createRig(f.def, f.palette, { weapon: f.weapon, variant: f.weaponVariant });
       this.scene.add(f.rig.root);
       this.fx.attachFighter(f);
     }
   }
 
+  /**
+   * Nilai senjata berubah di Panel Setel (id/key kosong = semua dikembalikan ke bawaan): serangan petarung diperbarui;
+   * model senjata (panjang) & kalibrasi hitbox dibangun ulang bila jangkauan atau kecepatan berubah.
+   */
+  _refreshWeapons(id, key) {
+    for (const f of [this.f1, this.f2]) {
+      if (!f || (id && f.weaponId !== id)) continue;
+      f.weapon = getWeapon(f.weaponId);
+      f.refreshMoves();
+      if (!key || key === 'jangkauan' || key === 'kecepatan') f.rig?.setWeapon?.(f.weapon, f.weaponVariant);
+    }
+  }
+
+  /** cfg.s1/s2 kosong = senjata bawaan karakter (nilai lama tidak terbawa ke pertandingan baru). */
   startMatch(cfg) {
-    this.matchCfg = { ...this.matchCfg, ...cfg };
+    this.matchCfg = { ...this.matchCfg, s1: null, s2: null, k1: null, k2: null, ...cfg };
     const c = this.matchCfg;
     this.tunePanel.close();
     this.screens.clear();
-    this._spawnFighters(c.p1, c.p2);
+    this._spawnFighters(c.p1, c.p2, { id: c.s1, varian: c.k1 }, { id: c.s2, varian: c.k2 });
     this.mode = 'fight';
     this.toolbar.classList.remove('menu'); this.perf.setMenu(false);
     this.training = c.mode === 'training';

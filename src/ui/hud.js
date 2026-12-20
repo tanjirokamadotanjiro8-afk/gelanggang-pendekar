@@ -1,5 +1,6 @@
 // HUD pertarungan: bar nyawa, Tenaga 3 segmen, timer, kombo, spanduk, nama Pamungkas, angka kerusakan.
 import * as THREE from 'three';
+import { weaponLabel } from '../combat/weapons.js';
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const _v = new THREE.Vector3();
@@ -10,9 +11,9 @@ export class Hud {
     this.el.className = 'hud';
     this.el.innerHTML = `
       <div class="hud-top">
-        <div class="pbar left"><div class="name"><span class="n1"></span><span class="pips p1"></span></div><div class="hp h1"><div class="lag"></div><div class="fill"></div></div></div>
+        <div class="pbar left"><div class="name"><span class="n1"></span><span class="wpn w1"></span><span class="pips p1"></span></div><div class="hp h1"><div class="lag"></div><div class="fill"></div></div></div>
         <div class="timer">99</div>
-        <div class="pbar right"><div class="name"><span class="pips p2"></span><span class="n2"></span></div><div class="hp h2"><div class="lag"></div><div class="fill"></div></div></div>
+        <div class="pbar right"><div class="name"><span class="pips p2"></span><span class="wpn w2"></span><span class="n2"></span></div><div class="hp h2"><div class="lag"></div><div class="fill"></div></div></div>
       </div>
       <div class="meters">
         <div class="meter left m1"><span class="lbl">TENAGA</span></div>
@@ -35,8 +36,8 @@ export class Hud {
     this.trainingEl = q('.training');
     this.dmgLayer = q('.dmglayer');
     this.side = [
-      { name: q('.n1'), pips: q('.p1'), hp: q('.h1'), meter: q('.m1'), combo: q('.c1') },
-      { name: q('.n2'), pips: q('.p2'), hp: q('.h2'), meter: q('.m2'), combo: q('.c2') },
+      { name: q('.n1'), weapon: q('.w1'), pips: q('.p1'), hp: q('.h1'), meter: q('.m1'), combo: q('.c1') },
+      { name: q('.n2'), weapon: q('.w2'), pips: q('.p2'), hp: q('.h2'), meter: q('.m2'), combo: q('.c2') },
     ];
     for (const s of this.side) {
       s.segs = [];
@@ -55,6 +56,7 @@ export class Hud {
       const s = this.side[i];
       s.name.textContent = f.def.name;
       s.name.style.color = hex(f.palette.glow);
+      s.weapon.textContent = weaponLabel(f.weaponId, f.weaponVariant); // senjata yang dipakai
       s.pips.innerHTML = Array.from({ length: roundsToWin }, () => '<span class="pip"></span>').join('');
       s.last = {};
     });
@@ -119,8 +121,9 @@ export class Hud {
     el.style.opacity = '0';
   }
 
-  damageNumber(pos, camera, text, cls = '') {
-    _v.copy(pos).project(camera);
+  /** Angka/teks melayang di titik benturan. lift = naik (meter) agar teks khusus tidak menumpuk angka kerusakan. */
+  damageNumber(pos, camera, text, cls = '', lift = 0) {
+    _v.copy(pos); _v.y += lift; _v.project(camera);
     if (_v.z > 1) return;
     const d = document.createElement('div');
     d.className = `dmgnum ${cls}`;

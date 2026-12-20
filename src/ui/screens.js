@@ -1,8 +1,10 @@
-// Layar menu: judul, pilih karakter, pilih arena, hasil, jeda.
+// Layar menu: judul, pilih karakter, pilih senjata, pilih arena, hasil, jeda.
 import { ROSTER } from '../characters/roster.js';
 import { PALETTES } from '../characters/palette.js';
 import { ARENAS } from '../core/arena.js';
 import { DIFFICULTY } from '../combat/ai.js';
+import { listWeapons, getWeapon, defaultWeaponFor, variantsOf, variantOf, weaponStats, WEAPON_CLASSES } from '../combat/weapons.js';
+import { WeaponPreview } from './weaponPreview.js';
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 
@@ -26,9 +28,13 @@ export class Screens {
     this.audio = audio;
     this.el = document.createElement('div');
     root.appendChild(this.el);
+    this._cleanup = [];
   }
 
-  clear() { this.el.innerHTML = ''; }
+  clear() {
+    for (const fn of this._cleanup.splice(0)) fn();
+    this.el.innerHTML = '';
+  }
 
   _btn(label, onClick, cls = '') {
     const b = document.createElement('button');
@@ -91,11 +97,89 @@ export class Screens {
       seg.style.display = (picking === 2 && mode !== 'training') ? '' : 'none';
       row.innerHTML = '';
       row.append(this._btn('Kembali', () => { if (picking === 2) { picking = 1; render(); } else onBack(); }, 'secondary'));
-      row.append(this._btn(picking === 1 ? 'Lanjut' : 'Pilih Arena', () => {
+      row.append(this._btn(picking === 1 ? 'Lanjut' : mode === 'watch' ? 'Pilih Arena' : 'Pilih Senjata', () => {
         if (picking === 1) { picking = 2; render(); } else onConfirm({ p1, p2, diff });
       }));
     };
     s.append(title, cards, info, seg, row);
+    this.el.append(s);
+    render();
+  }
+
+  /**
+   * Layar Pilih Senjata (setelah pilih karakter): pratinjau 3D berputar, nama, asal, teks info, 3 bar statistik
+   * (jangkauan, kecepatan, kekuatan), properti khusus, dan varian (luk keris). Senjata bawaan karakter diberi tanda.
+   */
+  weaponSelect({ char, selected, variant, onConfirm, onBack }) {
+    this.clear();
+    let id = selected || defaultWeaponFor(char.id);
+    let vid = variantOf(id, variant)?.id ?? null;
+    const palette = PALETTES[char.paletteKey];
+    const s = document.createElement('div'); s.className = 'screen wsel';
+    s.innerHTML = `<h2 class="screen-title">Pilih Senjata — ${char.name}</h2>
+      <div class="wsel-main">
+        <div class="wsel-view"><canvas></canvas></div>
+        <div class="wsel-info">
+          <div class="wsel-head"><h3></h3><div class="seg wvar"></div></div>
+          <div class="asal"></div>
+          <div class="txt"></div>
+          <div class="wbars"></div>
+          <div class="wsel-khusus"></div>
+        </div>
+      </div>
+      <div class="wcards"></div>`;
+    const q = (sel) => s.querySelector(sel);
+    const preview = new WeaponPreview(q('canvas'));
+    window.__weaponPreview = preview.info;
+    let raf = 0, last = performance.now();
+    const loop = (now) => {
+      raf = requestAnimationFrame(loop);
+      preview.frame((now - last) / 1000); last = now;
+      window.__weaponPreview = preview.info;
+    };
+    raf = requestAnimationFrame(loop);
+    this._cleanup.push(() => { cancelAnimationFrame(raf); preview.dispose(); window.__weaponPreview = null; });
+
+    const bar = (label, st) => `<div class="wbar"><span>${label}</span><span class="track"><i style="width:${Math.round(st.isi * 100)}%"></i></span><output>${st.teks}</output></div>`;
+    const render = (rebuild = true) => {
+      const w = getWeapon(id);
+      const st = weaponStats(id);
+      const vs = variantsOf(id);
+      q('h3').textContent = w.nama;
+      q('.asal').textContent = `${WEAPON_CLASSES[w.kelas]?.nama || w.kelas} · ${w.asal}`;
+      q('.txt').textContent = w.info;
+      q('.wbars').innerHTML = bar('Jangkauan', st.jangkauan) + bar('Kecepatan', st.kecepatan) + bar('Kekuatan', st.kekuatan);
+      const k = w.khusus;
+      q('.wsel-khusus').innerHTML = `Kombo <b>${st.kombo}</b> serangan ringan${k ? ` · <b>${k.nama}</b>: ${k.teks}` : ''}`;
+      const seg = q('.wvar');
+      seg.innerHTML = '';
+      seg.style.display = vs.length > 1 ? '' : 'none';
+      for (const v of vs) {
+        const b = document.createElement('button');
+        b.textContent = v.nama; b.dataset.v = v.id;
+        b.classList.toggle('on', v.id === vid);
+        b.addEventListener('click', (e) => { e.stopPropagation(); this.audio.ui(); vid = v.id; render(); });
+        seg.append(b);
+      }
+      const cards = q('.wcards');
+      cards.innerHTML = '';
+      for (const x of listWeapons()) {
+        const d = document.createElement('div');
+        d.className = `wcard ${x.id === id ? 'sel' : ''}`;
+        d.dataset.id = x.id;
+        d.innerHTML = `${x.bawaan === char.id ? '<span class="tag">Bawaan</span>' : ''}<div class="nm">${x.nama}</div><div class="kl">${WEAPON_CLASSES[x.kelas]?.nama || x.kelas}</div>`;
+        d.addEventListener('click', (e) => {
+          e.stopPropagation(); this.audio.ui();
+          if (x.id === id) return;
+          id = x.id; vid = variantsOf(id)[0]?.id ?? null; render();
+        });
+        cards.append(d);
+      }
+      if (rebuild) preview.show(w, { palette, variant: vid });
+    };
+    const row = document.createElement('div'); row.className = 'menu-row';
+    row.append(this._btn('Kembali', onBack, 'secondary'), this._btn('Pilih Arena', () => onConfirm({ id, variant: vid })));
+    s.append(row);
     this.el.append(s);
     render();
   }
