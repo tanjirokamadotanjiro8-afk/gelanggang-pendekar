@@ -6,7 +6,7 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 > Dunia: **Nusa Candra**, kepulauan tempat pendekar dari empat perguruan beradu ilmu.
 > Semua karakter, nama, jurus, desain, musik, dan efek adalah ciptaan baru. Aturan gaya ada di [`CLAUDE.md`](CLAUDE.md).
 
-**Main langsung:** `https://<pemilik>.github.io/<nama-repo>/` (diterbitkan otomatis oleh GitHub Actions setiap push ke `main`).
+**Main langsung:** https://tanjirokamadotanjiro8-afk.github.io/gelanggang-pendekar/ (diterbitkan otomatis oleh GitHub Actions setiap push ke `main`).
 
 ---
 
