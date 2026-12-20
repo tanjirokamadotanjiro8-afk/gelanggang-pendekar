@@ -1,7 +1,8 @@
 // Penyelesaian serangan: hitbox vs hurtbox, tangkis/tepis, kerusakan, Tenaga, hit-stop, getaran.
 // Hit-stop, getaran, dan reaksi ditentukan oleh KELAS serangan (ringan/berat/pamungkas) — nilai di data/rasa-pukulan.json.
 // Properti khusus senjata (data/weapons.json): seranganBalik (Keris), jatuhkan (Kujang), pecahTangkis (Golok),
-// sisiBelakang (Rencong), balasTepis (Badik); tebasanLebar (Mandau) sudah melebarkan hitbox di weapons.js.
+// sisiBelakang (Rencong), balasTepis (Badik), tarik (Celurit), lemahDekat (Tombak, anak sumpit), perlambat (anak sumpit);
+// tebasanLebar (Mandau) sudah melebarkan hitbox di weapons.js.
 import * as THREE from 'three';
 import common from './data/common.json';
 import { feel, reactionFor, STRENGTH_OF } from './tuning.js';
@@ -90,7 +91,12 @@ export class CombatSystem {
     const armored = def.armorFrames > 0 && baseReaction !== 'launch';
     // Kaitan (Kujang): lawan dijatuhkan (lontaran rendah → rebah → bangun) alih-alih reaksi kelasnya.
     const trip = !!h.jatuhkan && !armored;
-    const reaction = trip ? 'launch' : baseReaction;
+    // Kait Tarik (Celurit): lawan di tanah terhuyung dan ditarik mendekat. Hanya sebagai pembuka (bukan di tengah kombo),
+    // agar tarikan tidak bisa diulang tanpa henti; di tengah kombo serangan berat terpental seperti biasa.
+    const dist = Math.hypot(def.pos.x - att.pos.x, def.pos.z - att.pos.z);
+    const pull = !!h.tarik && !armored && !trip && def.comboCount === 0 && def.pos.y < 0.05 && def.state !== 'launch'
+      && dist > h.tarik.jarak + 0.05;
+    const reaction = trip ? 'launch' : pull ? 'stagger' : baseReaction;
     // Serang balik (Keris): lawan sedang menyerang (ancang-ancang atau fase aktif) → kerusakan tambahan.
     const counter = !!h.seranganBalik && def.state === 'attack' && !!def.ph && def.stateFrame < def.ph.st + def.ph.ac;
     // Serang sisi (Rencong): kena lebih dari `sudut` derajat dari arah hadap lawan (samping atau belakang).
@@ -103,7 +109,10 @@ export class CombatSystem {
       balas = !!h.balasTepis && att.buffer.frame - att.tepisFrame <= h.balasTepis.jendela;
       att.tepisFrame = -999;
     }
-    const bonus = (counter ? 1 + h.seranganBalik : 1) * (sisi ? 1 + h.sisiBelakang.bonus : 1) * (balas ? 1 + h.balasTepis.bonus : 1);
+    // Lemah di jarak dekat (Tombak, anak sumpit): kedua petarung lebih dekat dari `jarak` → kerusakan dikali `kali`.
+    const dekat = !!h.lemahDekat && dist < h.lemahDekat.jarak;
+    const bonus = (counter ? 1 + h.seranganBalik : 1) * (sisi ? 1 + h.sisiBelakang.bonus : 1) * (balas ? 1 + h.balasTepis.bonus : 1)
+      * (dekat ? h.lemahDekat.kali : 1);
     const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1) * bonus));
     def.hp = Math.max(0, def.hp - dmg);
     def.comboCount++;
@@ -122,12 +131,22 @@ export class CombatSystem {
       def.applyReaction(h, reaction, dx, dz);
       stopMs = feel.hitstopMs[kelas] ?? feel.hitstopMs.ringan;
     }
+    // Tarikan: laju awal ke arah penyerang yang habis oleh gesekan terhuyung tepat di `jarak` meter dari penyerang.
+    const pulled = pull && def.state === 'stagger';
+    def.lastPull = pulled;
+    if (pulled) {
+      const v = Math.sqrt(2 * common.knockback.friction * Math.max(0, dist - h.tarik.jarak));
+      def.vel.x = -dx * v; def.vel.z = -dz * v;
+    }
+    // Anak sumpit: gerak lawan diperlambat sesaat (tidak bila ditangkis atau ditahan Perisai Cadas).
+    const slowed = !!h.perlambat && applied !== 'armor' && def.hp > 0;
+    if (slowed) def.slowDown(h.perlambat.frame, h.perlambat.kali, h.warna?.jejak);
     g.addHitstop(stopMs);
     const G = feel.getaran;
     g.camera.shake(G[kelas] ?? G.ringan);
     g.camera.kick(dx, dz, G.dorongKamera[kelas] || 0);
     g.camera.fovKick(G.fovKick[kelas] || 0);
-    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch', sisi, balas });
+    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch', sisi, balas, tarik: pulled, dekat, lambat: slowed });
     if (def.hp <= 0) g.emit('ko', { att, def });
     return armored ? 'armor' : 'hit';
   }

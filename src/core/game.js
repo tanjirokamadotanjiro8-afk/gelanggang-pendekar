@@ -86,13 +86,16 @@ export class Game {
 
   _bindEvents() {
     this.on('hit', (e) => {
-      audio.hit(e.strength, e.isProjectile ? null : e.bunyi);
+      audio.hit(e.strength, e.bunyi); // proyektil ilmu tidak membawa bunyi senjata; anak sumpit membawa 'tiup'
       if (this.matchCfg.mode === 'training' || e.strength !== 'light') this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, e.strength);
       // Properti khusus senjata: teks singkat di atas benturan.
       if (e.counter) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'SERANG BALIK', 'special', 0.45); }
       if (e.trip) this.hud.damageNumber(e.pos, this.camera.cam, 'TERKAIT', 'special', 0.45);
       if (e.sisi) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, e.sisi === 'belakang' ? 'DARI BELAKANG' : 'DARI SAMPING', 'special', 0.45); }
       if (e.balas) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'BALAS TEPIS', 'special', 0.45); }
+      if (e.tarik) { audio.pull(); this.hud.damageNumber(e.pos, this.camera.cam, 'TERTARIK', 'special', 0.45); }
+      if (e.dekat) this.hud.damageNumber(e.pos, this.camera.cam, 'TERLALU DEKAT', 'block', 0.3);
+      if (e.lambat) this.hud.damageNumber(e.pos, this.camera.cam, 'LAMBAT', 'special', e.dekat ? 0.6 : 0.45);
     });
     this.on('block', (e) => { audio.block(e.h?.bunyi); if (this.matchCfg.mode === 'training') this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKIS', 'block'); });
     this.on('guardBreak', (e) => { audio.guardBreak(); this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKISAN PECAH', 'special', 0.3); });

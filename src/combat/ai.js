@@ -30,7 +30,12 @@ export class CpuController {
     const dist = Math.hypot(dx, dz) || 1;
     const tx = dx / dist, tz = dz / dist;
     // Jarak serang mengikuti senjata (keris pendek, tongkat panjang); paling jauh 2,3 m seperti sebelumnya.
-    const reach = Math.min(2.3, reachOf(me.moves.light1)), reachH = Math.min(2.3, reachOf(me.moves.heavy));
+    // Senjata yang lemah di jarak dekat (Tombak) boleh menyerang dari lebih jauh; Sumpit menembak dari jarak tembaknya.
+    const L1 = me.moves.light1, shooter = L1?.type === 'projectile';
+    const weak = shooter ? L1.projectile.lemahDekat : L1?.lemahDekat;
+    const cap = shooter ? 7 : weak ? 3.2 : 2.3;
+    const reach = Math.min(cap, reachOf(L1)), reachH = Math.min(cap, reachOf(me.moves.heavy));
+    const near = weak ? weak.jarak + 0.25 : 0; // lebih dekat dari ini: mundur dulu (bila sempat)
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
     const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
@@ -41,9 +46,11 @@ export class CpuController {
       const delay = Math.max(1, Math.round(p.reaction * (0.7 + r() * 0.6)));
       this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: opp.ph?.st ?? 10 });
     }
-    // Serangan jarak jauh lawan
-    if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1 && r() < p.block * 0.8) {
-      this.reactQueue.push({ at: this.t + Math.round(p.reaction * 0.8), kind: 'block', startup: 18 });
+    // Serangan jarak jauh lawan: tangkis, atau (anak sumpit yang melesat lurus) bergeser ke samping.
+    if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1) {
+      const roll = r();
+      if (roll < p.block * 0.8) this.reactQueue.push({ at: this.t + Math.round(p.reaction * 0.8), kind: 'block', startup: 18 });
+      else if (opp.move.projectile?.kind === 'dart' && roll < p.block * 0.8 + 0.3 && me.actionable) { this.plan = 'strafe'; this.planT = 24; }
     }
     for (const q of this.reactQueue) {
       if (q.at === this.t && me.actionable) {
@@ -85,7 +92,10 @@ export class CpuController {
     this.planT--;
     if (this.planT <= 0) {
       const roll = r();
-      if (dist > 6) this.plan = roll < p.ranged ? 'ranged' : 'approach';
+      const backOff = 0.25 + 0.45 * p.aggression; // peluang mundur ke jarak senjata saat terlalu dekat
+      if (dist < near) this.plan = roll < backOff ? 'retreat' : roll < backOff + 0.2 ? 'strafe' : 'attack';
+      else if (shooter && dist <= reach) this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
+      else if (dist > 6) this.plan = roll < p.ranged ? 'ranged' : 'approach';
       else if (dist > reach) this.plan = roll < p.aggression ? 'approach' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
       else this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.2 ? 'retreat' : 'strafe';
       this.planT = 15 + Math.floor(r() * 30);
@@ -103,6 +113,7 @@ export class CpuController {
         break;
       case 'retreat':
         out.wx = -tx; out.wz = -tz; out.mag = 0.6;
+        if (near && dist > near + 0.6) this.planT = 0; // sudah di jarak senjata: rencana baru
         break;
       case 'ranged':
         if (me.def.id === 'sekar' && me.meter >= 100 && r() < 0.5) { out.pressed.push('jurus'); this.planT = 0; }
@@ -129,8 +140,13 @@ export class CpuController {
 
 const HURT_R = 0.42; // jari-jari hurtbox petarung (Fighter.hurtbox)
 
-/** Jarak pusat-ke-pusat terjauh yang masih kena: ujung kapsul senjata + jari-jari + hurtbox + laju maju. */
+/**
+ * Jarak pusat-ke-pusat terjauh yang masih kena: ujung kapsul senjata + jari-jari + hurtbox + laju maju.
+ * Proyektil senjata (anak sumpit): titik lepas + 85% jarak terbang.
+ */
 function reachOf(m) {
+  const pd = m?.type === 'projectile' ? m.projectile : null;
+  if (pd) return (pd.depan ?? 0.7) + (pd.speed * pd.life / 60) * 0.85;
   const hb = m?.hitbox;
   if (!hb) return 2.2;
   const lunge = (m.lunge || 0) * (0.35 * m.startup + Math.min(2, m.active)) / 60;

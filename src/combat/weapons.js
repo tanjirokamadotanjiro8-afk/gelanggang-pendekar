@@ -74,8 +74,10 @@ export function bladeLength(w) {
 /**
  * Serangan ringan & berat efektif senjata: frame dari kelas (dibagi `kecepatan` di phaseFrames),
  * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut:
- * seranganBalik / jatuhkan / pecahTangkis / sisiBelakang / balasTepis dibaca sistem pertarungan; tebasanLebar
- * melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`.
+ * seranganBalik / jatuhkan / pecahTangkis / sisiBelakang / balasTepis / tarik / lemahDekat dibaca sistem pertarungan;
+ * tebasanLebar melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`.
+ * Serangan proyektil (type: projectile, mis. anak sumpit): data kena (kerusakan, reaksi, Tenaga, bunyi) disalin ke
+ * `projectile`, ditambah warna anak sumpit dari model; anakSumpit menempelkan `perlambat` & `lemahDekat` ke proyektil.
  */
 export function weaponMoves(id) {
   const w = getWeapon(id);
@@ -89,7 +91,14 @@ export function weaponMoves(id) {
     m.kecepatan = w.kecepatan;
     m.senjata = w.id;
     m.bunyi = w.bunyi;
-    if (!m.tendang) m.hitbox.panjang = L;
+    if (!m.tendang && m.hitbox) m.hitbox.panjang = L;
+    if (m.type === 'projectile') {
+      const C = w.model.warna || {};
+      m.projectile = {
+        ...m.projectile, kelas: m.kelas, damage: m.damage, hitstun: m.hitstun, blockstun: m.blockstun, push: m.push,
+        meterGain: m.meterGain, bunyi: w.bunyi, senjata: w.id, warna: { anak: C.anak, gabus: C.gabus, jejak: w.warnaJejak },
+      };
+    }
     if (k && (k.serangan || []).includes(mid)) {
       if (k.jenis === 'seranganBalik') m.seranganBalik = k.bonus;
       else if (k.jenis === 'jatuhkan') m.jatuhkan = { naik: k.naik };
@@ -97,6 +106,13 @@ export function weaponMoves(id) {
       else if (k.jenis === 'tebasanLebar') { m.lebar = k.lebar; m.hitbox.radius = Math.round(base.hitbox.radius * k.lebar * 1000) / 1000; }
       else if (k.jenis === 'sisiBelakang') m.sisiBelakang = { bonus: k.bonus, sudut: k.sudut };
       else if (k.jenis === 'balasTepis') m.balasTepis = { bonus: k.bonus, jendela: k.jendela };
+      else if (k.jenis === 'tarik') m.tarik = { jarak: k.jarak };
+      else if (k.jenis === 'lemahDekat') m.lemahDekat = { jarak: k.jarak, kali: k.kali };
+      else if (k.jenis === 'anakSumpit') {
+        const h = m.type === 'projectile' ? m.projectile : m;
+        if (m.type === 'projectile') h.perlambat = { kali: k.lambat, frame: k.frame };
+        h.lemahDekat = { jarak: k.jarak, kali: k.kali };
+      }
     }
     out[mid] = m;
   }
@@ -162,6 +178,16 @@ export function weaponSliders(id) {
   if (k?.jenis === 'balasTepis') {
     list.push({ key: 'khusus.bonus', label: 'Bonus balas tepis', min: 0, max: 2, step: 0.1, unit: '%' });
     list.push({ key: 'khusus.jendela', label: 'Waktu balas tepis', min: 15, max: 90, step: 5, unit: 'frame' });
+  }
+  if (k?.jenis === 'tarik') list.push({ key: 'khusus.jarak', label: 'Jarak akhir tarikan', min: 0.9, max: 1.6, step: 0.05, unit: 'm' });
+  if (k?.jenis === 'anakSumpit') {
+    list.push({ key: 'khusus.lambat', label: 'Laju saat lambat', min: 0.3, max: 0.9, step: 0.05, unit: '%' });
+    list.push({ key: 'khusus.frame', label: 'Lama lambat', min: 30, max: 180, step: 10, unit: 'frame' });
+  }
+  if (k?.jenis === 'lemahDekat' || k?.jenis === 'anakSumpit') {
+    const far = k.jenis === 'anakSumpit';
+    list.push({ key: 'khusus.jarak', label: 'Batas jarak dekat', min: far ? 1.0 : 0.6, max: far ? 3.0 : 1.8, step: 0.05, unit: 'm' });
+    list.push({ key: 'khusus.kali', label: 'Kerusakan jarak dekat', min: 0.2, max: 1, step: 0.05, unit: '%' });
   }
   return list;
 }

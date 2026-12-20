@@ -48,6 +48,10 @@ export class Fighter {
     this.blockPressFrame = -999;
     this.prevBlockPress = -999;
     this.tepisFrame = -999; // frame Tepis berhasil terakhir (Balas Tepis, Badik)
+    this.lambat = 0;        // sisa frame diperlambat anak sumpit
+    this.lambatKali = 1;    // pengali laju jalan/lari selama diperlambat
+    this.lambatWarna = null;
+    this.lastPull = false;  // terhuyung karena Kait Tarik (efek debu terseret)
     this.runFrames = 0;
     this.walkPhase = 0;
     this.localMove = { x: 0, y: 0 };
@@ -65,6 +69,16 @@ export class Fighter {
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
   setState(s) { this.state = s; this.stateFrame = 0; }
+
+  /** Pengali laju gerak (jalan, lari, lompat) — < 1 selama diperlambat anak sumpit. */
+  get slowMul() { return this.lambat > 0 ? this.lambatKali : 1; }
+
+  /** Diperlambat anak sumpit: `frame` frame, laju dikali `kali` (yang lebih lama/lebih lambat dipakai). */
+  slowDown(frame, kali, warna) {
+    if (this.lambat <= 0 || kali < this.lambatKali) this.lambatKali = kali;
+    this.lambat = Math.max(this.lambat, frame);
+    if (warna) this.lambatWarna = warna;
+  }
 
   /** Kapsul hurtbox (titik bawah, atas, jari-jari). */
   hurtbox(a, b) {
@@ -140,6 +154,7 @@ export class Fighter {
     }
     this.blockHeld = inp.blockHeld;
     if (this.cooldowns.ranged > 0) this.cooldowns.ranged--;
+    if (this.lambat > 0) this.lambat--;
     if (this.armorFrames > 0) this.armorFrames--;
 
     const dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
@@ -219,7 +234,7 @@ export class Fighter {
     if (this.blockHeld) { this.setState('block'); this.vel.x = 0; this.vel.z = 0; return; }
     if (this.buffer.consume('jump')) {
       this.vel.y = this.stats.jump;
-      const sp = this.state === 'run' ? this.stats.run * 0.75 : this.stats.walk;
+      const sp = (this.state === 'run' ? this.stats.run * 0.75 : this.stats.walk) * this.slowMul;
       this.vel.x = inp.wx * sp; this.vel.z = inp.wz * sp;
       this.airAttackUsed = false;
       this.setState('air');
@@ -230,7 +245,7 @@ export class Fighter {
     if (mag > 0.12) {
       this.runFrames = (mag > 0.85 || inp.run) ? this.runFrames + 1 : 0;
       const running = this.runFrames > 5;
-      const sp = running ? this.stats.run : this.stats.walk * Math.min(1, mag / 0.7);
+      const sp = (running ? this.stats.run : this.stats.walk * Math.min(1, mag / 0.7)) * this.slowMul;
       const len = Math.hypot(inp.wx, inp.wz) || 1;
       const tx = inp.wx / len * sp, tz = inp.wz / len * sp;
       const k = 1 - Math.exp(-DT * 20);

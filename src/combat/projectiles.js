@@ -1,23 +1,28 @@
-// Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang). Logika 60 Hz, visual mengikuti.
-// Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari busur — tetap masuk akal
-// dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
+// Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), anak sumpit (senjata Sumpit).
+// Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
+// busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
-import { sphereCapsule, segmentVsCylinders } from '../core/collision.js';
+import { sphereCapsule, segmentVsCylinders, segmentSegmentDist } from '../core/collision.js';
 import { makeToon } from '../fx/toon.js';
+import { weaponColor } from '../characters/weaponModels.js';
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Vector3();
 const DT = 1 / 60;
 
 export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
       head: new THREE.ConeGeometry(0.05, 0.16, 6),
       halo: new THREE.CylinderGeometry(0.05, 0.012, 0.9, 6),
+      // Anak sumpit (sedikit dibesarkan agar terlihat di layar HP): bilah bambu runcing + pangkal gabus berbentuk kerucut.
+      dart: new THREE.CylinderGeometry(0.009, 0.004, 0.34, 5),
+      dartTip: new THREE.ConeGeometry(0.009, 0.05, 5),
+      dartTail: new THREE.CylinderGeometry(0.008, 0.034, 0.07, 8),
     };
   }
 
@@ -26,12 +31,22 @@ export class ProjectileManager {
     return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   }
 
-  _mesh(kind, owner) {
+  _mesh(kind, owner, pd) {
     const pool = this.pool[kind];
     let m = pool.pop();
     if (!m) {
       m = new THREE.Group();
-      if (kind === 'rock') {
+      if (kind === 'dart') {
+        // Anak sumpit: benda nyata (toon tanpa garis tepi), menghadap +Z.
+        const body = new THREE.Mesh(this.geos.dart, makeToon({ color: 0xd9c78f, fog: false }));
+        body.rotation.x = Math.PI / 2;
+        const tip = new THREE.Mesh(this.geos.dartTip, body.material);
+        tip.rotation.x = Math.PI / 2; tip.position.z = 0.195;
+        const tail = new THREE.Mesh(this.geos.dartTail, makeToon({ color: 0xefe6d2, fog: false }));
+        tail.rotation.x = -Math.PI / 2; tail.position.z = -0.17;
+        m.add(body, tip, tail);
+        m.userData.dart = [body.material, tail.material];
+      } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
           r.position.set((i - 1) * 0.16, (i % 2) * 0.1, -i * 0.12);
@@ -53,6 +68,11 @@ export class ProjectileManager {
       m.userData.kind = kind;
     }
     for (const mat of m.userData.tint || []) mat.color.setHex(owner.palette.glow);
+    if (m.userData.dart) {
+      const W = pd?.warna || {};
+      m.userData.dart[0].color.setHex(weaponColor(W.anak ?? 0xd9c78f));
+      m.userData.dart[1].color.setHex(weaponColor(W.gabus ?? 0xefe6d2));
+    }
     this.game.scene.add(m);
     return m;
   }
@@ -69,23 +89,45 @@ export class ProjectileManager {
       const off = n > 1 ? THREE.MathUtils.degToRad(pd.spread) * (i - (n - 1) / 2) : 0;
       const y = yaw + off;
       const dir = { x: Math.sin(y), z: Math.cos(y) };
-      const start = owner.localToWorld([0, pd.height, 0.7], new THREE.Vector3());
+      // Titik lepas: `depan` m di depan badan (anak sumpit: mulut tabung), bawaan 0,7 m (dari tangan).
+      const start = owner.localToWorld([0, pd.height, pd.depan ?? 0.7], new THREE.Vector3());
+      // Lawan yang sudah lebih dekat dari titik lepas (di antara badan dan mulut tabung) langsung kena.
+      if ((pd.depan ?? 0.7) > 0.8 && this._pointBlank(owner, opp, pd, start)) continue;
       const p = {
         owner, data: pd, kind: pd.kind,
-        pos: start, dir, life: pd.life, mesh: this._mesh(pd.kind, owner), spin: Math.random() * 6,
+        pos: start, dir, life: pd.life, mesh: this._mesh(pd.kind, owner, pd), spin: Math.random() * 6,
       };
       p.mesh.position.copy(start);
       p.mesh.rotation.set(0, y, 0);
       this.list.push(p);
     }
-    // Kilat saat cahaya dilepas dari tangan.
     const fx = this.game.fx;
-    if (fx && pd.kind !== 'rock') {
+    if (fx && pd.kind === 'dart') {
+      // Embusan kecil di mulut tabung.
+      const at = owner.localToWorld([0, pd.height, pd.depan ?? 0.7], _a);
+      const col = weaponColor(pd.warna?.jejak ?? 0xe3ebc8);
+      fx.add.emit({ pos: at, life: 0.12, size: 0.45, endSize: 0.05, color: 0xffffff, alpha: 0.7 });
+      fx.add.burst(at, fx.n(4), { speed: 1.6, color: col, life: 0.22, size: 0.08 });
+    } else if (fx && pd.kind !== 'rock') {
+      // Kilat saat cahaya dilepas dari tangan.
       const at = owner.localToWorld([0, pd.height, 0.55], _a);
       fx.add.emit({ pos: at, life: 0.16, size: pd.kind === 'starArrow' ? 1.4 : 0.9, endSize: 0.1, color: 0xffffff, alpha: 0.9 });
       fx.add.burst(at, fx.n(pd.kind === 'starArrow' ? 10 : 5), { speed: 3, color: owner.palette.glow, life: 0.25, size: 0.14 });
     }
     this.game.emit('projectile', { owner, kind: pd.kind });
+  }
+
+  /** Sapuan dari badan ke titik lepas: lawan yang berada di antaranya langsung kena (jarak sangat dekat). */
+  _pointBlank(owner, target, pd, start) {
+    if (target.invulnerable) return false;
+    const from = owner.localToWorld([0, pd.height, 0.3], _c);
+    const r = target.hurtbox(_a, _b);
+    if (segmentSegmentDist(from, start, _a, _b, _n, _m) > pd.radius + r) return false;
+    if (target.armorFrames > 0) { this.game.emit('shieldBlock', { pos: _n.clone(), def: target }); return true; }
+    _n.set(target.pos.x, Math.min(Math.max(from.y, target.pos.y + 0.6), target.pos.y + 1.5), target.pos.z).lerp(from, 0.3);
+    const dx = start.x - from.x, dz = start.z - from.z, l = Math.hypot(dx, dz) || 1;
+    this.game.combat.resolve(owner, target, pd, _n.clone(), true, { x: dx / l, z: dz / l });
+    return true;
   }
 
   tick() {
@@ -125,7 +167,8 @@ export class ProjectileManager {
     p.dead = true;
     this.game.scene.remove(p.mesh);
     this.pool[p.kind].push(p.mesh);
-    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color: p.owner.palette.glow });
+    const color = p.kind === 'dart' ? weaponColor(p.data.warna?.jejak ?? 0xe3ebc8) : p.owner.palette.glow;
+    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color });
   }
 
   /** Visual tiap frame render. */
@@ -134,7 +177,10 @@ export class ProjectileManager {
     for (const p of this.list) {
       p.mesh.position.copy(p.pos);
       if (p.kind === 'rock') { p.spin += dt * 14; p.mesh.rotation.x = p.spin; }
-      else if (fx) {
+      else if (p.kind === 'dart') {
+        // Jejak tipis anak sumpit (warna jejak senjata), tidak semerah cahaya ilmu.
+        if (fx && Math.random() < 0.7) fx.add.emit({ pos: p.pos, life: 0.16, size: 0.07, endSize: 0.01, color: weaponColor(p.data.warna?.jejak ?? 0xe3ebc8), alpha: 0.7 });
+      } else if (fx) {
         fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5), y: (Math.random() - 0.5), z: (Math.random() - 0.5) }, life: 0.25, size: p.kind === 'starArrow' ? 0.3 : 0.16, color: p.owner.palette.glow });
       }
     }
