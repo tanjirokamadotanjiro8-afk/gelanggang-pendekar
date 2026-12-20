@@ -1,5 +1,5 @@
 // Uji e2e: bangun → sajikan dist/ → buka di Chrome (puppeteer-core, $CHROME_PATH).
-// 1) Layar judul & gaya. 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, Panel Setel).
+// 1) Layar judul & gaya; model karakter & cadangan placeholder. 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, Panel Setel).
 // 3) Satu ronde CPU vs CPU berjalan sampai selesai, tanpa error konsol.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
@@ -67,6 +67,52 @@ try {
     await pg.close();
   }
   console.log('✓ parameter URL ?gaya=1|2|3');
+
+  // 1b) Model karakter Quaternius: termuat, klip lengkap, senjata di tulang tangan, hitbox dari tulang.
+  {
+    const pq = await openPage('');
+    await pq.waitForFunction(() => window.__game && window.__modelInfo && document.querySelector('.title-logo'), { timeout: 30000 });
+    const r = await pq.evaluate(() => {
+      const g = window.__game, info = window.__modelInfo;
+      g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'training', diff: 'mudah' });
+      const boneOf = (o) => { while (o && !o.isBone) o = o.parent; return o?.name; };
+      const rig = g.f1.rig, rig2 = g.f2.rig;
+      // keadaan 'defeat' (kalah waktu habis) memakai klip kalah
+      g.f2.setState('defeat'); for (let i = 0; i < 5; i++) rig2.updateFromFighter(1 / 60, g.f2);
+      return {
+        karakter: info.karakter, klip: info.klip.length, kurang: info.kurang,
+        model: [!!rig.isModel, !!rig2.isModel], tongkat: boneOf(rig.weaponTip), busur: boneOf(rig2.weaponTip),
+        hitbox: Object.keys(rig.hitboxTable || {}), hitbox2: Object.keys(rig2.hitboxTable || {}), kalah: rig2.spec?.klip,
+      };
+    });
+    console.log('  model:', JSON.stringify(r));
+    const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
+    ok(r.karakter.raka === 'model' && r.karakter.sekar === 'model' && r.model[0] && r.model[1], 'model Raka & Sekar (Quaternius) termuat');
+    ok(r.kurang.length === 0 && r.klip >= 20, `semua klip yang dipetakan tersedia (${r.klip} klip)`);
+    ok(r.tongkat === 'hand_r' && r.busur === 'hand_l', 'tongkat di tulang hand_r, busur di tulang hand_l');
+    ok(['light1', 'light2', 'light3', 'light4', 'heavy', 'air'].every((k) => r.hitbox.includes(k) && r.hitbox2.includes(k)), 'hitbox serangan jarak dekat dari posisi tulang');
+    ok(r.kalah === 'Fixing_Kneeling', 'keadaan kalah memakai klip kalah');
+    await pq.close();
+
+    // Cadangan: bila berkas .glb tidak ada, karakter placeholder prosedural dipakai.
+    const pf = await browser.newPage();
+    await pf.setViewport({ width: 960, height: 540 });
+    const fbErrors = [];
+    pf.on('pageerror', (e) => fbErrors.push(e.message));
+    await pf.setRequestInterception(true);
+    pf.on('request', (req) => (/\.glb(\?|$)/.test(req.url()) ? req.respond({ status: 404, body: '' }) : req.continue()));
+    await pf.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await pf.waitForFunction(() => window.__game && window.__modelInfo && document.querySelector('.title-logo'), { timeout: 30000 });
+    const fb = await pf.evaluate(async () => {
+      const g = window.__game;
+      g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'vs', diff: 'mudah' });
+      await new Promise((res) => setTimeout(res, 1500));
+      return { karakter: window.__modelInfo.karakter, model: [!!g.f1.rig.isModel, !!g.f2.rig.isModel], tip: !!g.f1.rig.weaponTip, mode: g.mode };
+    });
+    ok(fb.karakter.raka === 'placeholder' && fb.karakter.sekar === 'placeholder' && !fb.model[0] && !fb.model[1] && fb.tip && fb.mode === 'fight' && !fbErrors.length,
+      `tanpa berkas model → karakter placeholder tetap jalan ${fbErrors.length ? JSON.stringify(fbErrors) : ''}`);
+    await pf.close();
+  }
 
   // 2) Mekanik pertarungan (deterministik, langkah logika dipanggil langsung)
   const pm = await openPage('');
