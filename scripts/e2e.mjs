@@ -17,7 +17,9 @@ const OUT = 'test-output';
 const WEAPONS = JSON.parse(readFileSync('src/combat/data/weapons.json', 'utf8'));
 const WLIST = WEAPONS.senjata.flatMap((w) => (w.model?.varian?.length ? w.model.varian : [{ id: null }]).map((v) => ({
   id: w.id, k: v.id, nama: w.nama, info: w.info, tulang: w.tulang,
+  bilah: +(w.jangkauan - (w.model?.pangkal ?? 0)).toFixed(3), // panjang bilah/tabung bila tidak ada kapsul hitbox (sumpit)
   lights: Object.keys(WEAPONS.kelas[w.kelas].serangan).filter((x) => /^light\d+$/.test(x)).length,
+  proj: Object.values(WEAPONS.kelas[w.kelas].serangan).filter((x) => x.type === 'projectile').length,
 })));
 
 if (!process.env.SKIP_BUILD) execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_BASE: './' } });
@@ -132,21 +134,24 @@ try {
       return wl.map(({ id, k }) => {
         g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'training', diff: 'mudah', s1: id, k1: k });
         const r = g.f1.rig, m = g.f1.moves, V = r.root.position.constructor;
-        const melee = Object.keys(m).filter((x) => /^(light\d+|heavy|air)$/.test(x));
+        const attacks = Object.keys(m).filter((x) => /^(light\d+|heavy|air)$/.test(x));
+        const melee = attacks.filter((x) => m[x].hitbox); // serangan jarak dekat (anak sumpit = proyektil, tanpa hitbox)
         const L = r.weaponTip.getWorldPosition(new V()).distanceTo(r.weaponBase.getWorldPosition(new V()));
         return {
           id, k, senjata: g.f1.weaponId, varian: g.f1.weaponVariant, bone: boneOf(r.weaponTip), tris: r.weaponTris,
           // baris kapsul senjata = 6 angka; tendangan (busur) = bola 3 angka di ujung kaki
-          lights: melee.filter((x) => x.startsWith('light')).length, hb: melee.filter((x) => (r.hitboxTable?.[x] || []).length === 3 && [3, 6].includes(r.hitboxTable[x][0].length)).length,
-          melee: melee.length, L: +L.toFixed(3), panjang: m.light1.hitbox.panjang,
+          lights: attacks.filter((x) => x.startsWith('light')).length, hb: melee.filter((x) => (r.hitboxTable?.[x] || []).length === 3 && [3, 6].includes(r.hitboxTable[x][0].length)).length,
+          melee: melee.length, L: +L.toFixed(3), panjang: melee.map((x) => m[x].hitbox.panjang).find((v) => v > 0) ?? null,
+          proj: attacks.filter((x) => m[x].type === 'projectile' && m[x].projectile?.kind).length,
         };
       });
     }, WLIST);
     console.log('  senjata (model):', JSON.stringify(wr));
     for (const [i, w] of WLIST.entries()) {
       const x = wr[i];
-      ok(x.senjata === w.id && (w.k == null || x.varian === w.k) && x.bone === w.tulang && x.tris <= 1500 && x.lights === w.lights && x.hb === x.melee && Math.abs(x.L - x.panjang) < 0.03,
-        `${w.nama}${w.k ? ` (${w.k})` : ''}: di tulang ${x.bone}, ${x.tris} segitiga, ${x.lights} serangan ringan, kapsul hitbox ${x.panjang} m dari tulang`);
+      ok(x.senjata === w.id && (w.k == null || x.varian === w.k) && x.bone === w.tulang && x.tris <= 1500 && x.lights === w.lights && x.hb === x.melee && x.proj === w.proj
+        && Math.abs(x.L - (x.panjang ?? w.bilah)) < 0.03,
+        `${w.nama}${w.k ? ` (${w.k})` : ''}: di tulang ${x.bone}, ${x.tris} segitiga, ${x.lights} serangan ringan${x.proj ? ` (${x.proj} anak sumpit)` : ''}, ${x.panjang ? `kapsul hitbox ${+x.panjang.toFixed(3)} m dari tulang` : `tabung/bilah ${x.L} m tanpa kapsul`}`);
     }
     await pq.close();
 
@@ -264,7 +269,8 @@ try {
     };
     const resetTune = () => document.querySelector('.tune [data-act="reset"]').click();
     const hits = [];
-    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs, bunyi: e.bunyi, counter: e.counter, trip: e.trip, dmg: e.dmg, sisi: e.sisi, balas: e.balas, att: e.att === g.f1 ? 1 : 2 }));
+    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs, bunyi: e.bunyi, counter: e.counter, trip: e.trip, dmg: e.dmg, sisi: e.sisi, balas: e.balas, att: e.att === g.f1 ? 1 : 2,
+      tarik: e.tarik, dekat: e.dekat, lambat: e.lambat, proj: e.isProjectile }));
     let guardBreaks = 0; g.on('guardBreak', () => guardBreaks++);
     let anticip = 0; g.on('anticipate', () => anticip++);
     // a) rantai ringan 4 pukulan: semuanya terhuyung, hit-stop 50 ms
@@ -357,6 +363,9 @@ try {
     R.mandau = chain('mandau', 'light4');
     R.rencong = chain('rencong', 'light4');
     R.badik = chain('badik', 'light3');
+    R.celurit = chain('celurit', 'light4');
+    R.tombak = chain('tombak', 'light3');
+    R.sumpit = chain('sumpit', 'light2');
     // keris: tusukan yang mengenai lawan saat lawan sedang menyerang → serang balik (+30%)
     setup('raka', 'sekar', 'keris'); hits.length = 0;
     press('light'); release('light'); steps(1);
@@ -415,6 +424,41 @@ try {
       return { parried, base: g.f1.moves.light1.damage, h1: h1 && { balas: h1.balas, dmg: h1.dmg }, h2: h2 && { balas: h2.balas, dmg: h2.dmg } };
     };
     R.balas = { badik: balas('badik'), lambat: balas('badik', 50), keris: balas('keris') };
+    const dist = () => Math.hypot(g.f2.pos.x - g.f1.pos.x, g.f2.pos.z - g.f1.pos.z);
+    const at = (s1, d) => { setup('raka', 'sekar', s1); g.f1.reset(0, 0, Math.PI / 2); g.f2.reset(d, 0, -Math.PI / 2); hits.length = 0; };
+    // celurit: Kait Tarik — serangan berat pembuka menarik lawan sampai ±jarak tarikan; di tengah kombo tidak menarik
+    at('celurit', 1.9);
+    press('heavy'); release('heavy');
+    for (let i = 0; i < 80; i++) steps(1);
+    R.tarik = { hit: hits[0] && { tarik: hits[0].tarik, reaction: hits[0].reaction }, akhir: +dist().toFixed(2) };
+    at('celurit', 1.3);
+    for (let i = 0; i < 60 && hits.length < 2; i++) { if (i % 3 === 0 && g.f1.moveId !== 'light2') { press('light'); release('light'); } steps(1); }
+    steps(4); press('heavy'); release('heavy');
+    for (let i = 0; i < 60 && hits.length < 3; i++) steps(1);
+    R.tarik.kombo = hits[2] && { tarik: hits[2].tarik, reaction: hits[2].reaction };
+    // tombak: Ujung Tombak — tusukan pertama dari jarak sangat dekat vs jarak menengah
+    const tusuk = (d) => { at('tombak', d); press('light'); release('light'); steps(g.f1.moves.light1.startup + g.f1.moves.light1.active + 4); return hits[0] && { dmg: hits[0].dmg, dekat: hits[0].dekat }; };
+    R.ujung = { dekat: tusuk(0.95), jauh: tusuk(1.7) };
+    // sumpit: anak sumpit dari jauh (penuh + lambat), dari dekat (lemah), ditangkis (tanpa lambat); laju jalan saat lambat
+    const tiup = (d, block) => {
+      at('sumpit', d);
+      if (block) { g.cpu2 = { think: () => ({ wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: true }) }; steps(3); }
+      press('light'); release('light');
+      for (let i = 0; i < 50 && !hits.length; i++) steps(1);
+      const h = hits[0], r = h && { dmg: h.dmg, proj: h.proj, dekat: h.dekat, lambat: h.lambat, bunyi: h.bunyi, sisa: g.f2.lambat, kali: g.f2.lambatKali };
+      g.cpu2 = null;
+      return r || { kena: false, sisa: g.f2.lambat };
+    };
+    R.anakSumpit = { jauh: tiup(5), dekat: tiup(1.4), tangkis: tiup(5, true) };
+    const jalan = (lambat) => {
+      at(null, 4);
+      if (lambat) g.f1.slowDown(90, 0.55);
+      g.input.touchMove = { x: 1, y: 0, active: true };
+      const x0 = g.f1.pos.x, z0 = g.f1.pos.z; steps(40);
+      g.input.touchMove = { x: 0, y: 0, active: false };
+      return Math.hypot(g.f1.pos.x - x0, g.f1.pos.z - z0);
+    };
+    R.anakSumpit.laju = +(jalan(true) / jalan(false)).toFixed(2);
     // h) Sekar: Panah Rasi menembakkan 3 panah
     setup('sekar', 'raka'); g.f1.reset(-5, 0, Math.PI / 2); g.f2.reset(5, 0, -Math.PI / 2); g.f1.meter = 100;
     press('jurus'); release('jurus'); steps(g.f1.moves.jurus.startup + 2);
@@ -449,6 +493,9 @@ try {
   expect(mech.mandau.seen === 'light1,light2,light3,light4' && mech.mandau.hits === 4 && mech.mandau.bunyi === 'tebas', `mandau: kombo 4 tebasan, bunyi tebas (${JSON.stringify(mech.mandau)})`);
   expect(mech.rencong.seen === 'light1,light2,light3,light4' && mech.rencong.hits === 4 && mech.rencong.bunyi === 'tusuk', `rencong: kombo 4 tusukan, bunyi tusuk (${JSON.stringify(mech.rencong)})`);
   expect(mech.badik.seen === 'light1,light2,light3' && mech.badik.hits === 3 && mech.badik.bunyi === 'tusuk', `badik: kombo 3 tusukan, bunyi tusuk (${JSON.stringify(mech.badik)})`);
+  expect(mech.celurit.seen === 'light1,light2,light3,light4' && mech.celurit.hits === 4 && mech.celurit.bunyi === 'sabit', `celurit: kombo 4 sabetan, bunyi sabit (${JSON.stringify(mech.celurit)})`);
+  expect(mech.tombak.seen === 'light1,light2,light3' && mech.tombak.hits === 3 && mech.tombak.bunyi === 'tusuk', `tombak: kombo 3 serangan, bunyi tusuk (${JSON.stringify(mech.tombak)})`);
+  expect(mech.sumpit.seen === 'light1,light2' && mech.sumpit.hits === 2 && mech.sumpit.bunyi === 'tiup', `sumpit: 2 tiupan beruntun, bunyi tiup (${JSON.stringify(mech.sumpit)})`);
   {
     const mandau = WEAPONS.senjata.find((w) => w.id === 'mandau');
     const r0 = WEAPONS.kelas[mandau.kelas].serangan.light1.hitbox.radius;
@@ -462,6 +509,16 @@ try {
     expect(B.badik.parried === 'parried' && B.badik.h1?.balas === true && B.badik.h1.dmg === Math.round(B.badik.base * (1 + badik.khusus.bonus)) && B.badik.h2?.balas === false
       && B.lambat.h1?.balas === false && B.keris.h1?.balas === false && B.keris.h1.dmg === B.keris.base,
       `badik: Balas Tepis +${badik.khusus.bonus * 100}% untuk pukulan pertama ≤ ${badik.khusus.jendela} frame sesudah Tepis (${JSON.stringify(B)})`);
+    const celurit = WEAPONS.senjata.find((w) => w.id === 'celurit'), T = mech.tarik;
+    expect(T.hit?.tarik === true && T.hit.reaction === 'stagger' && T.akhir <= celurit.khusus.jarak + 0.1 && T.kombo?.tarik === false,
+      `celurit: Kait Tarik menarik lawan dari 1,9 m ke ${T.akhir} m; tidak menarik di tengah kombo (${JSON.stringify(T)})`);
+    const tombak = WEAPONS.senjata.find((w) => w.id === 'tombak'), U = mech.ujung;
+    expect(U.dekat?.dekat === true && U.jauh?.dekat === false && Math.abs(U.dekat.dmg - Math.round(U.jauh.dmg * tombak.khusus.kali)) <= 1,
+      `tombak: Ujung Tombak — dari jarak sangat dekat kerusakan ×${tombak.khusus.kali} (${U.dekat?.dmg} vs ${U.jauh?.dmg})`);
+    const sumpit = WEAPONS.senjata.find((w) => w.id === 'sumpit'), A = mech.anakSumpit;
+    expect(A.jauh.proj === true && A.jauh.lambat === true && A.jauh.dekat === false && A.jauh.bunyi === 'tiup' && A.jauh.sisa >= sumpit.khusus.frame - 2 && A.jauh.kali === sumpit.khusus.lambat
+      && A.dekat.dekat === true && Math.abs(A.dekat.dmg - Math.round(A.jauh.dmg * sumpit.khusus.kali)) <= 1 && A.tangkis.kena === false && A.tangkis.sisa === 0 && Math.abs(A.laju - sumpit.khusus.lambat) < 0.06,
+      `sumpit: anak sumpit dari 5 m memperlambat lawan ${sumpit.khusus.frame} frame (laju ×${A.laju}), dari dekat kerusakan ×${sumpit.khusus.kali}, ditangkis tanpa lambat (${JSON.stringify(A)})`);
   }
   await pm.close();
 

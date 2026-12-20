@@ -32,7 +32,7 @@ Nilai heks adalah sumber kebenaran; kode membaca palet dari `src/characters/pale
 Aturan tambahan:
 - Bila kedua pemain memilih karakter yang sama, pemain 2 memakai varian palet yang digelapkan 25% (warna utama & kedua) — tetap turunan dari palet ini.
 - Hitam murni `#000000` tidak dipakai untuk warna permukaan; hitam hanya untuk garis tepi.
-- Warna cahaya ilmu dipakai untuk jejak senjata bawaan (`warnaJejak: "ilmu"` di `weapons.json`), partikel jurus, panah cahaya, dan kilau Pamungkas karakter itu. Kolom **Senjata** = warna senjata bawaan (tongkat/busur, slot palet `weapon`); senjata Nusantara (keris, kujang, golok, kerambit, mandau, rencong, badik) memakai warna logam/kayu/tanduk di parameter `model` dan `warnaJejak` di `weapons.json`.
+- Warna cahaya ilmu dipakai untuk jejak senjata bawaan (`warnaJejak: "ilmu"` di `weapons.json`), partikel jurus, panah cahaya, dan kilau Pamungkas karakter itu. Kolom **Senjata** = warna senjata bawaan (tongkat/busur, slot palet `weapon`); senjata Nusantara (keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak, sumpit) memakai warna logam/kayu/tanduk di parameter `model` dan `warnaJejak` di `weapons.json`.
 - Lingkungan (Hutan Bambu Senja) memakai hijau bambu `#6E9F3A`/`#4E7A2A`, tanah `#B98B57`, dan langit senja jingga-ungu; jangan memakai warna yang sama persis dengan warna utama karakter agar petarung tetap menonjol.
 
 ## 3. Gaya visual
@@ -68,17 +68,18 @@ Aturan tambahan:
 
 | Kegunaan | Tulang |
 |---|---|
-| Senjata tangan kanan (tongkat bambu, keris, kujang, golok, mandau, rencong, badik) | `hand_r` — `tulang` + `pegangan` di `weapons.json`: posisi `[-0.025, 0.085, 0]`, rotasi `[-π/2, 0, 0]`: bilah ke +Z lokal (sisi ibu jari, arah bilah klip pedang) |
+| Senjata tangan kanan (tongkat bambu, keris, kujang, golok, mandau, rencong, badik, celurit, tombak, sumpit) | `hand_r` — `tulang` + `pegangan` di `weapons.json`: posisi `[-0.025, 0.085, 0]`, rotasi `[-π/2, 0, 0]`: bilah ke +Z lokal (sisi ibu jari, arah bilah klip pedang) |
 | Senjata pegangan terbalik (kerambit) | `hand_r` — posisi `[-0.025, 0.085, 0]`, rotasi `[-π/2, 0, π]`: bilah ke −Z lokal (sisi kelingking), mata tetap ke arah buku jari; cincin di sisi ibu jari |
 | Senjata tangan kiri (busur) | `hand_l` — posisi `[0.025, 0.085, 0]`, rotasi `[0, 0, π]`: lengan busur sepanjang Z lokal, tali ke arah siku |
 | Hitbox pukulan senjata | kapsul `weaponBase` (pangkal bilah) → `weaponTip` (ujung), anak model senjata di `hand_r` / `hand_l`; titik 60% dibatasi `batasGeser` |
 | Arah bilah oleh kode (`arahBilah`, mis. tusukan keris dari klip pukulan) | tulang tangan senjata (`hand_r`) diputar setelah mixer |
+| Sumpit di mulut (`mulut` di spesifikasi klip kelas `tiup`) | IK dua tulang setelah mixer: `upperarm_r` + `lowerarm_r` membawa `hand_r` ke depan mulut (`Head` + arah hadap), pangkal tabung di mulut, tabung lurus ke depan; `upperarm_l` + `lowerarm_l` menopang tabung |
 | Hitbox & jejak tendangan | `ball_leaf_r` (ujung kaki kanan) dan `calf_r`; kaki diangkat kode lewat `thigh_r` + `calf_r` |
-| Lemparan / panah | `hand_r` (Raka), `hand_l` (Sekar) |
+| Lemparan / panah | `hand_r` (Raka), `hand_l` (Sekar); anak sumpit lepas dari mulut tabung (`depan` m di depan badan, setinggi `height`) |
 | Hiasan | `Head` (sanggul, bintang), `spine_03` (liontin), `upperarm_l/r` (pelindung bahu) |
 | Tinggi panggul | `pelvis`; kaki menapak diukur dari `ball_l/r` |
 
-- **Hitbox mengikuti tulang**: serangan senjata = kapsul `weaponBase` → `weaponTip` pada frame aktif (awal–tengah–akhir), digeser utuh bila titik 60% bilah lebih dari `hitbox.batasGeser` (0,35 m) dari `hitbox.offset` di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data. Serangan area (offset depan < 0,3 m, mis. Perisai Cadas) tetap memakai data.
+- **Hitbox mengikuti tulang**: serangan senjata = kapsul `weaponBase` → `weaponTip` pada frame aktif (awal–tengah–akhir), digeser utuh bila titik 60% bilah lebih dari `hitbox.batasGeser` (0,35 m) dari `hitbox.offset` di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data. Serangan area (offset depan < 0,3 m, mis. Perisai Cadas) tetap memakai data. Serangan proyektil senjata (anak sumpit) tidak punya kapsul; kenanya dihitung proyektil (bila lawan sudah di dalam jarak mulut tabung: kena langsung).
 - **Klip serangan per kelas senjata** di `kelasSenjata` (`assets/models.config.json`): diam, tangkis, menang, serangan ringan & berat; klip karakter dipakai untuk keadaan lain, jurus, jarak jauh, Pamungkas. Bila tidak ada klip yang cocok, gerak disesuaikan lewat rotasi tulang di kode (`tendang`, `arahBilah`) dan klip yang kurang dicatat di laporan.
 - **Warna model** berasal dari palet §2 lewat *wilayah tubuh* (`warna` di config); tekstur kulit/pakaian asli tidak dipakai (hanya tekstur mata). Material tetap toon + garis tepi dari `gaya.json`.
 - **Sumber mentah** di `sumber-aset/` (tidak di-commit): unduh dengan `bash scripts/unduh-quaternius.sh`, lalu `npm run model` (gltf-transform + meshopt) menulis `assets/characters/*.glb` dan `assets/animations/*.glb`. Klip yang disimpan = semua klip yang dirujuk config. Sumber aset dicatat di `CREDITS.md`.
@@ -86,10 +87,10 @@ Aturan tambahan:
 
 ## 7. Senjata Nusantara
 
-- **Senjata hanya menentukan serangan ringan dan berat** (jangkauan, kecepatan, kerusakan, kombo, properti khusus). Jurus, serangan jarak jauh, dan Pamungkas tetap milik karakter. Bila jurus bergantung pada senjata bawaan, wujudnya dibuat ilmu agar masuk akal dengan senjata apa pun (mis. Panah Rasi Sekar = panah cahaya dari tangan).
+- **Senjata hanya menentukan serangan ringan dan berat** (jangkauan, kecepatan, kerusakan, kombo, properti khusus). Serangan ringan/berat boleh berupa proyektil senjata (`type: "projectile"`, mis. anak sumpit); itu tetap serangan senjata, bukan jurus. Jurus, serangan jarak jauh, dan Pamungkas tetap milik karakter. Bila jurus bergantung pada senjata bawaan, wujudnya dibuat ilmu agar masuk akal dengan senjata apa pun (mis. Panah Rasi Sekar = panah cahaya dari tangan).
 - Senjata bawaan karakter (Tongkat Bambu Raka, Busur Perak Sekar) ada di daftar yang sama dengan senjata lain.
 - **Sumber nilai: `src/combat/data/weapons.json`** — per senjata: `id`, `nama`, `asal`, `info`, `kelas`, `jangkauan`, `kecepatan`, `kerusakan`, `khusus`, `model` (parameter bentuk & warna), `tulang`, `pegangan`, `peganganPlaceholder`, `warnaJejak`, `bunyi`; per kelas: data serangan ringan & berat. Kode (`src/combat/weapons.js` dan pemakainya) hanya membaca file itu; Panel Setel hanya mengubah nilai sementara di perangkat.
-- **Model senjata dibuat lewat kode** (`src/characters/weaponModels.js`: Shape, ExtrudeGeometry, LatheGeometry, sapuan tabung sepanjang kurva untuk gagang melengkung), paling banyak ±1.500 segitiga per senjata, material toon + garis tepi sesuai §3. Panjang kapsul hitbox = panjang bilah (dari `model.pangkal` sampai ujung; bilah melengkung seperti kerambit: tali busur lengkungannya).
+- **Model senjata dibuat lewat kode** (`src/characters/weaponModels.js`: Shape, ExtrudeGeometry, LatheGeometry, sapuan tabung sepanjang kurva untuk gagang melengkung), paling banyak ±1.500 segitiga per senjata, material toon + garis tepi sesuai §3. Panjang kapsul hitbox = panjang bilah (dari `model.pangkal` sampai ujung; bilah melengkung seperti kerambit dan celurit: tali busur lengkungannya; tombak: mata tombak saja).
 - **Keseimbangan**: tidak boleh ada senjata yang unggul di semua statistik (3 bar Pilih Senjata: jangkauan, kecepatan, kekuatan dari `weaponStats`); setiap senjata harus kalah dari senjata lain setidaknya di satu bar. Diperiksa oleh `npm run test:e2e`, yang juga mencetak tabel statistik.
 - **Aturan budaya** (wajib):
   - Bentuk senjata mengikuti bentuk tradisional aslinya.
