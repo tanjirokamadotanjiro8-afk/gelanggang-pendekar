@@ -178,5 +178,8 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .tune-actions .btn { font-size: 13px; padding: 7px 12px; }
 .tune-msg { font-size: 12px; min-height: 16px; margin-top: 6px; color: #9f9; }
 .tune-note { font-size: 11px; opacity: .8; margin-top: 2px; }
+.tune-sec { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 8px; border-top: 2px solid rgba(255,255,255,.12); }
+.tune-sec b { color: var(--gold); font-size: 14px; text-shadow: 0 2px 0 var(--ink); }
+.tune-wsel { font: 700 13px/1.2 inherit; color: #fff4e0; background: #120a16; border: 2px solid var(--ink); border-radius: 8px; padding: 5px 8px; min-height: 32px; }
 .tune textarea { width: 100%; height: 92px; margin-top: 6px; font: 11px/1.3 monospace; background: #120a16; color: #fff4e0; border: 2px solid var(--ink); border-radius: 6px; user-select: text; -webkit-user-select: text; display: none; }
 .tune textarea.show { display: block; }

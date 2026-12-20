@@ -27,6 +27,8 @@ export class CpuController {
     const dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z;
     const dist = Math.hypot(dx, dz) || 1;
     const tx = dx / dist, tz = dz / dist;
+    // Jarak serang mengikuti senjata (keris pendek, tongkat panjang); paling jauh 2,3 m seperti sebelumnya.
+    const reach = Math.min(2.3, reachOf(me.moves.light1)), reachH = Math.min(2.3, reachOf(me.moves.heavy));
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
     const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
@@ -68,7 +70,10 @@ export class CpuController {
 
     // Hukum lawan yang terhuyung/meleset.
     const oppVulnerable = opp.state === 'parried' || (opp.state === 'attack' && opp.stateFrame > (opp.ph?.st ?? 0) + (opp.ph?.ac ?? 0) && !opp.hitConfirmed);
-    if (oppVulnerable && dist < 2.2 && r() < p.whiffPunish) { out.pressed.push(r() < 0.5 ? 'heavy' : 'light'); return out; }
+    if (oppVulnerable && dist < Math.max(reach, reachH) - 0.1 && r() < p.whiffPunish) {
+      out.pressed.push(dist < reach - 0.1 && (dist > reachH - 0.1 || r() < 0.5) ? 'light' : 'heavy');
+      return out;
+    }
 
     // Pamungkas
     if (me.meter >= 300 && dist < (me.moves.ultimate.range * 0.8) && !opp.invulnerable && r() < p.ult * 0.05) { out.pressed.push('ultimate'); return out; }
@@ -77,7 +82,7 @@ export class CpuController {
     if (this.planT <= 0) {
       const roll = r();
       if (dist > 6) this.plan = roll < p.ranged ? 'ranged' : 'approach';
-      else if (dist > 2.2) this.plan = roll < p.aggression ? 'approach' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
+      else if (dist > reach) this.plan = roll < p.aggression ? 'approach' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
       else this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.2 ? 'retreat' : 'strafe';
       this.planT = 15 + Math.floor(r() * 30);
       if (r() < 0.3) this.strafe *= -1;
@@ -86,7 +91,7 @@ export class CpuController {
     switch (this.plan) {
       case 'approach':
         out.wx = tx; out.wz = tz; out.mag = dist > 5 ? 1 : 0.7;
-        if (dist < 1.9) { this.plan = 'attack'; }
+        if (dist < reach - 0.4) { this.plan = 'attack'; }
         if (r() < p.jump) out.pressed.push('jump');
         break;
       case 'strafe':
@@ -101,11 +106,11 @@ export class CpuController {
         else { out.wx = tx; out.wz = tz; out.mag = 1; }
         break;
       case 'attack':
-        if (dist > 2.3) { out.wx = tx; out.wz = tz; out.mag = 0.8; break; }
+        if (dist > reach) { out.wx = tx; out.wz = tz; out.mag = 0.8; break; }
         {
           const roll = r();
           if (roll < 0.62) out.pressed.push('light');
-          else if (roll < 0.85) out.pressed.push('heavy');
+          else if (roll < 0.85) out.pressed.push(dist < reachH ? 'heavy' : 'light');
           else if (me.meter >= 100) out.pressed.push('jurus');
           else out.pressed.push('light');
         }
@@ -116,6 +121,16 @@ export class CpuController {
     }
     return out;
   }
+}
+
+const HURT_R = 0.42; // jari-jari hurtbox petarung (Fighter.hurtbox)
+
+/** Jarak pusat-ke-pusat terjauh yang masih kena: ujung kapsul senjata + jari-jari + hurtbox + laju maju. */
+function reachOf(m) {
+  const hb = m?.hitbox;
+  if (!hb) return 2.2;
+  const lunge = (m.lunge || 0) * (0.35 * m.startup + Math.min(2, m.active)) / 60;
+  return hb.offset[2] + 0.4 * (hb.panjang || 0) + hb.radius + HURT_R + lunge;
 }
 
 function mulberry(a) {
