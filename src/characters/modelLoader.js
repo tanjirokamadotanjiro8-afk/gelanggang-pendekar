@@ -154,6 +154,7 @@ const FADE_GROUP = {
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+const _k = Array.from({ length: 12 }, () => new THREE.Vector3()); // vektor kerja IK lengan (tiupan sumpit)
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -491,7 +492,10 @@ class GltfRig {
       }
     }
     const hand = this.weaponGroup?.parent;
-    if (spec?.arahBilah && hand) {
+    if (spec?.mulut && hand) {
+      const w = progress ?? attackWeight(f, 1);
+      if (w > 0.001) this._mouth(spec, w);
+    } else if (spec?.arahBilah && hand) {
       const w = progress ?? attackWeight(f, 1);
       if (w > 0.001) {
         this._saved.push([hand.quaternion, hand.quaternion.clone()]);
@@ -515,6 +519,72 @@ class GltfRig {
     _q2.premultiply(_q);
     hand.quaternion.slerp(_q2, w);
     hand.updateMatrixWorld(true);
+  }
+
+  /**
+   * Tangan ke mulut (`mulut`, mis. tiupan sumpit — tidak ada klip yang membawa tangan kanan ke mulut):
+   * IK dua tulang kedua lengan di atas klip. Pegangan senjata (tangan kanan) `depan` m di depan mulut dan tabung
+   * diarahkan `arahBilah`; tangan kiri `kiri` m lebih jauh di sepanjang tabung. Dua putaran agar genggaman tepat.
+   */
+  _mouth(spec, w) {
+    const head = this.bones.Head, hand = this.weaponGroup?.parent, M = spec.mulut;
+    if (!head || !hand) return;
+    const d = spec.arahBilah || [0, 0, 1];
+    this.model.getWorldQuaternion(_q3);
+    const fwd = _k[0].set(0, 0, 1).applyQuaternion(_q3), up = _k[1].set(0, 1, 0);
+    const dir = _k[2].set(-d[0], d[1], d[2]).normalize().applyQuaternion(_q3);
+    head.updateWorldMatrix(true, false);
+    const mouth = head.getWorldPosition(_k[3]).addScaledVector(fwd, M.mulutDepan ?? 0.1).addScaledVector(up, M.mulutAtas ?? 0.035);
+    const grip = _k[4].copy(mouth).addScaledVector(dir, M.depan ?? 0.12); // titik genggam yang diinginkan
+    for (const b of ['upperarm_r', 'lowerarm_r', 'upperarm_l', 'lowerarm_l']) if (this.bones[b]) this._saved.push([this.bones[b].quaternion, this.bones[b].quaternion.clone()]);
+    this._saved.push([hand.quaternion, hand.quaternion.clone()]);
+    const target = _k[5].copy(grip);
+    for (let pass = 0; pass < 2; pass++) {
+      this._reach('upperarm_r', 'lowerarm_r', 'hand_r', target, w);
+      this._aim(hand, d, w);
+      // geser sasaran pergelangan sebesar selisih titik genggam (soket senjata) dari yang diinginkan
+      this.weaponGroup.getWorldPosition(_k[6]);
+      _k[7].subVectors(grip, _k[6]);
+      target.copy(hand.getWorldPosition(_k[8])).add(_k[7]);
+    }
+    const left = _k[9].copy(grip).addScaledVector(dir, M.kiri ?? 0.28).addScaledVector(up, -0.05);
+    this._reach('upperarm_l', 'lowerarm_l', 'hand_l', left, w);
+  }
+
+  /** IK dua tulang: pergelangan (tangan) ke sasaran T, siku tetap di sisi semula (kutub dari pose klip). */
+  _reach(un, ln, hn, T, w) {
+    const U = this.bones[un], L = this.bones[ln], H = this.bones[hn];
+    if (!U || !L || !H) return;
+    U.updateWorldMatrix(true, true);
+    const S = U.getWorldPosition(_k[10]), E = L.getWorldPosition(_v), W = H.getWorldPosition(_v2);
+    const a = S.distanceTo(E), b = E.distanceTo(W);
+    const st = _v3.subVectors(T, S);
+    let dist = st.length();
+    if (dist < 1e-4 || a < 1e-4 || b < 1e-4) return;
+    st.divideScalar(dist);
+    dist = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, dist));
+    const along = (a * a - b * b + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, a * a - along * along));
+    const pole = _k[11].subVectors(E, S);
+    pole.addScaledVector(st, -pole.dot(st));
+    if (pole.lengthSq() < 1e-8) pole.set(0, -1, 0).addScaledVector(st, st.y);
+    pole.normalize();
+    const E2 = pole.multiplyScalar(h).addScaledVector(st, along).add(S); // siku baru (pole dipakai ulang)
+    this._turnBone(U, E.sub(S).normalize(), W.copy(E2).sub(S).normalize(), w);
+    L.updateWorldMatrix(true, true);
+    const E3 = L.getWorldPosition(_v), W3 = H.getWorldPosition(_v2);
+    const tgt = S.addScaledVector(st, dist); // sasaran yang terjangkau (S dipakai ulang)
+    this._turnBone(L, W3.sub(E3).normalize(), tgt.sub(E3).normalize(), w);
+  }
+
+  /** Memutar tulang (ruang dunia) agar arah `from` menjadi `to`, dicampur bobot w. */
+  _turnBone(bone, from, to, w) {
+    _q2.setFromUnitVectors(from, to);
+    bone.getWorldQuaternion(_q);
+    _q2.multiply(_q);
+    bone.parent.getWorldQuaternion(_q).invert();
+    _q2.premultiply(_q);
+    bone.quaternion.slerp(_q2, w);
+    bone.updateMatrixWorld(true);
   }
 
   /** Mengangkat paha & betis kanan ke arah [kanan, atas, depan] (ruang petarung), dicampur bobot w. */

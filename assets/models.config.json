@@ -175,6 +175,54 @@
           "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7, "arahBilah": [0, -0.7, 0.7] }
         }
       }
+    },
+    "sabit": {
+      "_catatan": "Celurit: sabetan melengkung tangan kanan; Tetak Sabit = tetakan dari atas (Sword_Attack); Kait Tarik (berat) = kaitan Melee_Hook yang menarik lawan mendekat.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.02, "dampak": 0.17, "akhir": 0.5 },
+          "light4": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.8 },
+          "heavy": { "klip": "Melee_Hook", "mulai": 0.03, "puncak": 0.2, "dampak": 0.27, "aktif": 0.06, "akhir": 0.47 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    },
+    "tombak": {
+      "_catatan": "Tombak: tusukan dari klip pukulan dengan arahBilah ke depan, sabetan landeyan dari klip pedang; Tusuk Tembus = terjangan rendah dari Sword_Regular_Combo, Hujam Tombak (berat) = Sword_Dash dengan mata tombak diarahkan ke depan.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Punch_Cross", "mulai": 0.12, "dampak": 0.27, "akhir": 0.62, "arahBilah": [0, 0, 1] },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_Combo", "mulai": 1.47, "puncak": 1.53, "dampak": 1.6, "aktif": 0.06, "akhir": 1.95, "arahBilah": [0, 0.1, 1] },
+          "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0, "arahBilah": [0, -0.03, 1] },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7, "arahBilah": [0, -0.6, 0.8] }
+        }
+      }
+    },
+    "tiup": {
+      "_catatan": "Sumpit: tidak ada klip tiupan — Pistol_Shoot (kedua tangan ke depan) + 'mulut' (IK kedua lengan oleh kode: genggaman 'depan' m di depan mulut, tangan kiri 'kiri' m lebih jauh di tabung) + arahBilah ke depan; tendangan udara = kaki kanan diangkat kode seperti kelas busur.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Pistol_Shoot", "mulai": 0, "dampak": 0.1, "akhir": 0.5, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
+          "light2": { "klip": "Pistol_Shoot", "mulai": 0, "dampak": 0.1, "akhir": 0.5, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
+          "heavy": { "klip": "Pistol_Shoot", "mulai": 0, "puncak": 0.05, "dampak": 0.1, "aktif": 0.03, "akhir": 0.6, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
+          "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } }
+        }
+      }
     }
   },
   "characters": {
