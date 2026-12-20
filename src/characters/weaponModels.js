@@ -733,4 +733,136 @@ const BUILDERS = {
     ctx.marker('base', [0, -P0, sp(0) + W0 / 2]);
     ctx.marker('tip', [0, -(P0 + Lb), sp(1)]);
   },
+
+  /**
+   * Celurit (Madura): bilah besi melengkung seperti bulan sabit — leher pendek dari gagang lalu melengkung makin tajam
+   * ke sisi mata; mata di sisi dalam lengkung, punggung tebal di sisi luar; gagang kayu lurus dengan selut logam.
+   * Tali busur pangkal→ujung bilah = panjang bilah = kapsul hitbox (seperti kerambit).
+   */
+  celurit(ctx) {
+    const { w, M } = ctx;
+    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal, Wd = M.lebar;
+    const TH = THREE.MathUtils.degToRad(M.lengkung ?? 150);
+    // Garis tengah dari kelengkungan: nol di leher, naik halus, sedikit mereda menjelang ujung.
+    const N = 40, kap = (s) => smooth(0, 0.22, s) * (1 - 0.25 * smooth(0.75, 1, s));
+    let tot = 0;
+    for (let i = 0; i < N; i++) tot += kap((i + 0.5) / N);
+    const cen = [[0, 0]], ang = [0];
+    let a = 0, cu = 0, cv = 0;
+    for (let i = 0; i < N; i++) {
+      const da = (TH * kap((i + 0.5) / N)) / tot;
+      cu += Math.sin(a + da / 2) / N; cv += Math.cos(a + da / 2) / N;
+      a += da;
+      cen.push([cu, cv]); ang.push(a);
+    }
+    const sc = Lb / Math.hypot(cu, cv);
+    for (const c of cen) { c[0] *= sc; c[1] *= sc; }
+    const wid = (s) => Wd * lerp(0.78, 1, smooth(0, 0.35, s)) * Math.pow(Math.max(0, 1 - Math.pow(s, 1.8)), 0.6);
+    const ws = (s) => 0.42 * wid(s), we = (s) => 0.58 * wid(s);
+    // ke luar lengkung (sisi punggung) = kiri arah garis; mata menghadap pusat lengkung (+u di pangkal)
+    const at = (i, d) => V2(cen[i][0] - Math.cos(ang[i]) * d, cen[i][1] + Math.sin(ang[i]) * d);
+    const pts = [];
+    for (let i = 0; i <= N; i++) pts.push(at(i, -we(i / N)));      // mata: pangkal → ujung
+    for (let i = N - 1; i >= 0; i--) pts.push(at(i, ws(i / N)));    // punggung: ujung → pangkal
+    // posisi sepanjang lengkung (s) & melintang (0 = punggung, 1 = mata) dari titik bilah
+    const where = (u, v) => {
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i <= N; i++) { const d = (u - cen[i][0]) ** 2 + (v - cen[i][1]) ** 2; if (d < bd) { bd = d; bi = i; } }
+      const s = bi / N, off = -(u - cen[bi][0]) * Math.cos(ang[bi]) + (v - cen[bi][1]) * Math.sin(ang[bi]);
+      return [s, clamp01((ws(s) - off) / Math.max(1e-4, ws(s) + we(s)))];
+    };
+    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('mata'));
+    const blade = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: P0, tebal: T,
+      thick: (u, v) => { const [s, r] = where(u, v); return (1 - 0.74 * smooth(0.35, 1, r)) * (1 - 0.45 * smooth(0.8, 1, s)); },
+      color: (u, v) => mixRgb(cBody, cEdge, smooth(0.62, 0.9, where(u, v)[1])),
+    });
+    ctx.mesh(blade, { color: 0xffffff, vertexColors: true });
+    // Selut logam di pangkal bilah, gagang kayu lurus yang sedikit menggembung, ujung gagang membulat.
+    ctx.mesh(latheGeometry([[0.0112, -P0 - 0.003], [0.0158, -P0], [0.0165, -P0 + 0.009], [0.0158, -P0 + 0.018], [0.0128, -P0 + 0.021]], 10, { sx: 0.85 }), { color: ctx.col('selut') }, { outline: 0.6 });
+    const yA = -P0 + 0.019, yB = M.belakang ?? 0.05;
+    ctx.mesh(latheGeometry([
+      [0.0126, yA], [0.0136, yA + 0.02], [0.0146, yA + 0.06], [0.0148, (yA + yB) / 2 + 0.02], [0.0144, yB - 0.03],
+      [0.0152, yB - 0.012], [0.0142, yB - 0.003], [0.008, yB + 0.003], [0, yB + 0.004],
+    ], 10, { sx: 0.86 }), { color: ctx.col('gagang') }, { outline: 0.6 });
+
+    ctx.marker('base', [0, -P0, 0]);
+    ctx.marker('tip', [0, -(P0 + cen[N][1]), cen[N][0]]);
+  },
+
+  /**
+   * Tombak: mata tombak bermata dua yang meruncing dengan tulang tengah, lurus atau berlekuk (luk ganjil);
+   * methuk (cincin di pangkal mata), sopal logam di ujung landeyan, landeyan kayu panjang yang sedikit menggembung di
+   * tengah, dan tunjung (penutup logam) di ujung belakang. Digenggam ±0,4 m dari ujung belakang.
+   * Kapsul hitbox: dari model.pangkal (bagian depan landeyan) sampai ujung mata.
+   */
+  tombak(ctx) {
+    const { w, M } = ctx;
+    const J = w.jangkauan, Lm = M.mata, T = M.tebal, R = M.landeyan;
+    const y0 = J - Lm; // pangkal mata, diukur dari titik genggam
+    const variant = variantOf(w.id, ctx.variant);
+    const n = variant?.luk || 0;
+    const Wm = M.lebar * (n ? 0.86 : 1);
+    const v0 = 0.12 * Lm, v1 = 0.95 * Lm;
+    const C = (y) => {
+      if (!n || y <= v0) return 0;
+      const t = Math.min(1, (y - v0) / (v1 - v0));
+      return 0.34 * Wm * smooth(0, 0.1, t) * (1 - 0.4 * t) * (1 - smooth(0.88, 1, t)) * Math.sin(PI * n * t);
+    };
+    // Lebar setengah: leher sempit, melebar di sepertiga bawah, lalu meruncing (lekuk: lebih ramping & rata).
+    const peak = n ? 0.12 : 0.24;
+    const hw = (y) => {
+      const t = clamp01(y / Lm);
+      const grow = lerp(n ? 0.55 : 0.34, 1, smooth(0, peak, t));
+      return (Wm / 2) * grow * Math.pow(Math.max(0, 1 - Math.pow(Math.max(0, t - peak) / (1 - peak), n ? 2.2 : 1.35)), 0.8);
+    };
+    const NS = 28 + n * 6, pts = [];
+    for (let i = 0; i <= NS; i++) { const y = (i / NS) * Lm; pts.push(V2(i === NS ? C(Lm) : C(y) + hw(y), y)); }
+    for (let i = NS - 1; i >= 0; i--) { const y = (i / NS) * Lm; pts.push(V2(C(y) - hw(y), y)); }
+    const rel = (u, y) => clamp01(Math.abs(u - C(y)) / Math.max(1e-4, hw(y)));
+    const cBody = rgb(ctx.col('mata')), cEdge = rgb(ctx.col('pinggir'));
+    const head = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: y0, tebal: T,
+      thick: (u, y) => (1 - 0.8 * smooth(0.12, 1, rel(u, y))) * (1 - 0.4 * smooth(0.82 * Lm, Lm, y)),
+      color: (u, y) => mixRgb(cBody, cEdge, smooth(0.6, 0.92, rel(u, y))),
+    });
+    ctx.mesh(head, { color: 0xffffff, vertexColors: true });
+    // methuk, sopal, landeyan (menggembung di tengah), tunjung
+    ctx.mesh(latheGeometry([[0.008, -y0 - 0.004], [0.0165, -y0], [0.0185, -y0 + 0.009], [0.0178, -y0 + 0.017], [0.0138, -y0 + 0.024]], 10), { color: ctx.col('methuk') }, { outline: 0.6 });
+    const sA = -y0 + 0.022, sB = -y0 + 0.115;
+    ctx.mesh(latheGeometry([[0.0168, sA], [0.0186, sA + 0.006], [0.0182, sB - 0.008], [0.0188, sB - 0.003], [0.0172, sB]], 10), { color: ctx.col('sopal') }, { outline: 0.6 });
+    const yS = sB - 0.004, yE = M.belakang - 0.03, shaft = [];
+    for (let i = 0; i <= 8; i++) shaft.push([R * (1 + 0.12 * Math.sin((PI * i) / 8)), lerp(yS, yE, i / 8)]);
+    ctx.mesh(latheGeometry(shaft, 8), { color: ctx.col('landeyan') }, { outline: 1 });
+    ctx.mesh(latheGeometry([[R * 1.02, yE - 0.004], [R * 1.12, yE + 0.01], [R * 1.08, yE + 0.03], [R * 0.7, yE + 0.04], [0, yE + 0.042]], 10), { color: ctx.col('tunjung') }, { outline: 0.6 });
+
+    ctx.marker('base', [0, -M.pangkal, 0]);
+    ctx.marker('tip', [0, -J, C(Lm)]);
+  },
+
+  /**
+   * Sumpit (Dayak): tabung tiup kayu yang panjang dan lurus dengan lubang di tengahnya, sedikit lebih tebal di pangkal
+   * tiup; simpai pengikat di dekat kedua ujung. Anak sumpit (proyektil) dibuat di src/combat/projectiles.js.
+   */
+  sumpit(ctx) {
+    const { w, M } = ctx;
+    const J = w.jangkauan, R = M.jari, h = M.lubang;
+    const yT = -J, yM = M.belakang;          // mulut tabung (ujung depan) & pangkal tiup
+    const Rt = R * 0.92, Rm = R * 1.05;
+    const prof = [[h, yT + 0.03], [h, yT], [Rt * 0.9, yT], [Rt, yT + 0.006]];
+    for (let i = 1; i <= 9; i++) prof.push([lerp(Rt, Rm, i / 10), lerp(yT + 0.006, yM - 0.006, i / 10)]);
+    prof.push([Rm, yM - 0.006], [Rm * 0.9, yM], [h, yM], [h, yM - 0.03]);
+    ctx.mesh(latheGeometry(prof, 10), { color: ctx.col('tabung') }, { outline: 1 });
+    // Ujung lubang yang gelap (bukan hitam murni) di kedua ujung.
+    const hole = new THREE.CircleGeometry(h * 1.02, 8);
+    ctx.mesh(hole, { color: ctx.col('lubang') }, { pos: [0, yT + 0.02, 0], rot: [PI / 2, 0, 0], outline: 0 });
+    ctx.mesh(hole, { color: ctx.col('lubang') }, { pos: [0, yM - 0.02, 0], rot: [-PI / 2, 0, 0], outline: 0 });
+    // Simpai pengikat dekat mulut tabung dan dekat pangkal tiup.
+    for (const [y, r] of [[yT + 0.06, lerp(Rt, Rm, 0.03)], [yM - 0.07, Rm]]) {
+      ctx.mesh(latheGeometry([[r * 0.98, y - 0.013], [r * 1.14, y - 0.008], [r * 1.14, y + 0.008], [r * 0.98, y + 0.013]], 10), { color: ctx.col('cincin') }, { outline: 0.5 });
+    }
+
+    ctx.marker('base', [0, -M.pangkal, 0]);
+    ctx.marker('tip', [0, -J, 0]);
+  },
 };
