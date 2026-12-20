@@ -5,7 +5,7 @@ import { WeaponTrail } from './trails.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
 import { feel } from '../combat/tuning.js';
 
-const _t = new THREE.Vector3(), _b = new THREE.Vector3();
+const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 
 /** Warna jejak senjata (weapons.json → warnaJejak): heks, atau "ilmu" = warna cahaya ilmu karakter (CLAUDE.md §2). */
 export function trailColor(f) {
@@ -184,6 +184,13 @@ export class Effects {
       const baseObj = kick ? rig.footBase : rig.weaponBase;
       if (tr && tipObj && baseObj) {
         tipObj.getWorldPosition(_t); baseObj.getWorldPosition(_b);
+        // Tebasan Lebar (khusus senjata, mis. mandau): ujung jejak diperpanjang searah bilah sebesar tambahan
+        // jari-jari hitbox, agar area kena yang lebih luas terlihat.
+        const lebar = !kick && f.state === 'attack' ? f.move?.lebar : 0;
+        if (lebar > 1) {
+          const L = _d.subVectors(_t, _b).length();
+          if (L > 1e-4) _t.addScaledVector(_d, (f.move.hitbox.radius * (1 - 1 / lebar)) / L);
+        }
         tr.update(_t, _b, active);
       }
       // Debu terseret saat terpental.
