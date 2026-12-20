@@ -1,4 +1,6 @@
-// Proyektil: serpih batu, panah, panah rasi. Logika 60 Hz, visual mengikuti.
+// Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang). Logika 60 Hz, visual mengikuti.
+// Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari busur — tetap masuk akal
+// dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
 import { sphereCapsule, segmentVsCylinders } from '../core/collision.js';
 import { makeToon } from '../fx/toon.js';
@@ -15,7 +17,13 @@ export class ProjectileManager {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
       head: new THREE.ConeGeometry(0.05, 0.16, 6),
+      halo: new THREE.CylinderGeometry(0.05, 0.012, 0.9, 6),
     };
+  }
+
+  /** Material cahaya: aditif, tanpa kabut & tanpa garis tepi. */
+  _light(color, opacity = 1) {
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   }
 
   _mesh(kind, owner) {
@@ -31,15 +39,20 @@ export class ProjectileManager {
           m.add(r);
         }
       } else {
-        const glow = kind === 'starArrow' ? 0xeaf2ff : 0xc8d0da;
-        const shaft = new THREE.Mesh(this.geos.shaft, new THREE.MeshBasicMaterial({ color: glow, fog: false }));
-        shaft.rotation.x = Math.PI / 2;
-        const head = new THREE.Mesh(this.geos.head, new THREE.MeshBasicMaterial({ color: 0x9fd8ff, fog: false }));
+        // Panah cahaya: inti putih + selubung & mata panah berwarna cahaya ilmu pemiliknya.
+        const core = new THREE.Mesh(this.geos.shaft, this._light(0xffffff, 0.95));
+        core.rotation.x = Math.PI / 2;
+        const halo = new THREE.Mesh(this.geos.halo, this._light(0xffffff, 0.55));
+        halo.rotation.x = -Math.PI / 2; halo.position.z = 0.02;
+        const head = new THREE.Mesh(this.geos.head, this._light(0xffffff));
         head.rotation.x = Math.PI / 2; head.position.z = 0.45;
-        m.add(shaft, head);
+        if (kind === 'starArrow') { halo.scale.set(1.6, 1, 1.6); head.scale.setScalar(1.5); }
+        m.add(core, halo, head);
+        m.userData.tint = [halo.material, head.material];
       }
       m.userData.kind = kind;
     }
+    for (const mat of m.userData.tint || []) mat.color.setHex(owner.palette.glow);
     this.game.scene.add(m);
     return m;
   }
@@ -64,6 +77,13 @@ export class ProjectileManager {
       p.mesh.position.copy(start);
       p.mesh.rotation.set(0, y, 0);
       this.list.push(p);
+    }
+    // Kilat saat cahaya dilepas dari tangan.
+    const fx = this.game.fx;
+    if (fx && pd.kind !== 'rock') {
+      const at = owner.localToWorld([0, pd.height, 0.55], _a);
+      fx.add.emit({ pos: at, life: 0.16, size: pd.kind === 'starArrow' ? 1.4 : 0.9, endSize: 0.1, color: 0xffffff, alpha: 0.9 });
+      fx.add.burst(at, fx.n(pd.kind === 'starArrow' ? 10 : 5), { speed: 3, color: owner.palette.glow, life: 0.25, size: 0.14 });
     }
     this.game.emit('projectile', { owner, kind: pd.kind });
   }
@@ -105,7 +125,7 @@ export class ProjectileManager {
     p.dead = true;
     this.game.scene.remove(p.mesh);
     this.pool[p.kind].push(p.mesh);
-    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why });
+    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color: p.owner.palette.glow });
   }
 
   /** Visual tiap frame render. */
@@ -115,8 +135,7 @@ export class ProjectileManager {
       p.mesh.position.copy(p.pos);
       if (p.kind === 'rock') { p.spin += dt * 14; p.mesh.rotation.x = p.spin; }
       else if (fx) {
-        const glow = p.kind === 'starArrow' ? 0x9fd8ff : 0xc8d0da;
-        fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5), y: (Math.random() - 0.5), z: (Math.random() - 0.5) }, life: 0.25, size: p.kind === 'starArrow' ? 0.28 : 0.14, color: glow });
+        fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5), y: (Math.random() - 0.5), z: (Math.random() - 0.5) }, life: 0.25, size: p.kind === 'starArrow' ? 0.3 : 0.16, color: p.owner.palette.glow });
       }
     }
   }

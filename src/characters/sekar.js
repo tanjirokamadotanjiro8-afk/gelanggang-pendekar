@@ -1,4 +1,4 @@
-// Sekar Lintang — Perguruan Rasi Perak (ilmu cahaya bintang), senjata busur.
+// Sekar Lintang — Perguruan Rasi Perak (ilmu cahaya bintang). Senjata bawaan: Busur Perak (weapons.json → bawaan).
 import * as THREE from 'three';
 import data from '../combat/data/sekar.json';
 
@@ -13,10 +13,14 @@ const idle = {
   thighR: [0.2, 0, -0.12], shinR: [0.35, 0, 0], footR: [-0.2, 0, 0],
 };
 
-const aimStrike = { ...idle, twist: -0.9, chest: [0, 0.9, 0], head: [0, -0.9, 0],
-  uArmL: [-1.57, 0.9, 0], lArmL: [0, 0, 0], handL: [0, 0, 0],
-  uArmR: [-1.4, 0.9, -0.2], lArmR: [-0.3, 0, 0], thighL: [-0.4, 0, 0.15], thighR: [0.3, 0, -0.15] };
-const aimDraw = { ...aimStrike, uArmR: [-1.6, 0.9, 0.3], lArmR: [-2.4, 0, 0] };
+// Panah cahaya (ilmu): tangan kanan mengumpulkan cahaya di bahu lalu melepasnya ke depan —
+// tidak memerlukan busur, jadi tetap masuk akal dengan senjata apa pun.
+const castDraw = { ...idle, twist: -0.5, chest: [0, 0.4, 0], head: [0, -0.3, 0],
+  uArmR: [-1.1, 0, -0.8], lArmR: [-1.9, 0, 0], handR: [0, 0, 0],
+  uArmL: [-1.45, 0, 0.25], lArmL: [-0.2, 0, 0] };
+const castStrike = { ...idle, twist: 0.25, lean: 0.1, chest: [0, -0.2, 0], head: [0, 0.1, 0],
+  uArmR: [-1.55, 0, 0.05], lArmR: [0, 0, 0], handR: [-0.3, 0, 0],
+  uArmL: [-0.8, 0, 0.6], lArmL: [-0.6, 0, 0], thighL: [-0.5, 0, 0.12] };
 
 const poses = {
   idle,
@@ -33,36 +37,13 @@ const poses = {
   victory: { y: 0, twist: 0, uArmL: [-2.8, 0, 0.3], lArmL: [-0.2, 0, 0], uArmR: [0.1, 0, -0.3], lArmR: [-1.6, 0, 0], thighL: [-0.1, 0, 0.1], thighR: [0.15, 0, -0.1], shinR: [0.4, 0, 0], head: [-0.2, 0, 0] },
 };
 
+// Jurus, jarak jauh, Pamungkas (ilmu cahaya bintang). Pose serangan ringan & berat ada di weaponPoses.js.
 const anims = {
-  light1: {
-    windup: { ...idle, twist: 0.6, uArmL: [-0.5, 0, 1.3], lArmL: [-0.3, 0, 0] },
-    strike: { ...idle, twist: -0.8, uArmL: [-1.5, 0, -0.5], lArmL: [-0.1, 0, 0], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
-  },
-  light2: {
-    windup: { ...idle, lean: -0.15, twist: -0.3, thighR: [0.4, 0, -0.1], shinR: [1.5, 0, 0], uArmL: [-0.4, 0, 0.6] },
-    strike: { ...idle, lean: -0.3, twist: -0.5, thighR: [-1.6, 0, -0.1], shinR: [0.05, 0, 0], footR: [0.4, 0, 0], uArmL: [-0.2, 0, 1.0], uArmR: [0.2, 0, -0.9] },
-  },
-  light3: {
-    windup: { ...idle, twist: -1.0, uArmL: [-1.4, 0, -0.6], lArmL: [-0.2, 0, 0] },
-    strike: { ...idle, twist: 0.7, uArmL: [-1.2, 0, 1.4], lArmL: [-0.1, 0, 0], thighR: [-0.5, 0, -0.1], shinR: [0.4, 0, 0] },
-  },
-  light4: {
-    windup: { ...idle, y: -0.15, twist: 1.0, uArmL: [-0.4, 0, 1.5], lArmL: [-0.1, 0, 0], uArmR: [-0.4, 0, -1.4] },
-    strike: { ...idle, y: -0.2, twist: -2.4, uArmL: [-1.3, 0, -0.3], lArmL: [0, 0, 0], uArmR: [-0.3, 0, -1.4], thighL: [-0.8, 0, 0.4], shinL: [0.7, 0, 0] },
-  },
-  heavy: {
-    windup: { ...idle, y: 0.05, lean: -0.3, twist: 0.4, thighR: [0.6, 0, -0.1], shinR: [1.9, 0, 0], thighL: [-0.4, 0, 0.1], shinL: [0.5, 0, 0], uArmL: [-0.2, 0, 1.1], uArmR: [-0.2, 0, -1.1] },
-    strike: { ...idle, y: 0.15, lean: -0.55, twist: -0.4, thighR: [-1.8, 0, 0], shinR: [0, 0, 0], footR: [0.5, 0, 0], thighL: [0.3, 0, 0.1], shinL: [1.2, 0, 0], uArmL: [0.4, 0, 1.3], uArmR: [0.4, 0, -1.3] },
-  },
-  air: {
-    windup: { ...poses.jump, thighR: [0.2, 0, 0], shinR: [2.0, 0, 0] },
-    strike: { ...poses.jump, lean: 0.45, thighR: [-1.3, 0, 0], shinR: [0.1, 0, 0], footR: [0.4, 0, 0], uArmL: [-0.2, 0, 1.2] },
-  },
-  jurus: { windup: aimDraw, strike: { ...aimStrike, twist: -0.8 } },
-  ranged: { windup: aimDraw, strike: aimStrike },
+  jurus: { windup: castDraw, strike: { ...castStrike, twist: 0.35 } },
+  ranged: { windup: castDraw, strike: castStrike },
   ultimate: {
-    windup: { ...aimDraw, lean: -0.6, uArmL: [-2.6, 0.9, 0], uArmR: [-2.7, 0.9, 0.3], head: [-0.8, -0.6, 0] },
-    strike: { ...aimStrike, lean: -0.7, uArmL: [-2.8, 0.9, 0], uArmR: [-2.5, 0.9, -0.2], head: [-0.9, -0.6, 0] },
+    windup: { ...idle, twist: 0, lean: -0.5, uArmL: [-2.8, 0, 0.4], lArmL: [-0.2, 0, 0], uArmR: [-2.8, 0, -0.4], lArmR: [-0.2, 0, 0], head: [-0.7, 0, 0] },
+    strike: { ...idle, twist: 0, lean: -0.6, uArmR: [-3.0, 0, -0.1], lArmR: [0, 0, 0], uArmL: [-2.2, 0, 0.8], lArmL: [-0.3, 0, 0], head: [-0.8, 0, 0] },
   },
 };
 
@@ -93,44 +74,18 @@ function buildExtras(rig, P) {
   rig.part(new THREE.CylinderGeometry(0.2, 0.27, 0.22, 12, 1, true), P.primary, rig.j.hips, [0, -0.12, 0]);
 }
 
-function buildWeapon(rig, P) {
-  const hand = rig.j.handL;
-  const r = 0.62, A = 2.2;
-  const G = new THREE.Group();
-  G.position.set(0, -0.04, 0);
-  hand.add(G);
-  const W = new THREE.Group();
-  W.position.set(0, r, 0);
-  W.rotation.y = PI / 2;
-  G.add(W);
-  rig.part(new THREE.TorusGeometry(r, 0.026, 6, 24, A), P.weapon, W, [0, 0, 0], [0, 0, -PI / 2 - A / 2]);
-  const sy = r - r * Math.cos(A / 2), sz = r * Math.sin(A / 2);
-  const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, sz * 2, 4), new THREE.MeshBasicMaterial({ color: P.accent, fog: false }));
-  str.rotation.x = PI / 2; str.position.set(0, sy, 0); G.add(str);
-  rig.part(new THREE.CylinderGeometry(0.04, 0.04, 0.12, 8), P.secondary, G, [0, 0, 0], [PI / 2, 0, 0], 0.6);
-  rig.part(new THREE.OctahedronGeometry(0.05), P.glow, G, [0, sy, sz], [0, 0, 0], 0.5);
-  rig.weaponTip = new THREE.Object3D(); rig.weaponTip.position.set(0, sy, sz); G.add(rig.weaponTip);
-  rig.weaponBase = new THREE.Object3D(); rig.weaponBase.position.set(0, 0, 0.05); G.add(rig.weaponBase);
-  // Untuk tendangan, jejak mengikuti kaki kanan.
-  rig.footTip = new THREE.Object3D(); rig.footTip.position.set(0, -0.05, 0.12); rig.j.footR.add(rig.footTip);
-  rig.footBase = new THREE.Object3D(); rig.footBase.position.set(0, 0.2, 0); rig.j.shinR.add(rig.footBase);
-  rig.throwHand = rig.j.handR;
-}
-
 export default {
   id: 'sekar',
   name: 'Sekar Lintang',
   school: 'Perguruan Rasi Perak',
   element: 'Ilmu Cahaya Bintang',
   weapon: 'Busur Perak',
-  blurb: 'Lincah dan tajam dari kejauhan. Menahan lawan dengan panah, menutup dengan tendangan.',
+  blurb: 'Lincah dan tajam dari kejauhan. Menahan lawan dengan panah cahaya bintang, lalu menutup jarak.',
   paletteKey: 'sekar',
   data,
   build: { bulk: 0.92, footColor: 0xc8d0da },
   poses,
   anims,
-  kickTrail: { light2: true, heavy: true, air: true },
   buildExtras,
-  buildWeapon,
   locked: false,
 };

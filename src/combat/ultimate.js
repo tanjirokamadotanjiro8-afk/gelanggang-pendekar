@@ -69,9 +69,9 @@ export class UltimateScene {
         }
       }
     } else {
-      // Sekar: panah ke langit, lalu hujan bintang menghujam lawan.
+      // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
-        for (let i = 0; i < 30; i++) g.fx.add.emit({ pos: { x: att.pos.x, y: 1.6 + i * 0.4, z: att.pos.z }, vel: { x: 0, y: 25, z: 0 }, life: 0.5, size: 0.35, color: 0x9fd8ff });
+        for (let i = 0; i < 30; i++) g.fx.add.emit({ pos: { x: att.pos.x, y: 1.6 + i * 0.4, z: att.pos.z }, vel: { x: 0, y: 25, z: 0 }, life: 0.5, size: 0.35, color: att.palette.glow });
       }
       if (this.hit) {
         for (let i = 0; i < m.stars; i++) {
