@@ -1,5 +1,6 @@
 // Uji e2e: bangun → sajikan dist/ → buka di Chrome (puppeteer-core, $CHROME_PATH).
 // 1) Layar judul & gaya; model karakter & cadangan placeholder; tiap senjata di tangan; layar Pilih Senjata.
+// 0) Keseimbangan senjata: tidak ada senjata yang unggul di semua statistik (tabel statistik dicetak).
 // 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, properti senjata, Panel Setel).
 // 3) Satu ronde CPU vs CPU (senjata acak) berjalan sampai selesai, tanpa error konsol.
 import { execSync } from 'node:child_process';
@@ -38,6 +39,31 @@ const browser = await puppeteer.launch({
 let failed = false;
 const errors = [];
 const fail = (m) => { console.error('✗', m); failed = true; };
+
+// 0) Keseimbangan: salinan rumus weaponStats (src/combat/weapons.js) — 3 bar layar Pilih Senjata.
+{
+  const stat = (w) => {
+    const cls = WEAPONS.kelas[w.kelas].serangan;
+    const lights = Object.keys(cls).filter((k) => /^light\d+$/.test(k));
+    const fr = (n) => Math.max(1, Math.round(n / w.kecepatan));
+    const total = (m) => fr(m.startup) + fr(m.active) + fr(m.recovery);
+    const dmg = (k) => Math.max(1, Math.round(cls[k].damage * w.kerusakan));
+    return {
+      id: w.id, jangkauan: w.jangkauan, kombo: lights.length,
+      kecepatan: 60 / (lights.reduce((a, k) => a + total(cls[k]), 0) / lights.length),
+      kekuatan: [...lights, 'heavy'].reduce((a, k) => a + dmg(k), 0) / (lights.length + 1),
+    };
+  };
+  const S = WEAPONS.senjata.map(stat);
+  console.log('  statistik senjata: jangkauan (m) · serangan ringan/dtk · kekuatan (rata-rata kerusakan ringan & berat) · kombo');
+  for (const x of S) console.log(`    ${x.id.padEnd(14)} ${x.jangkauan.toFixed(2)}  ${x.kecepatan.toFixed(2)}  ${x.kekuatan.toFixed(1).padStart(5)}  ${x.kombo}`);
+  const unggul = [];
+  for (const a of S) for (const b of S) {
+    if (a !== b && a.jangkauan >= b.jangkauan && a.kecepatan >= b.kecepatan && a.kekuatan >= b.kekuatan) unggul.push(`${a.id} ≥ ${b.id}`);
+  }
+  if (unggul.length) fail(`ada senjata yang unggul di semua statistik: ${unggul.join(', ')}`);
+  else console.log(`✓ keseimbangan: tidak ada senjata yang unggul di semua statistik (${S.length} senjata)`);
+}
 
 async function openPage(query) {
   const page = await browser.newPage();
@@ -238,7 +264,7 @@ try {
     };
     const resetTune = () => document.querySelector('.tune [data-act="reset"]').click();
     const hits = [];
-    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs, bunyi: e.bunyi, counter: e.counter, trip: e.trip, dmg: e.dmg }));
+    g.on('hit', (e) => hits.push({ kelas: e.kelas, reaction: e.reaction, ms: e.hitstopMs, bunyi: e.bunyi, counter: e.counter, trip: e.trip, dmg: e.dmg, sisi: e.sisi, balas: e.balas, att: e.att === g.f1 ? 1 : 2 }));
     let guardBreaks = 0; g.on('guardBreak', () => guardBreaks++);
     let anticip = 0; g.on('anticipate', () => anticip++);
     // a) rantai ringan 4 pukulan: semuanya terhuyung, hit-stop 50 ms
@@ -317,7 +343,7 @@ try {
     const chain = (s1, last) => {
       setup('raka', 'sekar', s1); hits.length = 0;
       const seen = [];
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 130; i++) {
         if (i % 3 === 0 && g.f1.moveId !== last) { press('light'); release('light'); }
         steps(1);
         if (g.f1.state === 'attack' && seen[seen.length - 1] !== g.f1.moveId) seen.push(g.f1.moveId);
@@ -327,6 +353,10 @@ try {
     R.keris = chain('keris', 'light4');
     R.golok = chain('golok', 'light3');
     R.kujang = chain('kujang', 'light4');
+    R.kerambit = chain('kerambit', 'light5');
+    R.mandau = chain('mandau', 'light4');
+    R.rencong = chain('rencong', 'light4');
+    R.badik = chain('badik', 'light3');
     // keris: tusukan yang mengenai lawan saat lawan sedang menyerang → serang balik (+30%)
     setup('raka', 'sekar', 'keris'); hits.length = 0;
     press('light'); release('light'); steps(1);
@@ -346,6 +376,45 @@ try {
     let gb = null; for (let i = 0; i < 60 && !gb; i++) { steps(1); if (g.f2.state === 'parried') gb = g.f2.stun; }
     R.guardBreak = { events: guardBreaks, stun: gb };
     g.cpu2 = null;
+    // mandau: Tebasan Lebar — jarak kena terjauh serangan ringan pertama, dibanding jari-jari asal (dibagi lebar)
+    const reach = (narrow) => {
+      let best = 0;
+      for (let d = 1.0; d <= 2.6; d += 0.05) {
+        setup('raka', 'sekar', 'mandau'); hits.length = 0;
+        g.f1.reset(0, 0, Math.PI / 2); g.f2.reset(d, 0, -Math.PI / 2);
+        const m = g.f1.moves.light1;
+        if (narrow) m.hitbox.radius /= m.lebar;
+        press('light'); release('light'); steps(m.startup + m.active + 4);
+        if (hits.length) best = d;
+      }
+      return +best.toFixed(2);
+    };
+    setup('raka', 'sekar', 'mandau');
+    R.lebar = { radius: g.f1.moves.light1.hitbox.radius, lebar: g.f1.moves.light1.lebar, jauh: reach(false), jauhAsal: reach(true) };
+    // rencong: lawan (terhuyung, tidak berbalik) menghadap ke belakang / samping / depan
+    const side = (yaw) => {
+      setup('raka', 'sekar', 'rencong'); hits.length = 0;
+      g.f2.yaw = yaw; g.f2.stun = 60; g.f2.setState('stagger');
+      press('light'); release('light'); steps(g.f1.moves.light1.startup + g.f1.moves.light1.active + 2);
+      return { sisi: hits[0]?.sisi, dmg: hits[0]?.dmg, base: g.f1.moves.light1.damage };
+    };
+    R.sisi = { belakang: side(Math.PI / 2), samping: side(0), depan: side(-Math.PI / 2) };
+    // badik: Tepis serangan lawan lalu balas → +100% untuk pukulan pertama dalam jendela; keris tanpa bonus
+    const balas = (s1, wait = 0) => {
+      setup('raka', 'sekar', s1); hits.length = 0;
+      g.f2.startMove('light1', g.f1);
+      steps(g.f2.ph.st - 3);
+      press('block'); steps(6); release('block');
+      const parried = g.f2.state;
+      steps(1 + wait);
+      press('light'); release('light');
+      for (let i = 0; i < 40 && !hits.some((h) => h.att === 1); i++) steps(1);
+      press('light'); release('light');
+      for (let i = 0; i < 40 && hits.filter((h) => h.att === 1).length < 2; i++) steps(1);
+      const [h1, h2] = hits.filter((h) => h.att === 1);
+      return { parried, base: g.f1.moves.light1.damage, h1: h1 && { balas: h1.balas, dmg: h1.dmg }, h2: h2 && { balas: h2.balas, dmg: h2.dmg } };
+    };
+    R.balas = { badik: balas('badik'), lambat: balas('badik', 50), keris: balas('keris') };
     // h) Sekar: Panah Rasi menembakkan 3 panah
     setup('sekar', 'raka'); g.f1.reset(-5, 0, Math.PI / 2); g.f2.reset(5, 0, -Math.PI / 2); g.f1.meter = 100;
     press('jurus'); release('jurus'); steps(g.f1.moves.jurus.startup + 2);
@@ -376,6 +445,24 @@ try {
   expect(mech.counter?.counter === true && mech.counter.dmg === Math.round(mech.counter.base * 1.3), `keris: serang balik saat lawan menyerang (+30%: ${JSON.stringify(mech.counter)})`);
   expect(mech.trip.hit === true && /launch>knockdown/.test(mech.trip.states), `kujang: kaitan menjatuhkan lawan (${mech.trip.states})`);
   expect(mech.guardBreak.events === 1 && mech.guardBreak.stun >= 40, `golok: serangan berat memecah tangkisan (${JSON.stringify(mech.guardBreak)})`);
+  expect(mech.kerambit.seen === 'light1,light2,light3,light4,light5' && mech.kerambit.hits === 5 && mech.kerambit.bunyi === 'cakar', `kerambit: kombo 5 sayatan, bunyi cakar (${JSON.stringify(mech.kerambit)})`);
+  expect(mech.mandau.seen === 'light1,light2,light3,light4' && mech.mandau.hits === 4 && mech.mandau.bunyi === 'tebas', `mandau: kombo 4 tebasan, bunyi tebas (${JSON.stringify(mech.mandau)})`);
+  expect(mech.rencong.seen === 'light1,light2,light3,light4' && mech.rencong.hits === 4 && mech.rencong.bunyi === 'tusuk', `rencong: kombo 4 tusukan, bunyi tusuk (${JSON.stringify(mech.rencong)})`);
+  expect(mech.badik.seen === 'light1,light2,light3' && mech.badik.hits === 3 && mech.badik.bunyi === 'tusuk', `badik: kombo 3 tusukan, bunyi tusuk (${JSON.stringify(mech.badik)})`);
+  {
+    const mandau = WEAPONS.senjata.find((w) => w.id === 'mandau');
+    const r0 = WEAPONS.kelas[mandau.kelas].serangan.light1.hitbox.radius;
+    expect(mech.lebar.lebar === mandau.khusus.lebar && mech.lebar.radius === Math.round(r0 * mandau.khusus.lebar * 1000) / 1000 && mech.lebar.jauh - mech.lebar.jauhAsal >= 0.1,
+      `mandau: Tebasan Lebar — jari-jari ×${mandau.khusus.lebar}, kena sampai ${mech.lebar.jauh} m (tanpa: ${mech.lebar.jauhAsal} m)`);
+    const rencong = WEAPONS.senjata.find((w) => w.id === 'rencong');
+    const k = 1 + rencong.khusus.bonus, S2 = mech.sisi;
+    expect(S2.belakang.sisi === 'belakang' && S2.belakang.dmg === Math.round(S2.belakang.base * k) && S2.samping.sisi === 'samping' && S2.samping.dmg === Math.round(S2.samping.base * k)
+      && S2.depan.sisi == null && S2.depan.dmg === S2.depan.base, `rencong: +${rencong.khusus.bonus * 100}% dari samping/belakang, tanpa bonus dari depan (${JSON.stringify(S2)})`);
+    const badik = WEAPONS.senjata.find((w) => w.id === 'badik'), B = mech.balas;
+    expect(B.badik.parried === 'parried' && B.badik.h1?.balas === true && B.badik.h1.dmg === Math.round(B.badik.base * (1 + badik.khusus.bonus)) && B.badik.h2?.balas === false
+      && B.lambat.h1?.balas === false && B.keris.h1?.balas === false && B.keris.h1.dmg === B.keris.base,
+      `badik: Balas Tepis +${badik.khusus.bonus * 100}% untuk pukulan pertama ≤ ${badik.khusus.jendela} frame sesudah Tepis (${JSON.stringify(B)})`);
+  }
   await pm.close();
 
   // 2b) Panel Setel: tombol kecil membuka panel, laga berhenti selama panel terbuka, Salin Nilai.
