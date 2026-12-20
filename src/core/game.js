@@ -1,0 +1,460 @@
+// Inti game: render, loop langkah tetap 60 Hz, alur ronde, mode (Lawan CPU, Latihan, Tonton).
+import * as THREE from 'three';
+import common from '../combat/data/common.json';
+import { Arena } from './arena.js';
+import { DuelCamera } from './camera.js';
+import { PlayerInput } from './input.js';
+import { PerfMonitor } from './perf.js';
+import { initStyle, cycleStyle, getStyle } from './style.js';
+import { separateCircles, pushOutOfStatic, clampToArena } from './collision.js';
+import { Fighter } from '../combat/fighter.js';
+import { CombatSystem } from '../combat/system.js';
+import { ProjectileManager } from '../combat/projectiles.js';
+import { UltimateScene } from '../combat/ultimate.js';
+import { CpuController } from '../combat/ai.js';
+import { getChar } from '../characters/roster.js';
+import { PALETTES, mirrorPalette } from '../characters/palette.js';
+import { createRig, getModelConfig } from '../characters/modelLoader.js';
+import { Effects } from '../fx/effects.js';
+import { audio } from '../fx/audio.js';
+import { Hud } from '../ui/hud.js';
+import { Screens } from '../ui/screens.js';
+import { TouchControls, isTouchDevice } from '../ui/touch.js';
+
+const STEP = 1 / 60;
+const params = new URLSearchParams(location.search);
+
+export class Game {
+  constructor(canvas, uiRoot) {
+    this.canvas = canvas;
+    this.uiRoot = uiRoot;
+    this.listeners = {};
+    this.speed = Math.max(1, Math.min(16, parseInt(params.get('speed') || '1', 10)));
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.maxPR = 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPR));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.scene = new THREE.Scene();
+    initStyle();
+    this.camera = new DuelCamera(innerWidth / innerHeight);
+    this.arena = new Arena(this.scene);
+    this.camera.colliders = this.arena.colliders;
+    this.combat = new CombatSystem(this);
+    this.projectiles = new ProjectileManager(this);
+    this.fx = new Effects(this);
+    this.input = new PlayerInput();
+
+    this.hud = new Hud(uiRoot);
+    this.hud.show(false);
+    this.touch = new TouchControls(uiRoot, this.input);
+    this.touch.show(false);
+    this.screens = new Screens(uiRoot, audio);
+    this._toolbar();
+    this.perf = new PerfMonitor(uiRoot, (q) => this._applyQuality(q));
+
+    this.mode = 'menu';
+    this.paused = false;
+    this.hitstop = 0;
+    this.ultimate = null;
+    this.f1 = null; this.f2 = null;
+    this.acc = 0;
+    this.last = performance.now();
+    this.menuT = 0;
+    this.result = null;
+    this.matchCfg = { p1: 'raka', p2: 'sekar', diff: 'sedang', mode: 'vs' };
+
+    this._bindEvents();
+    addEventListener('resize', () => this._resize());
+    this._resize();
+    this.stats = { hits: 0, blocks: 0, parries: 0, ultimates: 0, cancels: 0, jurus: 0, ranged: 0 };
+    window.__game = this;
+  }
+
+  // ---------- event bus ----------
+  on(t, fn) { (this.listeners[t] ||= []).push(fn); }
+  emit(t, e) { const l = this.listeners[t]; if (l) for (const fn of l) fn(e); }
+
+  _bindEvents() {
+    this.on('hit', (e) => {
+      audio.hit(e.strength);
+      if (this.matchCfg.mode === 'training' || e.strength !== 'light') this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, e.strength);
+    });
+    this.on('block', (e) => { audio.block(); if (this.matchCfg.mode === 'training') this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKIS', 'block'); });
+    this.on('parry', (e) => { audio.parry(); this.hud.damageNumber(e.pos, this.camera.cam, 'TEPIS!', 'heavy'); });
+    this.on('armorHit', (e) => { audio.block(); this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, 'block'); });
+    this.on('step', (e) => audio.step(e.run));
+    this.on('jump', () => audio.jump());
+    this.on('land', (e) => audio.land(e.hard));
+    this.on('active', (e) => {
+      const m = e.move;
+      if (m.type === 'projectile') audio.throw(m.projectile.kind);
+      else if (m.type === 'shield') audio.jurus(e.f.def.id);
+      else audio.whoosh(m.reaction === 'knockback' ? 'heavy' : 'light');
+    });
+    this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.id); });
+    this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.id); this.hud.showUltimate(e.name, e.f.def.name, true); });
+    this.on('ultimateEnd', () => this.hud.showUltimate('', '', false));
+    this.on('quake', (e) => audio.quake(e.layer));
+    this.on('starImpact', (e) => audio.star(e.last));
+    this.on('hit', () => this.stats.hits++);
+    this.on('block', () => this.stats.blocks++);
+    this.on('parry', () => this.stats.parries++);
+    this.on('ultimateStart', () => this.stats.ultimates++);
+    this.on('cancel', () => this.stats.cancels++);
+    this.on('moveStart', (e) => { if (e.id === 'jurus') this.stats.jurus++; if (e.id === 'ranged') this.stats.ranged++; });
+    this.on('ko', () => { if (!this.koPending && this.roundState === 'fight') this.koPending = true; });
+  }
+
+  _toolbar() {
+    const bar = document.createElement('div');
+    bar.className = 'toolbar menu';
+    const style = document.createElement('button');
+    style.className = 'tbtn';
+    const setLabel = () => { style.textContent = `Gaya ${getStyle().id}`; style.title = getStyle().name; };
+    setLabel();
+    style.addEventListener('click', (e) => { e.stopPropagation(); cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); });
+    const fps = document.createElement('button');
+    fps.className = 'tbtn';
+    fps.textContent = 'FPS';
+    fps.addEventListener('click', (e) => { e.stopPropagation(); fps.classList.toggle('on', this.perf.toggle()); });
+    const pause = document.createElement('button');
+    pause.className = 'tbtn';
+    pause.textContent = '❚❚';
+    pause.addEventListener('click', (e) => { e.stopPropagation(); this.togglePause(); });
+    bar.append(style, fps, pause);
+    this.uiRoot.appendChild(bar);
+    this.toolbar = bar; this.pauseBtn = pause; this.fpsBtn = fps;
+    this.styleLabel = setLabel;
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyF') fps.classList.toggle('on', this.perf.toggle());
+      if (e.code === 'KeyV') { cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); }
+      if (e.code === 'Escape' || e.code === 'KeyP') this.togglePause();
+    });
+    setTimeout(() => fps.classList.toggle('on', this.perf.visible));
+  }
+
+  _applyQuality(q) {
+    this.fx.setQuality(q.fx);
+    for (const t of this.fx.trails.values()) t.enabled = q.trails;
+    this.fx.trailsEnabled = q.trails;
+    this.arena.leafEnabled = q.leaves;
+    this.maxPR = q.pr;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPR));
+    this._resize();
+  }
+
+  _resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.cam.aspect = w / h;
+    // Layar sempit (potret/kecil) → FOV sedikit lebih lebar agar kedua petarung terlihat.
+    this.camera.cam.fov = w / h < 1.3 ? 62 : 48;
+    this.camera.cam.updateProjectionMatrix();
+  }
+
+  start() {
+    const loop = (now) => {
+      requestAnimationFrame(loop);
+      let dt = (now - this.last) / 1000;
+      this.last = now;
+      if (dt > 0.25) dt = 0.25;
+      this.frame(dt);
+    };
+    requestAnimationFrame(loop);
+    if (params.get('autotest')) this.startMatch({ p1: params.get('p1') || 'raka', p2: params.get('p2') || 'sekar', diff: params.get('diff') || 'sulit', mode: 'watch', rounds: parseInt(params.get('rounds') || '1', 10) });
+    else this.showTitle();
+  }
+
+  // ---------- layar ----------
+  _menuMode() {
+    this.mode = 'menu';
+    this.hud.show(false); this.touch.show(false);
+    this.toolbar.classList.add('menu'); this.perf.setMenu(true);
+    this.paused = false;
+    if (!this.f1) this._spawnFighters('raka', 'sekar');
+    this.f1.reset(-2.2, 0, Math.PI / 2); this.f2.reset(2.2, 0, -Math.PI / 2);
+    this.ultimate = null; this.camera.cinematic = null; this.arena.setDarken(0);
+    this.projectiles.clear();
+    audio.playMusic('menu');
+  }
+
+  _unlock() { audio.unlock(getModelConfig().sounds); audio.playMusic(this.mode === 'fight' ? 'fight' : 'menu'); }
+
+  showTitle() {
+    this._menuMode();
+    const once = () => { this._unlock(); };
+    this.uiRoot.addEventListener('pointerdown', once, { once: true });
+    addEventListener('keydown', once, { once: true });
+    this.screens.title({
+      onVs: () => { this._unlock(); this._fullscreen(); this.showSelect('vs'); },
+      onTraining: () => { this._unlock(); this._fullscreen(); this.showSelect('training'); },
+      onWatch: () => { this._unlock(); this.showSelect('watch'); },
+      musicOn: audio.musicOn,
+      onToggleMusic: () => { audio.setMusic(!audio.musicOn); return audio.musicOn; },
+    });
+  }
+
+  _fullscreen() {
+    if (!isTouchDevice()) return;
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+    }
+  }
+
+  showSelect(mode) {
+    this._menuMode();
+    this.screens.charSelect({
+      mode,
+      defaults: this.matchCfg.mode === mode ? this.matchCfg : undefined,
+      onBack: () => this.showTitle(),
+      onConfirm: ({ p1, p2, diff }) => {
+        this.matchCfg = { p1, p2, diff, mode };
+        this.screens.arenaSelect({ onBack: () => this.showSelect(mode), onConfirm: () => this.startMatch(this.matchCfg) });
+      },
+    });
+  }
+
+  // ---------- pertandingan ----------
+  _spawnFighters(id1, id2) {
+    for (const f of [this.f1, this.f2]) if (f?.rig) this.scene.remove(f.rig.root);
+    this.fx.detachAll();
+    const d1 = getChar(id1), d2 = getChar(id2);
+    const p1 = PALETTES[d1.paletteKey];
+    const p2 = id1 === id2 ? mirrorPalette(PALETTES[d2.paletteKey]) : PALETTES[d2.paletteKey];
+    this.f1 = new Fighter(this, 0, d1, p1);
+    this.f2 = new Fighter(this, 1, d2, p2);
+    for (const f of [this.f1, this.f2]) {
+      f.rig = createRig(f.def, f.palette);
+      this.scene.add(f.rig.root);
+      this.fx.attachFighter(f);
+    }
+  }
+
+  startMatch(cfg) {
+    this.matchCfg = { ...this.matchCfg, ...cfg };
+    const c = this.matchCfg;
+    this.screens.clear();
+    this._spawnFighters(c.p1, c.p2);
+    this.mode = 'fight';
+    this.toolbar.classList.remove('menu'); this.perf.setMenu(false);
+    this.training = c.mode === 'training';
+    this.cpu1 = c.mode === 'watch' ? new CpuController(c.diff, 0.37) : null;
+    this.cpu2 = this.training ? null : new CpuController(c.diff, 0.71);
+    this.roundsToWin = c.rounds || common.roundsToWin;
+    this.wins = [0, 0];
+    this.round = 0;
+    this.result = null;
+    this.f1.meter = 0; this.f2.meter = 0;
+    this.hud.setup(this.f1, this.f2, this.roundsToWin, !this.training);
+    this.hud.setWins(0, 0);
+    this.hud.show(true);
+    this.touch.show(isTouchDevice() && c.mode !== 'watch');
+    this.hud.training(this.training ? 'LATIHAN — lawan diam · nyawa & Tenaga terisi otomatis' : '');
+    this.input.enabled = c.mode !== 'watch';
+    audio.playMusic('fight');
+    this._startRound();
+  }
+
+  _startRound() {
+    this.round++;
+    this.f1.reset(-3, 0, Math.PI / 2);
+    this.f2.reset(3, 0, -Math.PI / 2);
+    this.projectiles.clear();
+    this.ultimate = null;
+    this.camera.cinematic = null;
+    this.arena.setDarken(0);
+    this.hud.showUltimate('', '', false);
+    this.camera.side = 1;
+    this.camera.pos.set(0, 4, 10);
+    this.camera.snap(this.f1, this.f2);
+    this.timeLeft = common.roundSeconds;
+    this.koPending = false;
+    this.hitstop = 0;
+    this.slowmo = 0;
+    if (this.training) { this.roundState = 'fight'; this.hud.showBanner('Latihan', 50); return; }
+    this.roundState = 'intro';
+    this.stateT = 0;
+    this.hud.showBanner(this.roundsToWin > 1 && this.wins[0] === this.roundsToWin - 1 && this.wins[1] === this.roundsToWin - 1 ? 'Ronde Penentuan' : `Ronde ${this.round}`, 60);
+    audio.announce();
+  }
+
+  startUltimate(att, def) { this.ultimate = new UltimateScene(this, att, def); }
+
+  togglePause() {
+    if (this.mode !== 'fight' || this.result) return;
+    this.paused = !this.paused;
+    if (this.paused) {
+      this.screens.pause({
+        onResume: () => this.togglePause(),
+        onRestart: () => { this.paused = false; this.startMatch(this.matchCfg); },
+        onQuit: () => { this.paused = false; this.showTitle(); },
+      });
+    } else this.screens.clear();
+  }
+
+  _playerInput() {
+    const s = this.input.sample();
+    const b = this.camera.basis();
+    const wx = s.x * b.rx + s.y * b.fx;
+    const wz = s.x * b.rz + s.y * b.fz;
+    return { wx, wz, mag: s.mag, pressed: s.pressed, blockHeld: s.blockHeld, run: s.run };
+  }
+
+  static idleInput() { return { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false }; }
+
+  /** Satu langkah logika 60 Hz. */
+  step() {
+    if (this.mode !== 'fight' || this.paused) return;
+    if (this.hitstop > 0) { this.hitstop--; return; }
+    if (this.ultimate) { this.ultimate.tick(); return; }
+    if (this.slowmo > 0) { this.slowmo--; if (this.slowmo % 2 === 1) return; }
+
+    const f1 = this.f1, f2 = this.f2;
+    const canAct = this.roundState === 'fight';
+    let in1 = Game.idleInput(), in2 = Game.idleInput();
+    if (canAct) {
+      in1 = this.cpu1 ? this.cpu1.think(f1, f2) : this._playerInput();
+      in2 = this.cpu2 ? this.cpu2.think(f2, f1) : Game.idleInput();
+    } else if (!this.cpu1) this.input.sample(); // buang input saat intro
+    f1.tick(in1, f2);
+    if (this.ultimate) return; // Pamungkas dimulai oleh P1
+    f2.tick(in2, f1);
+    if (this.ultimate) return;
+
+    // Tabrakan badan, rintangan, batas arena.
+    const airGap = Math.abs(f1.pos.y - f2.pos.y) > 1.1;
+    if (!airGap && f1.state !== 'knockdown' && f2.state !== 'knockdown') separateCircles(f1.pos, f2.pos, 0.45, 0.45, f1.stats.weight, f2.stats.weight);
+    for (const f of [f1, f2]) {
+      pushOutOfStatic(f.pos, 0.45, this.arena.solid);
+      if (clampToArena(f.pos, this.arena.radius) && (f.state === 'knockback' || f.state === 'launch')) {
+        if (Math.hypot(f.vel.x, f.vel.z) > 4) { this.camera.shake(0.2); this.emit('land', { f, hard: false }); }
+        f.vel.x *= 0.3; f.vel.z *= 0.3;
+      }
+    }
+    this.projectiles.tick();
+    this._roundLogic();
+  }
+
+  _roundLogic() {
+    const f1 = this.f1, f2 = this.f2;
+    this.stateT++;
+    if (this.training) {
+      // Lawan latihan: pulih otomatis bila tidak sedang dikombo.
+      if (f2.actionable) { f2.idleT = (f2.idleT || 0) + 1; if (f2.idleT > 90) { f2.hp = f2.maxHp; } } else f2.idleT = 0;
+      if (f1.actionable) { f1.idleT2 = (f1.idleT2 || 0) + 1; if (f1.idleT2 > 120) f1.meter = Math.min(300, f1.meter + 3); } else f1.idleT2 = 0;
+      if (f2.hp <= 0 && (f2.state === 'ko')) { f2.hp = f2.maxHp; f2.setState('getup'); }
+      if (f1.hp < f1.maxHp && f1.actionable) f1.hp = Math.min(f1.maxHp, f1.hp + 5);
+      if (this.stateT % 6 === 0) this.hud.training(`LATIHAN — kombo terakhir: <b>${f2.lastCombo || 0}</b> pukulan, <b>${f2.lastComboDmg || 0}</b> kerusakan · Tenaga terisi bila diam`);
+      if (f2.comboCount > 0) { f2.lastCombo = f2.comboCount; f2.lastComboDmg = f2.comboDamage; }
+      if (this.koPending) { this.koPending = false; }
+      return;
+    }
+    if (this.roundState === 'intro') {
+      if (this.stateT === 75) { this.hud.showBanner('Mulai!', 40); this.roundState = 'fight'; this.stateT = 0; }
+      return;
+    }
+    if (this.roundState === 'fight') {
+      this.timeLeft = Math.max(0, this.timeLeft - STEP);
+      if (this.koPending || this.timeLeft <= 0) {
+        this.roundState = 'ko';
+        this.stateT = 0;
+        const ko = this.koPending;
+        this.slowmo = ko ? 70 : 0;
+        let winner = f1.hp > f2.hp ? 0 : f2.hp > f1.hp ? 1 : -1;
+        this.roundWinner = winner;
+        if (winner >= 0) this.wins[winner]++;
+        this.hud.setWins(this.wins[0], this.wins[1]);
+        this.hud.showBanner(ko ? 'K.O.!' : 'Waktu Habis', 100);
+        audio.ko();
+      }
+      return;
+    }
+    if (this.roundState === 'ko') {
+      const w = this.roundWinner;
+      if (this.stateT === 110 && w >= 0) {
+        const wf = w === 0 ? f1 : f2;
+        if (wf.actionable || wf.state === 'block') wf.setState('victory');
+        this.hud.showBanner(`${wf.def.name} unggul`, 90);
+      }
+      if (this.stateT >= 200) {
+        if (this.wins[0] >= this.roundsToWin || this.wins[1] >= this.roundsToWin) this._endMatch();
+        else this._startRound();
+      }
+    }
+  }
+
+  _endMatch() {
+    const c = this.matchCfg;
+    const w = this.wins[0] > this.wins[1] ? 0 : 1;
+    const wf = w === 0 ? this.f1 : this.f2;
+    this.result = { winner: w, winnerName: wf.def.name, wins: [...this.wins], rounds: this.round };
+    this.roundState = 'done';
+    this.touch.show(false);
+    this.hud.show(false);
+    this.emit('matchEnd', this.result);
+    let title, sub;
+    if (c.mode === 'watch') { title = `${wf.def.name} Menang`; sub = `CPU vs CPU · ${this.wins[0]} – ${this.wins[1]}`; }
+    else if (w === 0) { title = 'Menang!'; sub = `${wf.def.name} menguasai gelanggang · ${this.wins[0]} – ${this.wins[1]}`; }
+    else { title = 'Kalah'; sub = `${wf.def.name} terlalu kuat kali ini · ${this.wins[0]} – ${this.wins[1]}`; }
+    this.screens.result({
+      title, sub,
+      onRematch: () => this.startMatch(c),
+      onSelect: () => this.showSelect(c.mode),
+      onTitle: () => this.showTitle(),
+    });
+  }
+
+  /** Satu frame render. */
+  frame(dt) {
+    // Logika langkah tetap; pada mode uji 'speed' beberapa langkah per frame.
+    if (this.mode === 'fight') {
+      this.acc += dt * this.speed;
+      let n = 0;
+      while (this.acc >= STEP && n < 6 * this.speed) { this.step(); this.acc -= STEP; n++; }
+      if (n >= 6 * this.speed) this.acc = 0;
+    } else {
+      this._menuTick(dt);
+    }
+
+    const f1 = this.f1, f2 = this.f2;
+    if (f1) {
+      for (const f of [f1, f2]) {
+        const r = f.rig;
+        r.root.position.copy(f.pos);
+        r.root.rotation.y = f.yaw;
+        // Getar petarung yang terkena saat hit-stop.
+        if (this.hitstop > 0 && f.comboCount > 0 && f.inHitstun) {
+          r.root.position.x += (Math.random() - 0.5) * 0.08;
+          r.root.position.z += (Math.random() - 0.5) * 0.08;
+        }
+        r.updateFromFighter(this.hitstop > 0 ? dt * 0.15 : dt, f);
+      }
+      if (this.mode === 'fight') {
+        this.camera.update(dt, f1, f2);
+        this.hud.update(f1, f2, this.training ? undefined : this.timeLeft);
+        this.touch.setUltimateReady(f1.meter >= 300 && !this.cpu1);
+      }
+    }
+    this.arena.update(dt);
+    this.projectiles.render(dt);
+    this.fx.update(dt);
+    this.renderer.render(this.scene, this.camera.cam);
+    const info = this.renderer.info.render;
+    this.perf.frame(dt, `${info.calls} draw`);
+  }
+
+  _menuTick(dt) {
+    // Latar menu: kedua pendekar bersiaga, kamera berputar pelan.
+    this.menuT += dt;
+    const a = this.menuT * 0.15;
+    const f1 = this.f1, f2 = this.f2;
+    if (!f1) return;
+    f1.stateFrame++; f2.stateFrame++;
+    this.camera.cinematic = this.camera.cinematic || { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+    this.camera.cinematic.pos.set(Math.sin(a) * 7.5, 2.4, Math.cos(a) * 7.5);
+    this.camera.cinematic.look.set(0, 1.1, 0);
+    this.camera.update(dt, f1, f2);
+  }
+}
