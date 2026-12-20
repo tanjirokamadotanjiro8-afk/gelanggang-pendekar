@@ -2,14 +2,20 @@
 
 File ini WAJIB dibaca dan dipatuhi di setiap sesi kerja pada repositori ini.
 
-## 1. Orisinalitas (aturan mutlak)
+## 0. Aturan kerja (berlaku setiap sesi)
 
-- Semua karakter, nama, jurus, perguruan, dunia (Nusa Candra), desain visual, musik, dan efek adalah **ciptaan baru**.
-- **Dilarang** meniru karakter, logo, simbol, ikat kepala/lambang desa, istilah khas (mis. nama teknik, sistem energi, gelar), pose khas, palet ikonik, atau gaya khas waralaba anime/game mana pun.
+1. **Semua desain harus orisinal.** Karakter, nama, jurus, perguruan, dunia (Nusa Candra), desain visual, musik, dan efek adalah ciptaan baru. Dilarang meniru karakter, logo, simbol, istilah khas, pose khas, palet ikonik, atau gaya khas waralaba anime/game mana pun.
+2. **Nilai gaya visual hanya diubah lewat `src/config/gaya.json`.** Ketebalan dan warna garis tepi, gradien toon, warna/kekuatan/arah cahaya utama, cahaya sekitar, cahaya pinggir (rim light), saturasi, warna langit, bintang, dan kabut tidak boleh ditulis langsung di kode. Kode (`src/core/style.js`, `src/fx/toon.js`, `src/core/arena.js`) hanya membaca dan menerapkan nilai dari file itu.
+3. **Satu topik per sesi.** Kerjakan hanya topik yang diminta pada sesi itu (mis. "gaya visual" berarti jangan mengubah gameplay, data serangan, kontrol, atau CPU). Temuan di luar topik dicatat di laporan, tidak dikerjakan.
+4. **Setiap akhir sesi, sebutkan apa yang harus dicek di HP**: daftar singkat hal yang perlu dilihat/dirasakan langsung di HP Android (layar mendatar), beserta tautan GitHub Pages.
+5. Commit per bagian; perbarui README bila perilaku atau cara pakai berubah.
+
+## 1. Orisinalitas — rincian
+
 - Istilah permainan memakai bahasa Indonesia sendiri: *Tenaga* (bar energi), *Jurus* (teknik 1 bar), *Pamungkas* (teknik 3 bar), *Tepis* (tangkis tepat waktu), *Perguruan* (aliran).
-- Audio prosedural dibuat sendiri dengan Web Audio API. Berkas audio dari luar hanya boleh jika berlisensi **CC0** dan diletakkan di `assets/audio/` dengan sumbernya dicatat di `assets/audio/CREDITS.md`.
-- Model 3D dari luar hanya boleh jika berlisensi CC0 (mis. Quaternius) dan diwarnai ulang sesuai palet di bawah — jangan memakai model yang meniru karakter yang sudah ada.
-- Tahap 2 (poles): **jangan menambah karakter atau arena baru.**
+- Audio prosedural dibuat sendiri dengan Web Audio API. Berkas audio dari luar hanya boleh jika berlisensi **CC0**, diletakkan di `assets/audio/`, dan sumbernya dicatat di `assets/audio/CREDITS.md`.
+- Model 3D dari luar hanya boleh jika berlisensi CC0 (mis. Quaternius) dan diwarnai ulang sesuai palet di bawah.
+- Jangan menambah karakter atau arena baru kecuali sesi itu memang bertopik demikian.
 
 ## 2. Palet warna karakter
 
@@ -28,36 +34,26 @@ Aturan tambahan:
 - Warna cahaya ilmu dipakai untuk jejak senjata, partikel jurus, dan kilau Pamungkas karakter itu.
 - Lingkungan (Hutan Bambu Senja) memakai hijau bambu `#6E9F3A`/`#4E7A2A`, tanah `#B98B57`, dan langit senja jingga-ungu; jangan memakai warna yang sama persis dengan warna utama karakter agar petarung tetap menonjol.
 
-## 3. Garis tepi (inverted hull)
+## 3. Gaya visual
 
-- Metode: salinan mesh dengan `BackSide`, verteks didorong sepanjang normal yang dihaluskan (`src/fx/toon.js`).
-- Warna garis: `#14110F` (hitam hangat).
-- Ketebalan baku (varian **A Klasik**): **0,022 satuan dunia** untuk karakter, **0,035** untuk lingkungan (pengali lingkungan 1,6×).
-- Varian uji gaya: **B Tebal** 0,036, **C Halus** 0,012. Jangan keluar dari rentang 0,010–0,040.
+- Sumber nilai: **`src/config/gaya.json`** (lihat §0 butir 2). Berisi 3 gaya; `default` = gaya bawaan, `selectorEnabled` = tombol pemilih "Gaya 1/2/3" dan `?gaya=N` aktif atau tidak.
+- Gaya dapat dipilih lewat tombol **Gaya 1/2/3** di pojok kanan atas, tombol V, atau parameter URL `?gaya=1|2|3` (pilihan tersimpan di perangkat).
+- Teknik tetap (bukan nilai gaya): `MeshToonMaterial` dengan `gradientMap` `NearestFilter` (2 atau 3 tingkat sesuai jumlah angka `toon`), garis tepi inverted hull (salinan mesh `BackSide` didorong sepanjang normal yang dihaluskan; lingkungan memakai pengali 1,6×), bayangan cakram (blob) di bawah petarung.
+- Cahaya pinggir (rim) hanya mengenai petarung, tidak mengenai lingkungan.
 - Proyektil dan partikel tidak diberi garis tepi.
-
-## 4. Bayangan toon — tepat 3 tingkat
-
-- Semua permukaan padat memakai `MeshToonMaterial` dengan `gradientMap` 3 piksel, `NearestFilter`.
-- Tingkat baku (A Klasik): **gelap 0,42 · tengah 0,72 · terang 1,00**.
-- Varian B Tebal: 0,30 · 0,66 · 1,00 (kontras tinggi). Varian C Halus: 0,55 · 0,80 · 1,00.
-- Tidak boleh lebih atau kurang dari 3 tingkat. Bayangan jatuh memakai bayangan cakram sederhana (blob) di bawah petarung.
-
-## 5. Cahaya
-
-- **Cahaya utama**: `DirectionalLight` hangat `#FFD2A0`, datang dari **barat-laut atas** — arah vektor posisi **(-0,55; 0,70; 0,45)** (ternormalisasi), elevasi ±45°, seperti matahari senja rendah.
-- Cahaya isi: `HemisphereLight` langit `#FFB98A` / tanah `#3B2A3A`.
 - Saat Pamungkas: latar menggelap lewat kabut dan peredupan langit; petarung tetap terang (material petarung `fog: false`).
+- **Belum ada gaya yang dikunci.** Bila pengguna menulis "Kunci gaya N": jadikan gaya N `default`, set `selectorEnabled: false` / hapus tombol pemilih, dan tulis nilai gaya N di bagian ini sebagai aturan tetap.
 
-## 6. Kinerja (HP Android kelas menengah)
+## 4. Kinerja (HP Android kelas menengah)
 
 - Target 60 fps. Pixel ratio maksimal 1,5.
 - Bila fps turun: kurangi efek dulu (partikel → jejak → daun → pixel ratio). **Jangan** mengorbankan respons kontrol: logika selalu berjalan dengan langkah tetap 60 Hz dan input buffer 6 frame.
 - Partikel memakai instancing; tidak ada mesin fisika berat.
 
-## 7. Struktur kode
+## 5. Struktur kode
 
 - `src/core` mesin, kamera, input, arena, render. `src/combat` petarung, data serangan (JSON), CPU. `src/characters` definisi, palet, rig, pemuat model. `src/ui` layar & HUD. `src/fx` toon, partikel, jejak, audio.
 - Data serangan diseimbangkan di `src/combat/data/*.json`, bukan di kode.
+- Nilai gaya visual di `src/config/gaya.json`, bukan di kode.
 - Penggantian model cukup lewat `assets/models.config.json`.
 - Commit per bagian/poin; perbarui README bila perilaku berubah.
