@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { ProceduralRig } from './rig.js';
+import { ProceduralRig, mountWeapon, unmountWeapon } from './rig.js';
 import { computePose } from './animator.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { feel, phaseFrames } from '../combat/tuning.js';
+import { getWeapon, defaultWeaponFor, movesFor } from '../combat/weapons.js';
 import common from '../combat/data/common.json';
 
 const BASE = import.meta.env.BASE_URL;
@@ -16,7 +17,7 @@ let config = { characters: {}, sounds: {} };
 const gltfCache = new Map();   // id karakter → gltf
 const clipLib = new Map();     // nama klip → AnimationClip
 const mirrorCache = new Map(); // nama klip → klip cermin
-const calibCache = new Map();  // id karakter → { pelvisScale, hitbox }
+const calibCache = new Map();  // karakter|senjata|jangkauan|kecepatan → { pelvisScale, hitbox }
 
 /** Ringkasan untuk laporan/uji: karakter yang memakai model, klip yang dimuat, klip yang kurang. */
 export const modelInfo = { karakter: {}, klip: [], kurang: [] };
@@ -49,6 +50,7 @@ export async function loadModelConfig() {
     for (const n of clipNames(c.klip)) if (!clipLib.has(n)) kurang.add(n);
     modelInfo.karakter[id] = usable(id) ? 'model' : 'placeholder';
   }
+  for (const k of Object.values(config.kelasSenjata || {})) for (const n of clipNames(k.klip)) if (!clipLib.has(n)) kurang.add(n);
   modelInfo.kurang = [...kurang];
   if (kurang.size) console.warn('[model] Klip tidak ditemukan (dipakai klip cadangan):', [...kurang].join(', '));
   if (typeof window !== 'undefined') window.__modelInfo = modelInfo;
@@ -73,20 +75,23 @@ function usable(id) {
   return !!(idle && clipLib.has(idle.klip));
 }
 
-/** Membuat rig untuk karakter: model GLTF bila tersedia, jika tidak placeholder. */
-export function createRig(def, palette) {
+/**
+ * Membuat rig untuk karakter: model GLTF bila tersedia, jika tidak placeholder.
+ * opts.weapon = entri weapons.json (bawaan karakter bila kosong), opts.variant = varian senjata (mis. luk keris).
+ */
+export function createRig(def, palette, opts = {}) {
   if (usable(def.id)) {
-    try { return new GltfRig(def, palette, gltfCache.get(def.id), config.characters[def.id]); } catch (e) {
+    try { return new GltfRig(def, palette, gltfCache.get(def.id), config.characters[def.id], opts); } catch (e) {
       console.warn(`[model] Rig model ${def.id} gagal dibuat; memakai placeholder.`, e);
       modelInfo.karakter[def.id] = 'placeholder';
     }
   }
-  return new PlaceholderRig(def, palette);
+  return new PlaceholderRig(def, palette, opts);
 }
 
 class PlaceholderRig extends ProceduralRig {
   updateFromFighter(dt, f) {
-    const { pose, sharp } = computePose(f, this.def, this.time);
+    const { pose, sharp } = computePose(f, this.poseSet, this.time);
     this.update(dt, pose, sharp);
     // Kuncir rambut Sekar bergoyang (pegas sederhana).
     if (this.tail) {
@@ -148,7 +153,7 @@ const FADE_GROUP = {
   terlempar: 'terlempar', rebah: 'rebah', bangun: 'bangun', menang: 'menang', kalah: 'kalah',
 };
 
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -161,6 +166,13 @@ function piecewise(pts, x) {
     if (x <= x1) { const [x0, y0] = pts[i - 1]; return x1 > x0 ? lerp(y0, y1, (x - x0) / (x1 - x0)) : y1; }
   }
   return pts[pts.length - 1][1];
+}
+
+/** Bobot rotasi tulang oleh kode selama serangan: naik saat ancang-ancang, penuh saat aktif, turun saat pemulihan. */
+function attackWeight(f, power) {
+  if (!f || f.state !== 'attack' || !f.ph) return 0;
+  const { st, ac, rc } = f.ph, fr = f.stateFrame;
+  return fr < st ? Math.pow((fr + 1) / st, power) : fr < st + ac ? 1 : 1 - clamp01((fr - st - ac) / Math.max(1, rc * 0.7));
 }
 
 /** Waktu klip serangan untuk frame fr: dampak tepat di frame aktif pertama (sinkron hitbox). */
@@ -182,8 +194,12 @@ function attackTime(spec, ph, fr, hold, dur) {
 
 /** Rig dari model GLTF (rig humanoid Quaternius) dengan AnimationMixer. Antarmuka sama dengan ProceduralRig. */
 class GltfRig {
-  constructor(def, palette, gltf, cfg) {
+  constructor(def, palette, gltf, cfg, opts = {}) {
     this.def = def; this.palette = palette; this.cfg = cfg;
+    this.weapon = opts.weapon || getWeapon(defaultWeaponFor(def.id));
+    this.weaponVariant = opts.variant ?? null;
+    // Klip per kelas senjata (models.config.json → kelasSenjata): sikap, tangkis, serangan ringan & berat.
+    this.classKlip = config.kelasSenjata?.[this.weapon.kelas]?.klip || {};
     this.isModel = true;
     this.materials = [];
     this.flashT = 0; this.time = 0;
@@ -200,27 +216,16 @@ class GltfRig {
     this.mixer = new THREE.AnimationMixer(model);
     this.root.updateMatrixWorld(true); // pose ikat: dasar untuk soket & hiasan
 
-    // Soket senjata pada tulang tangan; senjata dibangun oleh kode karakter (raka.js / sekar.js).
+    // Senjata buatan kode (weapons.json) dipasang pada tulang tangan dengan soket `tulang` + `pegangan`.
     const T = config.tulang || {};
     const bone = (n, alt) => this.bones[n] || this.bones[alt] || model;
-    const socket = (s) => {
-      const b = bone(s?.tulang);
-      const o = new THREE.Object3D();
-      if (s?.posisi) o.position.set(...s.posisi);
-      if (s?.rotasi) o.rotation.set(...s.rotasi);
-      b.add(o); return o;
-    };
-    const w = cfg.senjata || {};
-    const wb = w.tulang || T.tanganKanan || 'hand_r';
-    const rightHand = wb === (T.tanganKanan || 'hand_r');
     this.j = {
-      handR: rightHand ? socket(w) : bone(T.tanganKanan, 'hand_r'),
-      handL: rightHand ? bone(T.tanganKiri, 'hand_l') : socket(w),
+      handR: bone(T.tanganKanan, 'hand_r'), handL: bone(T.tanganKiri, 'hand_l'),
       footR: bone(T.kakiKanan, 'foot_r'), shinR: bone(T.betisKanan, 'calf_r'), chest: bone(T.dada, 'spine_03'),
       hips: bone(T.panggul, 'pelvis'), uArmL: bone(T.lenganAtasKiri, 'upperarm_l'), uArmR: bone(T.lenganAtasKanan, 'upperarm_r'),
     };
     this.headAnchor = bone(T.kepala, 'Head');
-    if (def.buildWeapon) def.buildWeapon(this, palette);
+    this._mountWeapon();
     // Jejak tendangan mengikuti ujung kaki kanan & betis (menimpa titik placeholder).
     this.footTip = bone(T.ujungKakiKanan, 'ball_leaf_r');
     this.footBase = bone(T.betisKanan, 'calf_r');
@@ -232,17 +237,54 @@ class GltfRig {
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; blob.renderOrder = 1;
     this.blob = blob; this.root.add(blob);
 
-    // Kalibrasi sekali per karakter: tinggi panggul (proporsi badan ≠ rig animasi) & hitbox dari tulang.
-    let cal = calibCache.get(def.id);
-    if (!cal) { cal = this._calibrate(); calibCache.set(def.id, cal); }
+    this._saved = []; // nilai tulang sebelum penyesuaian pasca-mixer (dipulihkan sebelum mixer berikutnya)
+    this.hitAlt = 0;
+    this._loadCalibration();
+  }
+
+  /** Senjata di tulang tangan dari akhiran `tulang` (hand_r / hand_l), soket `pegangan` (ruang lokal tulang). */
+  _mountWeapon() {
+    const w = this.weapon;
+    const b = this.bones[w.tulang] || (/_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR);
+    mountWeapon(this, b, w.pegangan);
+  }
+
+  /**
+   * Kalibrasi per karakter + senjata: tinggi panggul (proporsi badan ≠ rig animasi) & kapsul hitbox dari tulang.
+   * Setelahnya klip diam dimulai dari awal.
+   */
+  _loadCalibration() {
+    const w = this.weapon;
+    this.moves = movesFor(this.def, w.id);
+    const key = `${this.def.id}|${w.id}|${w.jangkauan}|${w.kecepatan}`;
+    let cal = calibCache.get(key);
+    if (!cal) {
+      // Kalibrasi di titik asal menghadap +Z (rig mungkin sudah berada di arena saat senjata diganti).
+      const r = this.root, pos = r.position.clone(), q = r.quaternion.clone();
+      r.position.set(0, 0, 0); r.quaternion.identity();
+      cal = this._calibrate();
+      r.position.copy(pos); r.quaternion.copy(q); r.updateMatrixWorld(true);
+      calibCache.set(key, cal);
+    }
     this.pelvisScale = cal.pelvisScale;
     this.hitboxTable = cal.hitbox;
-
+    this.mixer.stopAllAction();
     this.act = null; this.key = null; this.spec = null;
-    this.entT = 0; this.subT = 0; this.lastFrame = -1; this.lastState = null; this.hitAlt = 0;
-    this._saved = []; // nilai tulang sebelum penyesuaian pasca-mixer (dipulihkan sebelum mixer berikutnya)
+    this.entT = 0; this.subT = 0; this.lastFrame = -1; this.lastState = null;
     this._setEntry('diam', this._spec('diam'), 0);
     this.mixer.update(0);
+  }
+
+  /** Ganti senjata (layar/Panel Setel): model lama dilepas, klip kelas & kalibrasi hitbox diperbarui. */
+  setWeapon(weapon, variant = this.weaponVariant) {
+    for (const [target, value] of this._saved) target.copy(value);
+    this._saved.length = 0;
+    unmountWeapon(this);
+    this.weapon = weapon;
+    this.weaponVariant = variant;
+    this.classKlip = config.kelasSenjata?.[weapon.kelas]?.klip || {};
+    this._mountWeapon();
+    this._loadCalibration();
   }
 
   // ---------- material: toon + garis tepi, warna dari palet per wilayah tubuh ----------
@@ -315,21 +357,22 @@ class GltfRig {
   flash(s = 1) { this.flashT = Math.max(this.flashT, s); }
 
   // ---------- pemilihan klip ----------
+  /** Klip dari kelas senjata lebih dulu (sikap, tangkis, serangan ringan & berat), lalu dari karakter. */
   _spec(key, moveId, ultPose) {
-    const K = this.cfg.klip || {};
+    const K = this.cfg.klip || {}, C = this.classKlip || {};
     if (key === 'serangan') {
-      const s = K.serangan?.[moveId];
+      const s = C.serangan?.[moveId] ?? K.serangan?.[moveId];
       const pick = moveId === 'ultimate' && s ? (ultPose === 'strike' ? s.pukul : s.ancang) || s.pukul : s;
       const n = norm(pick);
       return n && clipLib.has(n.klip) ? n : this._spec('diam');
     }
     for (let k = key, guard = 0; k && guard < 6; k = FALLBACK[k], guard++) {
-      let spec = K[k];
+      let spec = C[k] ?? K[k];
       if (Array.isArray(spec)) spec = spec[this.hitAlt % spec.length];
       const n = norm(spec);
       if (n && clipLib.has(n.klip)) return { ...n, _key: k };
     }
-    return norm(K.diam);
+    return norm(C.diam ?? K.diam);
   }
 
   _setEntry(key, spec, fade) {
@@ -430,7 +473,10 @@ class GltfRig {
     this.blob.scale.set(s, s, s);
   }
 
-  /** Setelah mixer: skala panggul per badan + kaki tendang (tidak ada klip tendangan). */
+  /**
+   * Setelah mixer — rotasi tulang oleh kode untuk gerak yang tidak ada klipnya: skala panggul per badan,
+   * kaki tendang (`tendang`), dan arah bilah (`arahBilah`, mis. klip pukulan dipakai sebagai tusukan keris).
+   */
   _post(spec, f, progress) {
     const pelvis = this.bones.pelvis;
     if (pelvis && this.pelvisScale !== 1) {
@@ -438,17 +484,37 @@ class GltfRig {
       pelvis.position.multiplyScalar(this.pelvisScale);
     }
     if (spec?.tendang) {
-      let w = 0;
-      if (progress != null) w = progress;
-      else if (f && f.state === 'attack' && f.ph) {
-        const { st, ac, rc } = f.ph, fr = f.stateFrame;
-        w = fr < st ? Math.pow((fr + 1) / st, 2) : fr < st + ac ? 1 : 1 - clamp01((fr - st - ac) / Math.max(1, rc * 0.7)); // kaki baru dilecut menjelang dampak
-      }
+      const w = progress ?? attackWeight(f, 2); // kaki baru dilecut menjelang dampak
       if (w > 0.001) {
         for (const b of [this.bones.thigh_r, this.bones.calf_r]) if (b) this._saved.push([b.quaternion, b.quaternion.clone()]);
         this._kick(spec.tendang, w);
       }
     }
+    const hand = this.weaponGroup?.parent;
+    if (spec?.arahBilah && hand) {
+      const w = progress ?? attackWeight(f, 1);
+      if (w > 0.001) {
+        this._saved.push([hand.quaternion, hand.quaternion.clone()]);
+        this._aim(hand, spec.arahBilah, w);
+      }
+    }
+  }
+
+  /** Memutar tulang tangan agar bilah (weaponBase → weaponTip) menunjuk ke [kanan, atas, depan] (ruang petarung), bobot w. */
+  _aim(hand, d, w) {
+    if (!this.weaponTip || !this.weaponBase) return;
+    this.model.getWorldQuaternion(_q3);
+    _v2.set(-d[0], d[1], d[2]).normalize().applyQuaternion(_q3); // kanan petarung = −X model
+    hand.updateWorldMatrix(true, true);
+    this.weaponTip.getWorldPosition(_v);
+    _v.sub(this.weaponBase.getWorldPosition(_v3)).normalize();
+    _q2.setFromUnitVectors(_v, _v2);
+    hand.getWorldQuaternion(_q);
+    _q2.multiply(_q); // orientasi dunia tangan yang diinginkan
+    hand.parent.getWorldQuaternion(_q).invert();
+    _q2.premultiply(_q);
+    hand.quaternion.slerp(_q2, w);
+    hand.updateMatrixWorld(true);
   }
 
   /** Mengangkat paha & betis kanan ke arah [kanan, atas, depan] (ruang petarung), dicampur bobot w. */
@@ -484,6 +550,7 @@ class GltfRig {
       if (pelvis) pelvis.position.multiplyScalar(out.pelvisScale);
       this.root.updateMatrixWorld(true);
       if (spec.tendang) this._kick(spec.tendang, progress ?? 1);
+      if (spec.arahBilah && this.weaponGroup) this._aim(this.weaponGroup.parent, spec.arahBilah, progress ?? 1);
       this.root.updateMatrixWorld(true);
       // (aksi tidak dihentikan di sini: stop() mengembalikan tulang ke pose ikat sebelum posisinya dibaca)
     };
@@ -495,24 +562,32 @@ class GltfRig {
       const toe = Math.min(...toes.map((b) => b.getWorldPosition(_v2).y));
       if (P > 0.3) out.pelvisScale = THREE.MathUtils.clamp((P - toe + 0.015) / P, 0.85, 1.2);
     }
-    // Hitbox: pusat mengikuti titik senjata/ujung kaki pada frame aktif (awal, tengah, akhir).
+    // Hitbox mengikuti tulang pada frame aktif (awal, tengah, akhir):
+    // senjata = kapsul weaponBase → weaponTip (6 angka per baris), digeser utuh agar titik `titikSenjata` (60%)
+    // tetap dalam `batasGeser` dari offset data; tendangan = bola di ujung kaki (3 angka).
     const H = config.hitbox || {};
     if (H.dariTulang !== false) {
       const lim = H.batasGeser ?? 0.35, tPt = H.titikSenjata ?? 0.6;
-      for (const [id, m] of Object.entries(this.def.data.moves)) {
-        const spec = norm(this.cfg.klip?.serangan?.[id]);
-        if (!m.hitbox || !spec || !clipLib.has(spec.klip) || spec.dampak == null) continue;
-        if (m.hitbox.offset[2] < 0.3) continue; // serangan area di sekitar badan (mis. Perisai Cadas) tetap dari data
+      const local = (p) => [-p.x, p.y, p.z]; // [kanan, atas, depan] — petarung menghadap +Z, kanan = −X
+      const r3 = (x) => +x.toFixed(3);
+      for (const [id, m] of Object.entries(this.moves)) {
+        const spec = this._spec('serangan', id);
+        if (!m.hitbox || !spec || spec._key || spec.dampak == null || !clipLib.has(spec.klip)) continue;
+        const o = m.hitbox.offset;
+        if (o[2] < 0.3) continue; // serangan area di sekitar badan (mis. Perisai Cadas) tetap dari data
         const ph = phaseFrames(m), dur = getClip(spec).duration, rows = [];
+        const kick = !!(m.tendang || spec.tendang);
         for (const p of [0, 0.5, 1]) {
           const fr = ph.st + p * Math.max(0, ph.ac - 1);
           pose(spec, attackTime(spec, ph, fr, 0, dur), 1);
-          let pt;
-          if (spec.tendang) pt = this.footTip.getWorldPosition(_v);
-          else if (this.weaponTip && this.weaponBase) pt = this.weaponBase.getWorldPosition(_v).lerp(this.weaponTip.getWorldPosition(_v2), tPt);
-          else pt = this.j.handR.getWorldPosition(_v);
-          const bone = [-pt.x, pt.y, pt.z]; // [kanan, atas, depan] — petarung menghadap +Z, kanan = −X
-          rows.push(m.hitbox.offset.map((o, i) => +(o + THREE.MathUtils.clamp(bone[i] - o, -lim, lim)).toFixed(3)));
+          if (kick || !this.weaponTip || !this.weaponBase) {
+            const pt = local((kick ? this.footTip : this.j.handR).getWorldPosition(_v));
+            rows.push(o.map((x, i) => r3(x + THREE.MathUtils.clamp(pt[i] - x, -lim, lim))));
+          } else {
+            const A = local(this.weaponBase.getWorldPosition(_v)), B = local(this.weaponTip.getWorldPosition(_v2));
+            const d = A.map((a, i) => { const c = a + (B[i] - a) * tPt; return THREE.MathUtils.clamp(c - o[i], -lim, lim) + o[i] - c; });
+            rows.push([...A.map((a, i) => r3(a + d[i])), ...B.map((b, i) => r3(b + d[i]))]);
+          }
         }
         out.hitbox[id] = rows;
       }

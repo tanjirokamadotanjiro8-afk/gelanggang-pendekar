@@ -1,7 +1,10 @@
 // Rig placeholder prosedural: humanoid dari bentuk sederhana dengan animasi pose.
-// Antarmuka yang sama dipakai oleh GltfRig (modelLoader.js): root, update(dt, f), flash(), weaponTip/weaponBase.
+// Antarmuka yang sama dipakai oleh GltfRig (modelLoader.js): root, update(dt, f), flash(), weaponTip/weaponBase, setWeapon().
 import * as THREE from 'three';
 import { smoothNormalGeometry, outlineMat, makeToon } from '../fx/toon.js';
+import { createWeaponModel } from './weaponModels.js';
+import { buildPoseSet } from './weaponPoses.js';
+import { getWeapon, defaultWeaponFor } from '../combat/weapons.js';
 
 const JOINTS = ['hips', 'spine', 'chest', 'head', 'uArmL', 'lArmL', 'handL', 'uArmR', 'lArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const _q = new THREE.Quaternion();
@@ -31,12 +34,17 @@ export const ease = {
 
 export class ProceduralRig {
   /**
-   * @param {object} def definisi karakter (palette, poses, buildExtras, buildWeapon)
+   * @param {object} def definisi karakter (poses, anims jurus/jarak jauh/Pamungkas, buildExtras)
    * @param {object} palette palet (mungkin varian cermin)
+   * @param {{weapon?:object, variant?:string}} opts senjata dari weapons.json (bawaan karakter bila kosong)
    */
-  constructor(def, palette) {
+  constructor(def, palette, opts = {}) {
     this.def = def;
     this.palette = palette;
+    this.weapon = opts.weapon || getWeapon(defaultWeaponFor(def.id));
+    this.weaponVariant = opts.variant ?? null;
+    // Pose serangan ringan & berat menurut kelas senjata; pose lain milik karakter.
+    this.poseSet = buildPoseSet(def, this.weapon.kelas);
     this.materials = [];
     this.root = new THREE.Group();
     this.body = new THREE.Group();
@@ -48,7 +56,7 @@ export class ProceduralRig {
     this.extraSpin = 0;
     this._build();
     this.current = {};
-    this.setPoseImmediate(def.poses.idle);
+    this.setPoseImmediate(this.poseSet.poses.idle);
   }
 
   mat(color, opts = {}) {
@@ -115,9 +123,11 @@ export class ProceduralRig {
       this.part(cap(0.055, 0.12), d.footColor ?? P.hair, ft, [0, -0.02, 0.06], [Math.PI / 2, 0, 0]);
     }
 
-    // Tambahan khas karakter (rambut, aksesori) dan senjata.
+    // Tambahan khas karakter (rambut, aksesori), senjata, dan titik jejak tendangan (ujung kaki kanan & betis).
     if (this.def.buildExtras) this.def.buildExtras(this, P);
-    if (this.def.buildWeapon) this.def.buildWeapon(this, P);
+    this._mountWeapon();
+    this.footTip = new THREE.Object3D(); this.footTip.position.set(0, -0.05, 0.12); this.j.footR.add(this.footTip);
+    this.footBase = new THREE.Object3D(); this.footBase.position.set(0, 0.2, 0); this.j.shinR.add(this.footBase);
 
     // Bayangan cakram (blob) — murah untuk HP.
     const blob = new THREE.Mesh(
@@ -129,6 +139,22 @@ export class ProceduralRig {
     blob.renderOrder = 1;
     this.blob = blob;
     this.root.add(blob);
+  }
+
+  /** Model senjata di tangan placeholder: tangan dari akhiran `tulang` (_l kiri, _r kanan), soket `peganganPlaceholder`. */
+  _mountWeapon() {
+    const w = this.weapon;
+    const hand = /_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR;
+    mountWeapon(this, hand, w.peganganPlaceholder);
+  }
+
+  /** Ganti senjata (layar/Panel Setel): model lama dilepas, pose kelas baru dipakai. */
+  setWeapon(weapon, variant = this.weaponVariant) {
+    unmountWeapon(this);
+    this.weapon = weapon;
+    this.weaponVariant = variant;
+    this.poseSet = buildPoseSet(this.def, weapon.kelas);
+    this._mountWeapon();
   }
 
   setPoseImmediate(pose) {
@@ -176,6 +202,38 @@ export class ProceduralRig {
   }
 
   worldPos(obj, target) { return obj.getWorldPosition(target); }
+}
+
+/**
+ * Memasang model senjata ke objek tangan/soket. Dipakai rig placeholder & rig model.
+ * Material senjata ikut daftar material rig (kilat saat terkena). Penanda weaponTip/weaponBase diisi.
+ */
+export function mountWeapon(rig, parent, socket = {}) {
+  const mats = [];
+  const built = createWeaponModel(rig.weapon, { palette: rig.palette, variant: rig.weaponVariant, materials: mats });
+  if (socket?.posisi) built.group.position.set(...socket.posisi);
+  if (socket?.rotasi) built.group.rotation.set(...socket.rotasi);
+  parent.add(built.group);
+  rig.weaponGroup = built.group;
+  rig.weaponMaterials = mats;
+  rig.weaponTip = built.tip;
+  rig.weaponBase = built.base;
+  rig.weaponTris = built.tris;
+  rig.materials.push(...mats);
+  return built;
+}
+
+/** Melepas model senjata: geometri & material toon dibuang (material garis tepi & tekstur pamor dipakai bersama). */
+export function unmountWeapon(rig) {
+  const g = rig.weaponGroup;
+  if (!g) return;
+  g.parent?.remove(g);
+  g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  for (const m of rig.weaponMaterials || []) m.dispose();
+  const gone = new Set(rig.weaponMaterials || []);
+  rig.materials = rig.materials.filter((m) => !gone.has(m));
+  rig.weaponGroup = rig.weaponTip = rig.weaponBase = null;
+  rig.weaponMaterials = [];
 }
 
 export { JOINTS };

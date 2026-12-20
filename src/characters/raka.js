@@ -1,4 +1,4 @@
-// Raka Wisesa — Perguruan Watu Ruas (ilmu batu), senjata tongkat bambu.
+// Raka Wisesa — Perguruan Watu Ruas (ilmu batu). Senjata bawaan: Tongkat Bambu (weapons.json → bawaan).
 import * as THREE from 'three';
 import data from '../combat/data/raka.json';
 
@@ -28,32 +28,9 @@ const poses = {
   victory: { y: 0, uArmR: [-2.9, 0, -0.1], lArmR: [-0.2, 0, 0], handR: [0, 0, 0], uArmL: [0, 0, 0.3], lArmL: [-1.9, 0, 0], thighL: [-0.1, 0, 0.12], thighR: [0.05, 0, -0.12], head: [-0.15, 0, 0] },
 };
 
-// Antisipasi (windup) dan pukulan (strike) per serangan.
+// Antisipasi (windup) dan pukulan (strike) jurus, jarak jauh, dan Pamungkas (ilmu batu — tidak bergantung senjata).
+// Pose serangan ringan & berat ada di weaponPoses.js menurut kelas senjata.
 const anims = {
-  light1: {
-    windup: { ...idle, twist: 0.9, chest: [0, 0.3, 0], uArmR: [-0.2, 0, -1.35], lArmR: [-0.4, 0, 0], handR: [0, 0, 0.6] },
-    strike: { ...idle, twist: -0.6, chest: [0.1, -0.3, 0], uArmR: [-1.5, 0, 0.5], lArmR: [-0.2, 0, 0], handR: [0, 0, -0.9], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
-  },
-  light2: {
-    windup: { ...idle, twist: 0.5, uArmR: [-0.3, 0, -0.3], lArmR: [-1.7, 0, 0], handR: [-0.2, 0, 0], lean: -0.08 },
-    strike: { ...idle, twist: -0.2, lean: 0.15, uArmR: [-1.55, 0, 0], lArmR: [-0.05, 0, 0], handR: [-1.5, 0, 0], uArmL: [-1.3, 0, 0.2], lArmL: [-0.3, 0, 0], thighL: [-0.8, 0, 0.1], shinL: [0.5, 0, 0], thighR: [0.4, 0, -0.1] },
-  },
-  light3: {
-    windup: { ...idle, twist: -0.8, uArmR: [-1.4, 0, 0.6], lArmR: [-0.2, 0, 0], handR: [0, 0, -0.8] },
-    strike: { ...idle, twist: 1.6, y: -0.15, uArmR: [-0.6, 0, -1.5], lArmR: [-0.1, 0, 0], handR: [0, 0, 1.0], thighL: [-0.7, 0, 0.3], shinL: [0.8, 0, 0] },
-  },
-  light4: {
-    windup: { ...idle, y: 0.05, lean: -0.25, uArmR: [-3.0, 0, -0.2], lArmR: [-0.6, 0, 0], handR: [-0.5, 0, 0], uArmL: [-2.8, 0, 0.2], lArmL: [-0.6, 0, 0] },
-    strike: { ...idle, y: -0.25, lean: 0.4, uArmR: [-1.3, 0, -0.1], lArmR: [-0.1, 0, 0], handR: [-0.6, 0, 0], uArmL: [-1.2, 0, 0.2], lArmL: [-0.2, 0, 0], thighL: [-1.0, 0, 0.1], shinL: [0.9, 0, 0], thighR: [0.5, 0, -0.1] },
-  },
-  heavy: {
-    windup: { ...idle, y: 0.0, twist: 0.7, lean: -0.35, chest: [-0.2, 0.4, 0], uArmR: [-2.9, 0, -0.6], lArmR: [-0.9, 0, 0], handR: [-0.6, 0, 0], uArmL: [-2.6, 0, 0.5], lArmL: [-0.8, 0, 0], thighR: [0.4, 0, -0.1] },
-    strike: { ...idle, y: -0.32, twist: -0.3, lean: 0.55, uArmR: [-1.2, 0, 0.1], lArmR: [0, 0, 0], handR: [-0.7, 0, 0], uArmL: [-1.1, 0, 0.1], lArmL: [-0.1, 0, 0], thighL: [-1.2, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.7, 0, -0.1], shinR: [0.2, 0, 0] },
-  },
-  air: {
-    windup: { ...poses.jump, uArmR: [-2.8, 0, -0.2], lArmR: [-0.5, 0, 0] },
-    strike: { ...poses.jump, lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0], thighR: [-1.2, 0, 0], shinR: [0.2, 0, 0] },
-  },
   jurus: {
     windup: { ...idle, y: -0.2, twist: 0, spine: [0.4, 0, 0], uArmL: [-0.4, 0, 1.4], lArmL: [-0.5, 0, 0], uArmR: [-0.4, 0, -1.4], lArmR: [-0.5, 0, 0] },
     strike: { ...idle, y: -0.35, twist: 0, spine: [-0.1, 0, 0], uArmL: [-1.0, 0, 0.3], lArmL: [-1.4, 0, 0], uArmR: [-2.9, 0, 0], lArmR: [0, 0, 0], handR: [0, 0, 0], thighL: [-0.6, 0, 0.45], shinL: [0.8, 0, 0], thighR: [-0.6, 0, -0.45], shinR: [0.8, 0, 0] },
@@ -81,20 +58,6 @@ function buildExtras(rig, P) {
   rig.part(new THREE.DodecahedronGeometry(0.09), P.accent, rig.j.uArmL, [0.03, 0.04, 0]);
 }
 
-function buildWeapon(rig, P) {
-  // Tongkat bambu: digenggam di sepertiga, ujung panjang searah lengan bawah (-Y tangan).
-  const hand = rig.j.handR;
-  const staff = new THREE.Group();
-  staff.position.set(0, -0.03, 0);
-  hand.add(staff);
-  rig.part(new THREE.CylinderGeometry(0.032, 0.032, 1.85, 8), P.weapon, staff, [0, -0.55, 0]);
-  for (const y of [-1.38, -0.9, -0.3, 0.25]) rig.part(new THREE.CylinderGeometry(0.04, 0.04, 0.035, 8), P.primary, staff, [0, y, 0], [0, 0, 0], 0.5);
-  rig.part(new THREE.CylinderGeometry(0.042, 0.042, 0.12, 8), P.accent, staff, [0, -1.4, 0], [0, 0, 0], 0.6);
-  rig.weaponTip = new THREE.Object3D(); rig.weaponTip.position.set(0, -1.45, 0); staff.add(rig.weaponTip);
-  rig.weaponBase = new THREE.Object3D(); rig.weaponBase.position.set(0, -0.45, 0); staff.add(rig.weaponBase);
-  rig.throwHand = rig.j.handL;
-}
-
 export default {
   id: 'raka',
   name: 'Raka Wisesa',
@@ -108,6 +71,5 @@ export default {
   poses,
   anims,
   buildExtras,
-  buildWeapon,
   locked: false,
 };

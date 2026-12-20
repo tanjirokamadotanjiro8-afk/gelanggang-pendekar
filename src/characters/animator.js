@@ -2,6 +2,7 @@
 import { lerpPose, ease } from './rig.js';
 import { feel } from '../combat/tuning.js';
 
+/** def = set pose { poses, anims } (weaponPoses.js → buildPoseSet: karakter + kelas senjata). */
 export function computePose(f, def, time) {
   const P = def.poses;
   const s = f.state;

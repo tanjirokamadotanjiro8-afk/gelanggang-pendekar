@@ -213,6 +213,7 @@ function clipEnds() {
     else if (typeof v === 'object') { if (v.klip) add(v.klip, v.akhir != null ? v.akhir + 0.05 : Infinity); else Object.values(v).forEach(visit); }
   };
   for (const c of Object.values(CFG.characters)) visit(c.klip);
+  for (const k of Object.values(CFG.kelasSenjata || {})) visit(k.klip); // klip per kelas senjata
   return ends;
 }
 

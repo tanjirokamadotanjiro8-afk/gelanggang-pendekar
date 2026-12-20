@@ -3,12 +3,13 @@
     "Konfigurasi model karakter. 'url' = berkas .glb di assets/ (null → karakter placeholder prosedural).",
     "Semua model WAJIB memakai rig yang sama (rig humanoid Quaternius Universal, 65 tulang: root, pelvis, spine_01-03, neck_01, Head, clavicle/upperarm/lowerarm/hand_l|r, thigh/calf/foot/ball_l|r, jari). Lihat CLAUDE.md §6.",
     "Berkas di characters/ & animations/ dibuat dari sumber-aset/ oleh: npm run model (scripts/siapkan-model.mjs). Klip yang disimpan = semua nama klip yang dirujuk di bawah.",
-    "Bentuk klip: \"NamaKlip\" atau { klip, mulai, akhir, dampak, puncak, aktif, cermin, ulang, pas, kecepatanAsli, tendang }. Waktu dalam detik klip.",
+    "Bentuk klip: \"NamaKlip\" atau { klip, mulai, akhir, dampak, puncak, aktif, cermin, ulang, pas, kecepatanAsli, tendang, arahBilah }. Waktu dalam detik klip.",
     "  serangan: [mulai→dampak] dimainkan selama frame ancang-ancang, dampak tepat di frame aktif pertama, [dampak→dampak+aktif] selama frame aktif, [→akhir] selama pemulihan. 'puncak' = pose ancang-ancang yang ditahan (serangan ber-antisipasi).",
-    "  cermin: true = klip dicerminkan kiri↔kanan (Sekar memegang busur di tangan kiri). pas: true = segmen direntang sepanjang durasi keadaan. tendang = kaki kanan diangkat ke arah [kanan, atas, depan] (tidak ada klip tendangan).",
+    "  cermin: true = klip dicerminkan kiri↔kanan (Sekar memegang busur di tangan kiri). pas: true = segmen direntang sepanjang durasi keadaan. tendang = kaki kanan diangkat ke arah [kanan, atas, depan] (tidak ada klip tendangan). arahBilah = tulang tangan senjata diputar kode agar bilah menunjuk ke [kanan, atas, depan] selama serangan (mis. klip pukulan sebagai tusukan keris).",
     "'warna' memetakan wilayah tubuh ke slot palet (CLAUDE.md §2): skin, primary, secondary, accent, hair, weapon, glow.",
-    "'senjata' = soket tulang tempat senjata buatan kode dipasang (posisi meter & rotasi radian, ruang lokal tulang). 'hiasan' dipasang pada pose ikat (posisi dunia, meter).",
-    "'hitbox': pusat hitbox serangan jarak dekat mengikuti titik senjata/kaki pada frame aktif, dibatasi 'batasGeser' meter dari offset di data serangan; jari-jari tetap dari data."
+    "Senjata buatan kode dipasang pada tulang tangan menurut src/combat/data/weapons.json (tulang + pegangan). 'hiasan' dipasang pada pose ikat (posisi dunia, meter).",
+    "'kelasSenjata': klip per KELAS senjata (weapons.json → kelas): diam, tangkis, tangkisKena, menang, dan serangan ringan & berat (light1..lightN, heavy, air). Klip kelas dipakai lebih dulu; klip karakter = keadaan lain (jalan, kena, …), jurus, jarak jauh, Pamungkas, dan cadangan.",
+    "'hitbox': kapsul serangan senjata mengikuti weaponBase → weaponTip pada frame aktif (awal–tengah–akhir), digeser bila titik 'titikSenjata' (60%) lebih dari 'batasGeser' meter dari offset di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data."
   ],
   "tulang": {
     "tanganKanan": "hand_r",
@@ -24,10 +25,7 @@
     "lenganAtasKanan": "upperarm_r"
   },
   "wilayah": ["kepala", "badan", "lengan", "lenganBawah", "gelang", "tangan", "sabuk", "panggul", "rok", "paha", "betis", "kaki", "kerah", "alis", "rambut"],
-  "animasi": [
-    { "url": "animations/ual1.glb", "sumber": "ual1/UAL1_Standard.glb" },
-    { "url": "animations/ual2.glb", "sumber": "ual2/UAL2_Standard.glb" }
-  ],
+  "animasi": [{ "url": "animations/ual1.glb", "sumber": "ual1/UAL1_Standard.glb" }, { "url": "animations/ual2.glb", "sumber": "ual2/UAL2_Standard.glb" }],
   "transisi": {
     "bawaan": 0.14,
     "serangan": 0.06,
@@ -42,12 +40,97 @@
     "kalah": 0.3
   },
   "hitbox": { "dariTulang": true, "batasGeser": 0.35, "titikSenjata": 0.6 },
+  "kelasSenjata": {
+    "tongkat": {
+      "_catatan": "Tongkat Bambu (Raka): klip pedang dua tangan dari UAL, tongkat di tangan kanan.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.54, "dampak": 0.66, "akhir": 1.2 },
+          "light4": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.95 },
+          "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    },
+    "busur": {
+      "_catatan": "Busur Perak (Sekar): busur di tangan kiri → klip dicerminkan; tendangan memakai kaki kanan yang diangkat kode.",
+      "klip": {
+        "diam": { "klip": "Sword_Idle", "cermin": true },
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35, "cermin": true },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true, "cermin": true },
+        "menang": { "klip": "Idle_Torch_Loop", "cermin": true },
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_A", "cermin": true, "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light2": { "klip": "Sword_Idle", "cermin": true, "mulai": 0, "dampak": 0.2, "akhir": 0.6, "tendang": { "arah": [0, 0.45, 1] } },
+          "light3": { "klip": "Melee_Hook", "cermin": true, "mulai": 0.03, "dampak": 0.25, "akhir": 0.47 },
+          "light4": { "klip": "Sword_Regular_C", "cermin": true, "mulai": 0.3, "dampak": 0.66, "akhir": 1.2 },
+          "heavy": { "klip": "Sword_Dash", "cermin": true, "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0, "tendang": { "arah": [0, 0.3, 1] } },
+          "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } }
+        }
+      }
+    },
+    "belati": {
+      "_catatan": "Keris: tusukan pendek tangan kanan.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Punch_Cross", "mulai": 0.12, "dampak": 0.27, "akhir": 0.62, "arahBilah": [0, -0.05, 1] },
+          "light2": { "klip": "Punch_Jab", "cermin": true, "mulai": 0.08, "dampak": 0.24, "akhir": 0.55, "arahBilah": [0, 0, 1] },
+          "light3": { "klip": "Sword_Regular_A", "mulai": 0.12, "dampak": 0.25, "akhir": 0.43, "arahBilah": [0, 0.05, 1] },
+          "light4": { "klip": "Melee_Hook", "mulai": 0.12, "dampak": 0.26, "aktif": 0.05, "akhir": 0.47, "arahBilah": [0, -0.35, 1] },
+          "heavy": { "klip": "Sword_Regular_C", "mulai": 0.5, "puncak": 0.59, "dampak": 0.68, "aktif": 0.06, "akhir": 1.27, "arahBilah": [0, -0.1, 1] },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7, "arahBilah": [0, -0.7, 0.7] }
+        }
+      }
+    },
+    "bilahKait": {
+      "_catatan": "Kujang: sabetan melengkung tangan kanan, serangan berat = kaitan rendah.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light2": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.02, "dampak": 0.17, "akhir": 0.5 },
+          "light4": { "klip": "Sword_Regular_C", "mulai": 0.54, "dampak": 0.66, "akhir": 1.2 },
+          "heavy": { "klip": "Melee_Hook", "mulai": 0.03, "puncak": 0.2, "dampak": 0.27, "aktif": 0.06, "akhir": 0.47 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    },
+    "parang": {
+      "_catatan": "Golok: bacokan berat tangan kanan, serangan berat = tetakan dari atas.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.8 },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.54, "dampak": 0.66, "akhir": 1.2 },
+          "heavy": { "klip": "Sword_Heavy_Combo", "mulai": 2.25, "puncak": 2.5, "dampak": 2.6, "aktif": 0.08, "akhir": 3.5 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    }
+  },
   "characters": {
     "raka": {
       "url": "characters/raka.glb",
       "sumber": { "badan": "ubc/Superhero_Male_FullBody.gltf", "rambut": "ubc/rambut/Hair_SimpleParted.gltf" },
       "scale": 1.0,
-      "senjata": { "tulang": "hand_r", "posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0] },
       "lemparDari": "hand_r",
       "warna": {
         "kepala": "skin", "badan": "primary", "lengan": "primary", "lenganBawah": "skin", "gelang": "accent", "tangan": "skin",
@@ -65,29 +148,17 @@
         "lari": { "klip": "Sprint_Loop", "kecepatanAsli": 7.5 },
         "lompat": "NinjaJump_Idle_Loop",
         "mendarat": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.3, "pas": true },
-        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
-        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
         "kena": ["Hit_Chest", "Hit_Head"],
         "terpental": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
         "dipatahkan": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
         "terlempar": { "klip": "Hit_Knockback", "mulai": 0, "akhir": 0.27 },
         "rebah": { "klip": "Hit_Knockback", "mulai": 0.27, "akhir": 0.83 },
         "bangun": { "klip": "LayToIdle", "mulai": 0.4, "akhir": 1.5, "pas": true },
-        "menang": "Idle_Torch_Loop",
         "kalah": { "klip": "Fixing_Kneeling", "mulai": 0, "akhir": 0.9 },
         "serangan": {
-          "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
-          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
-          "light3": { "klip": "Sword_Regular_C", "mulai": 0.54, "dampak": 0.66, "akhir": 1.2 },
-          "light4": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.95 },
-          "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0 },
-          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 },
           "jurus": { "klip": "Shield_OneShot", "mulai": 0, "dampak": 0.13, "aktif": 0.15, "akhir": 0.75 },
           "ranged": { "klip": "OverhandThrow", "mulai": 0.05, "dampak": 0.33, "akhir": 0.9 },
-          "ultimate": {
-            "ancang": { "klip": "Sword_Attack", "mulai": 0, "akhir": 0.33 },
-            "pukul": { "klip": "Sword_Attack", "mulai": 0.33, "akhir": 0.62 }
-          }
+          "ultimate": { "ancang": { "klip": "Sword_Attack", "mulai": 0, "akhir": 0.33 }, "pukul": { "klip": "Sword_Attack", "mulai": 0.33, "akhir": 0.62 } }
         }
       }
     },
@@ -95,7 +166,6 @@
       "url": "characters/sekar.glb",
       "sumber": { "badan": "ubc/Superhero_Female_FullBody.gltf", "rambut": "ubc/rambut/Hair_Long.gltf" },
       "scale": 1.0,
-      "senjata": { "tulang": "hand_l", "posisi": [0.025, 0.085, 0], "rotasi": [0, 0, 3.1416] },
       "lemparDari": "hand_l",
       "warna": {
         "kepala": "skin", "badan": "primary", "lengan": "primary", "lenganBawah": "skin", "gelang": "accent", "tangan": "skin",
@@ -113,29 +183,17 @@
         "lari": { "klip": "Sprint_Loop", "kecepatanAsli": 7.5 },
         "lompat": "NinjaJump_Idle_Loop",
         "mendarat": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.3, "pas": true },
-        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35, "cermin": true },
-        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true, "cermin": true },
         "kena": ["Hit_Chest", "Hit_Head"],
         "terpental": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
         "dipatahkan": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
         "terlempar": { "klip": "Hit_Knockback", "mulai": 0, "akhir": 0.27 },
         "rebah": { "klip": "Hit_Knockback", "mulai": 0.27, "akhir": 0.83 },
         "bangun": { "klip": "LayToIdle", "mulai": 0.4, "akhir": 1.5, "pas": true },
-        "menang": { "klip": "Idle_Torch_Loop", "cermin": true },
         "kalah": { "klip": "Fixing_Kneeling", "mulai": 0, "akhir": 0.9 },
         "serangan": {
-          "light1": { "klip": "Sword_Regular_A", "cermin": true, "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
-          "light2": { "klip": "Sword_Idle", "cermin": true, "mulai": 0, "dampak": 0.2, "akhir": 0.6, "tendang": { "arah": [0, 0.45, 1] } },
-          "light3": { "klip": "Melee_Hook", "cermin": true, "mulai": 0.03, "dampak": 0.25, "akhir": 0.47 },
-          "light4": { "klip": "Sword_Regular_C", "cermin": true, "mulai": 0.3, "dampak": 0.66, "akhir": 1.2 },
-          "heavy": { "klip": "Sword_Dash", "cermin": true, "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0, "tendang": { "arah": [0, 0.3, 1] } },
-          "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } },
           "jurus": { "klip": "Spell_Simple_Shoot", "mulai": 0, "dampak": 0.12, "aktif": 0.05, "akhir": 0.5 },
           "ranged": { "klip": "Spell_Simple_Shoot", "mulai": 0, "dampak": 0.12, "aktif": 0.05, "akhir": 0.5 },
-          "ultimate": {
-            "ancang": { "klip": "Spell_Simple_Enter", "mulai": 0, "akhir": 0.53 },
-            "pukul": { "klip": "Spell_Simple_Shoot", "mulai": 0, "akhir": 0.5 }
-          }
+          "ultimate": { "ancang": { "klip": "Spell_Simple_Enter", "mulai": 0, "akhir": 0.53 }, "pukul": { "klip": "Spell_Simple_Shoot", "mulai": 0, "akhir": 0.5 } }
         }
       }
     }

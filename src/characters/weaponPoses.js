@@ -1,0 +1,172 @@
+// Pose rig placeholder (cadangan bila model Quaternius tidak ada) per KELAS senjata (weapons.json → kelas).
+// Pose ditulis sebagai timpaan sebagian di atas pose siaga karakter (serangan darat) atau pose lompat (air),
+// sehingga satu set pose senjata dapat dipakai karakter mana pun. Senjata di tangan placeholder searah lengan bawah (−Y).
+// Tongkat & busur = pose lama Raka & Sekar (tidak berubah); belati, bilah kait, parang = tangan kanan.
+
+const CLASS_POSES = {
+  tongkat: {
+    anims: {
+      light1: {
+        windup: { twist: 0.9, chest: [0, 0.3, 0], uArmR: [-0.2, 0, -1.35], lArmR: [-0.4, 0, 0], handR: [0, 0, 0.6] },
+        strike: { twist: -0.6, chest: [0.1, -0.3, 0], uArmR: [-1.5, 0, 0.5], lArmR: [-0.2, 0, 0], handR: [0, 0, -0.9], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { twist: 0.5, uArmR: [-0.3, 0, -0.3], lArmR: [-1.7, 0, 0], handR: [-0.2, 0, 0], lean: -0.08 },
+        strike: { twist: -0.2, lean: 0.15, uArmR: [-1.55, 0, 0], lArmR: [-0.05, 0, 0], handR: [-1.5, 0, 0], uArmL: [-1.3, 0, 0.2], lArmL: [-0.3, 0, 0], thighL: [-0.8, 0, 0.1], shinL: [0.5, 0, 0], thighR: [0.4, 0, -0.1] },
+      },
+      light3: {
+        windup: { twist: -0.8, uArmR: [-1.4, 0, 0.6], lArmR: [-0.2, 0, 0], handR: [0, 0, -0.8] },
+        strike: { twist: 1.6, y: -0.15, uArmR: [-0.6, 0, -1.5], lArmR: [-0.1, 0, 0], handR: [0, 0, 1.0], thighL: [-0.7, 0, 0.3], shinL: [0.8, 0, 0] },
+      },
+      light4: {
+        windup: { y: 0.05, lean: -0.25, uArmR: [-3.0, 0, -0.2], lArmR: [-0.6, 0, 0], handR: [-0.5, 0, 0], uArmL: [-2.8, 0, 0.2], lArmL: [-0.6, 0, 0] },
+        strike: { y: -0.25, lean: 0.4, uArmR: [-1.3, 0, -0.1], lArmR: [-0.1, 0, 0], handR: [-0.6, 0, 0], uArmL: [-1.2, 0, 0.2], lArmL: [-0.2, 0, 0], thighL: [-1.0, 0, 0.1], shinL: [0.9, 0, 0], thighR: [0.5, 0, -0.1] },
+      },
+      heavy: {
+        windup: { y: 0.0, twist: 0.7, lean: -0.35, chest: [-0.2, 0.4, 0], uArmR: [-2.9, 0, -0.6], lArmR: [-0.9, 0, 0], handR: [-0.6, 0, 0], uArmL: [-2.6, 0, 0.5], lArmL: [-0.8, 0, 0], thighR: [0.4, 0, -0.1] },
+        strike: { y: -0.32, twist: -0.3, lean: 0.55, uArmR: [-1.2, 0, 0.1], lArmR: [0, 0, 0], handR: [-0.7, 0, 0], uArmL: [-1.1, 0, 0.1], lArmL: [-0.1, 0, 0], thighL: [-1.2, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.7, 0, -0.1], shinR: [0.2, 0, 0] },
+      },
+      air: {
+        windup: { uArmR: [-2.8, 0, -0.2], lArmR: [-0.5, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0], thighR: [-1.2, 0, 0], shinR: [0.2, 0, 0] },
+      },
+    },
+  },
+  busur: {
+    anims: {
+      light1: {
+        windup: { twist: 0.6, uArmL: [-0.5, 0, 1.3], lArmL: [-0.3, 0, 0] },
+        strike: { twist: -0.8, uArmL: [-1.5, 0, -0.5], lArmL: [-0.1, 0, 0], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { lean: -0.15, twist: -0.3, thighR: [0.4, 0, -0.1], shinR: [1.5, 0, 0], uArmL: [-0.4, 0, 0.6] },
+        strike: { lean: -0.3, twist: -0.5, thighR: [-1.6, 0, -0.1], shinR: [0.05, 0, 0], footR: [0.4, 0, 0], uArmL: [-0.2, 0, 1.0], uArmR: [0.2, 0, -0.9] },
+      },
+      light3: {
+        windup: { twist: -1.0, uArmL: [-1.4, 0, -0.6], lArmL: [-0.2, 0, 0] },
+        strike: { twist: 0.7, uArmL: [-1.2, 0, 1.4], lArmL: [-0.1, 0, 0], thighR: [-0.5, 0, -0.1], shinR: [0.4, 0, 0] },
+      },
+      light4: {
+        windup: { y: -0.15, twist: 1.0, uArmL: [-0.4, 0, 1.5], lArmL: [-0.1, 0, 0], uArmR: [-0.4, 0, -1.4] },
+        strike: { y: -0.2, twist: -2.4, uArmL: [-1.3, 0, -0.3], lArmL: [0, 0, 0], uArmR: [-0.3, 0, -1.4], thighL: [-0.8, 0, 0.4], shinL: [0.7, 0, 0] },
+      },
+      heavy: {
+        windup: { y: 0.05, lean: -0.3, twist: 0.4, thighR: [0.6, 0, -0.1], shinR: [1.9, 0, 0], thighL: [-0.4, 0, 0.1], shinL: [0.5, 0, 0], uArmL: [-0.2, 0, 1.1], uArmR: [-0.2, 0, -1.1] },
+        strike: { y: 0.15, lean: -0.55, twist: -0.4, thighR: [-1.8, 0, 0], shinR: [0, 0, 0], footR: [0.5, 0, 0], thighL: [0.3, 0, 0.1], shinL: [1.2, 0, 0], uArmL: [0.4, 0, 1.3], uArmR: [0.4, 0, -1.3] },
+      },
+      air: {
+        windup: { thighR: [0.2, 0, 0], shinR: [2.0, 0, 0] },
+        strike: { lean: 0.45, thighR: [-1.3, 0, 0], shinR: [0.1, 0, 0], footR: [0.4, 0, 0], uArmL: [-0.2, 0, 1.2] },
+      },
+    },
+  },
+  // Belati (Keris): empat tusukan cepat lurus ke depan, tusukan terjang untuk serangan berat.
+  belati: {
+    siaga: { uArmR: [-0.7, 0, -0.2], lArmR: [-1.25, 0, 0], handR: [-0.45, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.4, uArmR: [-0.6, 0, -0.3], lArmR: [-1.7, 0, 0], handR: [0, 0, 0] },
+        strike: { twist: -0.3, lean: 0.12, uArmR: [-1.55, 0, 0.05], lArmR: [-0.05, 0, 0], handR: [-0.1, 0, 0], thighL: [-0.7, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { twist: 0.6, uArmR: [-0.3, 0, -0.5], lArmR: [-1.9, 0, 0], handR: [0, 0, 0] },
+        strike: { twist: -0.5, lean: 0.15, uArmR: [-1.35, 0, 0.25], lArmR: [0, 0, 0], handR: [-0.1, 0, 0], thighL: [-0.7, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light3: {
+        windup: { twist: 0.3, y: -0.1, uArmR: [-0.2, 0, -0.2], lArmR: [-1.2, 0, 0] },
+        strike: { y: -0.2, lean: 0.25, uArmR: [-1.2, 0, 0.1], lArmR: [-0.1, 0, 0], handR: [0.2, 0, 0], thighL: [-1.0, 0, 0.1], shinL: [0.9, 0, 0] },
+      },
+      light4: {
+        windup: { twist: 0.8, lean: -0.1, uArmR: [-0.4, 0, -0.6], lArmR: [-2.0, 0, 0] },
+        strike: { twist: -0.6, lean: 0.35, y: -0.15, uArmR: [-1.6, 0, 0.1], lArmR: [0, 0, 0], thighL: [-1.1, 0, 0.1], shinL: [0.8, 0, 0], thighR: [0.6, 0, -0.1] },
+      },
+      heavy: {
+        windup: { twist: 0.9, lean: -0.25, uArmR: [-0.3, 0, -0.9], lArmR: [-2.2, 0, 0], uArmL: [-1.2, 0, 0.4] },
+        strike: { twist: -0.5, lean: 0.5, y: -0.25, uArmR: [-1.6, 0, 0.05], lArmR: [0, 0, 0], uArmL: [-0.4, 0, 0.9], thighL: [-1.2, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.8, 0, -0.1] },
+      },
+      air: {
+        windup: { uArmR: [-2.8, 0, -0.2], lArmR: [-0.8, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-0.9, 0, 0], lArmR: [0, 0, 0], handR: [-0.6, 0, 0] },
+      },
+    },
+  },
+  // Bilah kait (Kujang): sabetan melengkung; serangan berat = kaitan rendah yang menjatuhkan.
+  bilahKait: {
+    siaga: { uArmR: [-0.65, 0, -0.3], lArmR: [-1.1, 0, 0], handR: [-0.3, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.8, uArmR: [-0.3, 0, -1.3], lArmR: [-0.5, 0, 0], handR: [0, 0, 0.4] },
+        strike: { twist: -0.6, uArmR: [-1.45, 0, 0.6], lArmR: [-0.2, 0, 0], handR: [0, 0, -0.6], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.6, uArmR: [-1.4, 0, 0.7], lArmR: [-0.3, 0, 0], handR: [0, 0, -0.5] },
+        strike: { twist: 0.7, uArmR: [-0.8, 0, -1.3], lArmR: [-0.1, 0, 0], handR: [0, 0, 0.6] },
+      },
+      light3: {
+        windup: { twist: 0.4, y: -0.1, uArmR: [0.2, 0, -0.4], lArmR: [-0.3, 0, 0] },
+        strike: { twist: -0.4, lean: 0.05, uArmR: [-2.2, 0, 0.3], lArmR: [-0.2, 0, 0], thighL: [-0.5, 0, 0.1], shinL: [0.4, 0, 0] },
+      },
+      light4: {
+        windup: { lean: -0.2, uArmR: [-2.8, 0, -0.5], lArmR: [-0.6, 0, 0] },
+        strike: { lean: 0.35, y: -0.2, uArmR: [-1.0, 0, 0.5], lArmR: [0, 0, 0], thighL: [-0.9, 0, 0.1], shinL: [0.8, 0, 0] },
+      },
+      heavy: {
+        windup: { twist: 0.9, y: -0.05, uArmR: [-0.6, 0, -1.2], lArmR: [-0.8, 0, 0] },
+        strike: { y: -0.45, lean: 0.45, twist: -0.7, uArmR: [-0.9, 0, 0.7], lArmR: [-0.5, 0, 0], handR: [0, 0, -0.9], thighL: [-1.3, 0, 0.3], shinL: [1.5, 0, 0], thighR: [0.3, 0, -0.3], shinR: [1.2, 0, 0] },
+      },
+      air: {
+        windup: { uArmR: [-2.9, 0, -0.4], lArmR: [-0.5, 0, 0] },
+        strike: { lean: 0.45, uArmR: [-0.9, 0, 0.4], lArmR: [0, 0, 0] },
+      },
+    },
+  },
+  // Parang (Golok): bacokan lebar yang berat; serangan berat = tetakan dari atas kepala.
+  parang: {
+    siaga: { uArmR: [-0.55, 0, -0.35], lArmR: [-1.0, 0, 0], handR: [-0.3, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 1.0, chest: [0, 0.3, 0], uArmR: [-0.4, 0, -1.5], lArmR: [-0.6, 0, 0] },
+        strike: { twist: -0.7, uArmR: [-1.5, 0, 0.6], lArmR: [-0.1, 0, 0], handR: [0, 0, -0.8], thighL: [-0.7, 0, 0.1], shinL: [0.6, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.8, uArmR: [-1.5, 0, 0.8], lArmR: [-0.2, 0, 0] },
+        strike: { twist: 0.9, uArmR: [-0.7, 0, -1.4], lArmR: [-0.1, 0, 0] },
+      },
+      light3: {
+        windup: { y: 0.05, lean: -0.3, uArmR: [-3.0, 0, -0.2], lArmR: [-0.7, 0, 0], uArmL: [-2.6, 0, 0.3], lArmL: [-0.7, 0, 0] },
+        strike: { y: -0.3, lean: 0.45, uArmR: [-1.2, 0, 0], lArmR: [0, 0, 0], handR: [-0.6, 0, 0], uArmL: [-1.1, 0, 0.2], lArmL: [-0.2, 0, 0], thighL: [-1.1, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.5, 0, -0.1] },
+      },
+      heavy: {
+        windup: { twist: 0.6, lean: -0.4, chest: [-0.2, 0.4, 0], uArmR: [-3.0, 0, -0.7], lArmR: [-1.0, 0, 0], handR: [-0.6, 0, 0], uArmL: [-2.4, 0, 0.6], lArmL: [-0.8, 0, 0], thighR: [0.4, 0, -0.1] },
+        strike: { y: -0.35, twist: -0.3, lean: 0.6, uArmR: [-1.1, 0, 0.1], lArmR: [0, 0, 0], handR: [-0.8, 0, 0], uArmL: [-1.0, 0, 0.2], lArmL: [-0.1, 0, 0], thighL: [-1.2, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.7, 0, -0.1], shinR: [0.2, 0, 0] },
+      },
+      air: {
+        windup: { uArmR: [-2.9, 0, -0.2], lArmR: [-0.6, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0] },
+      },
+    },
+  },
+};
+
+const cache = new Map();
+
+/**
+ * Set pose placeholder untuk karakter + kelas senjata: { poses, anims } (bentuk sama dengan definisi karakter).
+ * Serangan ringan/berat dari kelas senjata; jurus/jarak jauh/Pamungkas dari karakter.
+ */
+export function buildPoseSet(def, kelas) {
+  const key = `${def.id}|${kelas}`;
+  let set = cache.get(key);
+  if (set) return set;
+  const C = CLASS_POSES[kelas] || {};
+  const idle = C.siaga ? { ...def.poses.idle, ...C.siaga } : def.poses.idle;
+  const poses = C.siaga ? { ...def.poses, idle } : def.poses;
+  const anims = { ...def.anims };
+  for (const [id, a] of Object.entries(C.anims || {})) {
+    const base = id === 'air' ? poses.jump : idle;
+    anims[id] = { windup: { ...base, ...a.windup }, strike: { ...base, ...a.strike } };
+  }
+  set = { id: def.id, poses, anims };
+  cache.set(key, set);
+  return set;
+}
