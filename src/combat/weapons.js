@@ -73,7 +73,9 @@ export function bladeLength(w) {
 
 /**
  * Serangan ringan & berat efektif senjata: frame dari kelas (dibagi `kecepatan` di phaseFrames),
- * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut.
+ * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut:
+ * seranganBalik / jatuhkan / pecahTangkis / sisiBelakang / balasTepis dibaca sistem pertarungan; tebasanLebar
+ * melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`.
  */
 export function weaponMoves(id) {
   const w = getWeapon(id);
@@ -92,6 +94,9 @@ export function weaponMoves(id) {
       if (k.jenis === 'seranganBalik') m.seranganBalik = k.bonus;
       else if (k.jenis === 'jatuhkan') m.jatuhkan = { naik: k.naik };
       else if (k.jenis === 'pecahTangkis') m.pecahTangkis = k.frame;
+      else if (k.jenis === 'tebasanLebar') { m.lebar = k.lebar; m.hitbox.radius = Math.round(base.hitbox.radius * k.lebar * 1000) / 1000; }
+      else if (k.jenis === 'sisiBelakang') m.sisiBelakang = { bonus: k.bonus, sudut: k.sudut };
+      else if (k.jenis === 'balasTepis') m.balasTepis = { bonus: k.bonus, jendela: k.jendela };
     }
     out[mid] = m;
   }
@@ -122,7 +127,8 @@ export function weaponStats(id) {
   const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const perSec = 60 / avg(lights.map((k) => total(moves[k])));
   const power = avg([...lights, 'heavy'].map((k) => moves[k].damage));
-  const norm = (v, [a, b]) => clamp01((v - a) / (b - a));
+  // Rentang bar [min, maks] atau [min, maks, "log"] (skala logaritmik: senjata pendek tetap terbedakan).
+  const norm = (v, [a, b, skala]) => clamp01(skala === 'log' ? Math.log(v / a) / Math.log(b / a) : (v - a) / (b - a));
   const J = w.jangkauan;
   return {
     jangkauan: { nilai: J, isi: norm(J, BAR.jangkauan), teks: J >= 1 ? `${fmtNum(J, 2)} m` : `${Math.round(J * 100)} cm` },
@@ -148,18 +154,31 @@ export function weaponSliders(id) {
   if (k?.jenis === 'seranganBalik') list.push({ key: 'khusus.bonus', label: 'Bonus serang balik', min: 0, max: 1, step: 0.05, unit: '%' });
   if (k?.jenis === 'jatuhkan') list.push({ key: 'khusus.naik', label: 'Tinggi kaitan', min: 2, max: 7, step: 0.5, unit: 'm/s' });
   if (k?.jenis === 'pecahTangkis') list.push({ key: 'khusus.frame', label: 'Lama pecah tangkis', min: 20, max: 80, step: 2, unit: 'frame' });
+  if (k?.jenis === 'tebasanLebar') list.push({ key: 'khusus.lebar', label: 'Lebar tebasan', min: 1, max: 2, step: 0.05, unit: '×' });
+  if (k?.jenis === 'sisiBelakang') {
+    list.push({ key: 'khusus.bonus', label: 'Bonus serang sisi', min: 0, max: 1.5, step: 0.05, unit: '%' });
+    list.push({ key: 'khusus.sudut', label: 'Sudut serang sisi', min: 30, max: 120, step: 5, unit: '°' });
+  }
+  if (k?.jenis === 'balasTepis') {
+    list.push({ key: 'khusus.bonus', label: 'Bonus balas tepis', min: 0, max: 2, step: 0.1, unit: '%' });
+    list.push({ key: 'khusus.jendela', label: 'Waktu balas tepis', min: 15, max: 90, step: 5, unit: 'frame' });
+  }
   return list;
 }
 
 const KEY = 'gp.setel.senjata';
-const signature = JSON.stringify(WEAPON_IDS.map((id) => weaponSliders(id).map((s) => get(DEFAULTS[id], s.key))));
+// Tanda bawaan per senjata: nilai tersimpan hanya dipakai bila bawaan senjata itu di weapons.json belum berubah
+// (menambah senjata baru tidak menghapus nilai Panel Setel senjata lain).
+const signatureOf = (id) => JSON.stringify(weaponSliders(id).map((s) => get(DEFAULTS[id], s.key)));
+const signature = Object.fromEntries(WEAPON_IDS.map((id) => [id, signatureOf(id)]));
 const listeners = new Set();
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!saved || saved.base !== signature) return;
+    if (!saved || typeof saved.base !== 'object' || !saved.base) return;
     for (const id of WEAPON_IDS) {
+      if (saved.base[id] !== signature[id]) continue;
       for (const s of weaponSliders(id)) {
         const v = saved.values?.[id] ? get(saved.values[id], s.key) : undefined;
         if (typeof v === 'number' && v >= s.min && v <= s.max) set(live[id], s.key, v);
@@ -196,6 +215,7 @@ export function formatWeaponValue(s, v) {
   if (s.unit === '×') return `${v.toFixed(2)}×`;
   if (s.unit === '%') return `${Math.round(v * 100)}%`;
   if (s.unit === 'm') return `${v.toFixed(2)} m`;
+  if (s.unit === '°') return `${v}°`;
   return `${v} ${s.unit}`;
 }
 

@@ -91,6 +91,8 @@ export class Game {
       // Properti khusus senjata: teks singkat di atas benturan.
       if (e.counter) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'SERANG BALIK', 'special', 0.45); }
       if (e.trip) this.hud.damageNumber(e.pos, this.camera.cam, 'TERKAIT', 'special', 0.45);
+      if (e.sisi) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, e.sisi === 'belakang' ? 'DARI BELAKANG' : 'DARI SAMPING', 'special', 0.45); }
+      if (e.balas) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'BALAS TEPIS', 'special', 0.45); }
     });
     this.on('block', (e) => { audio.block(e.h?.bunyi); if (this.matchCfg.mode === 'training') this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKIS', 'block'); });
     this.on('guardBreak', (e) => { audio.guardBreak(); this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKISAN PECAH', 'special', 0.3); });

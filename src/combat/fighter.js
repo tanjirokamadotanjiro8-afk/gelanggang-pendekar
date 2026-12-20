@@ -47,6 +47,7 @@ export class Fighter {
     this.blockHeld = false;
     this.blockPressFrame = -999;
     this.prevBlockPress = -999;
+    this.tepisFrame = -999; // frame Tepis berhasil terakhir (Balas Tepis, Badik)
     this.runFrames = 0;
     this.walkPhase = 0;
     this.localMove = { x: 0, y: 0 };

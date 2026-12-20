@@ -1,4 +1,6 @@
 // Lawan CPU dengan 3 tingkat kesulitan. Menghasilkan input virtual yang sama dengan pemain.
+import { lightIds } from './weapons.js';
+
 export const DIFFICULTY = {
   mudah:  { label: 'Mudah',  reaction: 26, block: 0.18, parry: 0.0,  aggression: 0.35, comboLen: 2, cancel: 0.0, ranged: 0.15, jump: 0.01, ult: 0.4, whiffPunish: 0.1 },
   sedang: { label: 'Sedang', reaction: 15, block: 0.45, parry: 0.12, aggression: 0.6,  comboLen: 3, cancel: 0.35, ranged: 0.35, jump: 0.02, ult: 0.8, whiffPunish: 0.4 },
@@ -62,8 +64,10 @@ export class CpuController {
     // Lanjutkan rantai serangan.
     if (me.state === 'attack' && me.moveId?.startsWith('light')) {
       const idx = parseInt(me.moveId.slice(5), 10);
+      // Senjata berkombo lebih dari 4 (Kerambit): rantai CPU ikut lebih panjang.
+      const len = p.comboLen + Math.max(0, lightIds(me.moves).length - 4);
       if (me.hitConfirmed && r() < p.cancel && me.meter >= 100 && idx >= 2) out.pressed.push('jurus');
-      else if (idx < p.comboLen && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
+      else if (idx < len && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
       return out;
     }
     if (!me.actionable) return out;

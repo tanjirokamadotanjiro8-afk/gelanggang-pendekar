@@ -1,9 +1,9 @@
 {
-  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/<karakter>.json). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok. tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata.",
+  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/<karakter>.json). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). khusus (properti khusus, berlaku untuk serangan di khusus.serangan): seranganBalik (bonus bila lawan sedang menyerang), jatuhkan (naik = laju lontaran), pecahTangkis (frame lawan terbuka), tebasanLebar (lebar = pengali jari-jari hitbox), sisiBelakang (bonus bila mengenai lebih dari 'sudut' derajat dari arah hadap lawan), balasTepis (bonus untuk serangan pertama yang kena dalam 'jendela' frame setelah Tepis berhasil). Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok | cakar | tebas. tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata ([min, maks] atau [min, maks, \"log\"] untuk skala logaritmik). Keseimbangan: tidak boleh ada senjata yang unggul di ketiga statistik (jangkauan, kecepatan, kekuatan) atas senjata lain — diperiksa scripts/e2e.mjs.",
   "bar": {
-    "jangkauan": [0.25, 1.6],
-    "kecepatan": [1.5, 3.6],
-    "kekuatan": [25, 80]
+    "jangkauan": [0.15, 1.6, "log"],
+    "kecepatan": [1.5, 4.4],
+    "kekuatan": [15, 80]
   },
   "kelas": {
     "tongkat": {
@@ -35,7 +35,7 @@
         "light2": {"name": "Tusuk Silang", "anim": "light2", "kelas": "ringan", "damage": 26, "startup": 5, "active": 3, "recovery": 10, "hitbox": {"offset": [0.05, 1.2, 0.85], "radius": 0.3}, "hitstun": 16, "blockstun": 9, "push": 0.9, "lunge": 2.8, "meterGain": 5, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
         "light3": {"name": "Tusuk Rendah", "anim": "light3", "kelas": "ringan", "damage": 28, "startup": 6, "active": 3, "recovery": 12, "hitbox": {"offset": [0.1, 1.0, 0.8], "radius": 0.32}, "hitstun": 17, "blockstun": 9, "push": 1.0, "lunge": 2.6, "meterGain": 6, "next": "light4", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
         "light4": {"name": "Tusuk Tembus", "anim": "light4", "kelas": "ringan", "damage": 44, "startup": 8, "active": 4, "recovery": 18, "hitbox": {"offset": [0, 1.2, 0.9], "radius": 0.35}, "hitstun": 26, "blockstun": 13, "push": 4.5, "lunge": 3.2, "meterGain": 8, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
-        "heavy": {"name": "Terjang Keris", "anim": "heavy", "kelas": "berat", "damage": 82, "startup": 13, "active": 5, "recovery": 24, "hitbox": {"offset": [0.05, 1.15, 0.95], "radius": 0.35}, "hitstun": 30, "blockstun": 16, "push": 6.0, "lunge": 7.0, "meterGain": 12, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "heavy": {"name": "Terjang Belati", "anim": "heavy", "kelas": "berat", "damage": 82, "startup": 13, "active": 5, "recovery": 24, "hitbox": {"offset": [0.05, 1.15, 0.95], "radius": 0.35}, "hitstun": 30, "blockstun": 16, "push": 6.0, "lunge": 7.0, "meterGain": 12, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
         "air": {"name": "Tikam Menukik", "anim": "air", "kelas": "ringan", "damage": 42, "startup": 6, "active": 5, "recovery": 10, "hitbox": {"offset": [0.05, 0.8, 0.75], "radius": 0.4}, "hitstun": 20, "blockstun": 11, "push": 2.5, "lunge": 0, "meterGain": 6, "next": null, "cancel": [], "trail": true}
       }
     },
@@ -58,6 +58,39 @@
         "light3": {"name": "Belah Kayu", "anim": "light3", "kelas": "ringan", "damage": 56, "startup": 10, "active": 4, "recovery": 20, "hitbox": {"offset": [0, 1.0, 0.95], "radius": 0.36}, "hitstun": 30, "blockstun": 16, "push": 6.0, "lunge": 2.8, "meterGain": 11, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
         "heavy": {"name": "Tetak Pemecah", "anim": "heavy", "kelas": "berat", "damage": 90, "startup": 15, "active": 5, "recovery": 24, "hitbox": {"offset": [0, 1.0, 1.0], "radius": 0.38}, "hitstun": 34, "blockstun": 20, "push": 7.5, "lunge": 3.4, "meterGain": 15, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
         "air": {"name": "Tetak Udara", "anim": "air", "kelas": "ringan", "damage": 44, "startup": 7, "active": 5, "recovery": 11, "hitbox": {"offset": [0, 0.7, 0.85], "radius": 0.42}, "hitstun": 24, "blockstun": 12, "push": 3.5, "lunge": 0, "meterGain": 8, "next": null, "cancel": [], "trail": true}
+      }
+    },
+    "cakar": {
+      "nama": "Cakar",
+      "serangan": {
+        "light1": {"name": "Sayat Cakar", "anim": "light1", "kelas": "ringan", "damage": 20, "startup": 5, "active": 3, "recovery": 9, "hitbox": {"offset": [0.15, 1.2, 0.65], "radius": 0.28}, "hitstun": 15, "blockstun": 8, "push": 0.7, "lunge": 3.0, "meterGain": 4, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Sayat Balik", "anim": "light2", "kelas": "ringan", "damage": 20, "startup": 5, "active": 3, "recovery": 9, "hitbox": {"offset": [-0.05, 1.15, 0.65], "radius": 0.28}, "hitstun": 15, "blockstun": 8, "push": 0.7, "lunge": 3.0, "meterGain": 4, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Cakar Rendah", "anim": "light3", "kelas": "ringan", "damage": 22, "startup": 5, "active": 3, "recovery": 10, "hitbox": {"offset": [0.1, 0.95, 0.65], "radius": 0.3}, "hitstun": 16, "blockstun": 8, "push": 0.8, "lunge": 2.8, "meterGain": 5, "next": "light4", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light4": {"name": "Cakar Silang", "anim": "light4", "kelas": "ringan", "damage": 22, "startup": 6, "active": 3, "recovery": 10, "hitbox": {"offset": [0, 1.2, 0.65], "radius": 0.3}, "hitstun": 16, "blockstun": 9, "push": 0.8, "lunge": 2.8, "meterGain": 5, "next": "light5", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light5": {"name": "Kait Penutup", "anim": "light5", "kelas": "ringan", "damage": 36, "startup": 7, "active": 4, "recovery": 16, "hitbox": {"offset": [0.05, 1.1, 0.7], "radius": 0.32}, "hitstun": 24, "blockstun": 12, "push": 4.2, "lunge": 3.2, "meterGain": 8, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
+        "heavy": {"name": "Terkam Cakar", "anim": "heavy", "kelas": "berat", "damage": 66, "startup": 12, "active": 4, "recovery": 22, "hitbox": {"offset": [0.05, 1.15, 0.75], "radius": 0.34}, "hitstun": 30, "blockstun": 16, "push": 6.0, "lunge": 6.5, "meterGain": 12, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Cakar Menukik", "anim": "air", "kelas": "ringan", "damage": 36, "startup": 5, "active": 5, "recovery": 9, "hitbox": {"offset": [0.05, 0.75, 0.65], "radius": 0.38}, "hitstun": 20, "blockstun": 10, "push": 2.5, "lunge": 0, "meterGain": 6, "next": null, "cancel": [], "trail": true}
+      }
+    },
+    "pedang": {
+      "nama": "Pedang",
+      "serangan": {
+        "light1": {"name": "Tebas Mendatar", "anim": "light1", "kelas": "ringan", "damage": 32, "startup": 7, "active": 4, "recovery": 13, "hitbox": {"offset": [0.1, 1.15, 1.0], "radius": 0.36}, "hitstun": 20, "blockstun": 12, "push": 1.5, "lunge": 2.4, "meterGain": 7, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Tebas Balik", "anim": "light2", "kelas": "ringan", "damage": 32, "startup": 7, "active": 4, "recovery": 13, "hitbox": {"offset": [-0.1, 1.1, 1.0], "radius": 0.36}, "hitstun": 20, "blockstun": 12, "push": 1.5, "lunge": 2.4, "meterGain": 7, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Tebas Miring", "anim": "light3", "kelas": "ringan", "damage": 36, "startup": 8, "active": 4, "recovery": 15, "hitbox": {"offset": [0.05, 1.0, 1.0], "radius": 0.38}, "hitstun": 21, "blockstun": 12, "push": 1.7, "lunge": 2.2, "meterGain": 8, "next": "light4", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light4": {"name": "Tebas Melingkar", "anim": "light4", "kelas": "ringan", "damage": 50, "startup": 10, "active": 5, "recovery": 20, "hitbox": {"offset": [0, 1.0, 1.05], "radius": 0.42}, "hitstun": 28, "blockstun": 15, "push": 5.5, "lunge": 2.6, "meterGain": 10, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
+        "heavy": {"name": "Tebas Rimba", "anim": "heavy", "kelas": "berat", "damage": 86, "startup": 15, "active": 6, "recovery": 24, "hitbox": {"offset": [0, 1.0, 1.1], "radius": 0.42}, "hitstun": 32, "blockstun": 18, "push": 6.5, "lunge": 4.0, "meterGain": 14, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Tebas Menukik", "anim": "air", "kelas": "ringan", "damage": 44, "startup": 7, "active": 6, "recovery": 11, "hitbox": {"offset": [0, 0.7, 0.95], "radius": 0.42}, "hitstun": 24, "blockstun": 12, "push": 3.3, "lunge": 0, "meterGain": 8, "next": null, "cancel": [], "trail": true}
+      }
+    },
+    "pisau": {
+      "nama": "Pisau",
+      "serangan": {
+        "light1": {"name": "Sayat Kilas", "anim": "light1", "kelas": "ringan", "damage": 26, "startup": 5, "active": 3, "recovery": 10, "hitbox": {"offset": [0.12, 1.2, 0.75], "radius": 0.3}, "hitstun": 16, "blockstun": 9, "push": 0.9, "lunge": 2.8, "meterGain": 5, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Tikam Lurus", "anim": "light2", "kelas": "ringan", "damage": 28, "startup": 5, "active": 3, "recovery": 11, "hitbox": {"offset": [0.05, 1.2, 0.8], "radius": 0.3}, "hitstun": 17, "blockstun": 9, "push": 1.0, "lunge": 2.8, "meterGain": 6, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Tikam Dalam", "anim": "light3", "kelas": "ringan", "damage": 40, "startup": 8, "active": 4, "recovery": 17, "hitbox": {"offset": [0.05, 1.1, 0.8], "radius": 0.32}, "hitstun": 26, "blockstun": 13, "push": 4.5, "lunge": 3.2, "meterGain": 8, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
+        "heavy": {"name": "Tikam Terjang", "anim": "heavy", "kelas": "berat", "damage": 80, "startup": 13, "active": 5, "recovery": 23, "hitbox": {"offset": [0.05, 1.15, 0.9], "radius": 0.34}, "hitstun": 30, "blockstun": 16, "push": 6.0, "lunge": 6.5, "meterGain": 12, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Tikam Turun", "anim": "air", "kelas": "ringan", "damage": 40, "startup": 6, "active": 5, "recovery": 10, "hitbox": {"offset": [0.05, 0.8, 0.75], "radius": 0.38}, "hitstun": 20, "blockstun": 11, "push": 2.5, "lunge": 0, "meterGain": 6, "next": null, "cancel": [], "trail": true}
       }
     }
   },
@@ -131,7 +164,7 @@
       "bawaan": null,
       "jangkauan": 0.36,
       "kecepatan": 1.0,
-      "kerusakan": 1.0,
+      "kerusakan": 1.1,
       "khusus": {"jenis": "jatuhkan", "nama": "Kaitan", "naik": 3.5, "serangan": ["heavy"], "teks": "Serangan berat mengait dan menjatuhkan lawan"},
       "model": {
         "bentuk": "kujang", "pangkal": 0.06, "tebal": 0.005, "lubang": 3, "gerigi": 4,
@@ -165,6 +198,96 @@
       "peganganPlaceholder": {"posisi": [0, -0.03, 0], "rotasi": [0, 0, 0]},
       "warnaJejak": "#F2D7A6",
       "bunyi": "bacok"
+    },
+    {
+      "id": "kerambit",
+      "nama": "Kerambit",
+      "asal": "Minangkabau, Sumatra Barat",
+      "info": "Pisau kecil melengkung serupa cakar dari Minangkabau, Sumatra Barat.",
+      "kelas": "cakar",
+      "bawaan": null,
+      "jangkauan": 0.2,
+      "kecepatan": 1.35,
+      "kerusakan": 0.85,
+      "khusus": null,
+      "model": {
+        "bentuk": "kerambit", "pangkal": 0.05, "tebal": 0.0045, "lebar": 0.024, "lengkung": 85,
+        "cincin": {"jari": 0.019, "lubang": 0.0115},
+        "warna": {"bilah": "#7E868E", "mata": "#D4DAE0", "gagang": "#5A3B24", "cincin": "#9AA1A8"},
+        "garisTepi": 0.35
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 3.1416]},
+      "peganganPlaceholder": {"posisi": [0, 0.03, 0], "rotasi": [0, 0, 3.1416]},
+      "warnaJejak": "#F5C6A8",
+      "bunyi": "cakar"
+    },
+    {
+      "id": "mandau",
+      "nama": "Mandau",
+      "asal": "Dayak, Kalimantan",
+      "info": "Pedang tradisional suku Dayak di Kalimantan, sering berhias ukiran.",
+      "kelas": "pedang",
+      "bawaan": null,
+      "jangkauan": 0.66,
+      "kecepatan": 0.95,
+      "kerusakan": 1.15,
+      "khusus": {"jenis": "tebasanLebar", "nama": "Tebasan Lebar", "lebar": 1.45, "serangan": ["light1", "light2", "light3", "light4", "heavy", "air"], "teks": "Tebasan melebar yang mengenai area lebih luas"},
+      "model": {
+        "bentuk": "mandau", "pangkal": 0.07, "tebal": 0.007, "lebarPangkal": 0.03, "lebarUjung": 0.05, "takik": 3,
+        "ukiran": {"lapis": 4},
+        "warna": {"bilah": "#78808A", "ukiran": "#C9D0D6", "mata": "#D0D6DB", "hulu": "#D9C7A0", "ukiranHulu": "#6E4F2E", "rotan": "#9C6B38", "simpai": "#B08D3C"},
+        "garisTepi": 0.4
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0]},
+      "peganganPlaceholder": {"posisi": [0, -0.03, 0], "rotasi": [0, 0, 0]},
+      "warnaJejak": "#CFEAC0",
+      "bunyi": "tebas"
+    },
+    {
+      "id": "rencong",
+      "nama": "Rencong",
+      "asal": "Aceh",
+      "info": "Belati khas Aceh dengan gagang bersiku; Aceh dijuluki Tanah Rencong.",
+      "kelas": "belati",
+      "bawaan": null,
+      "jangkauan": 0.42,
+      "kecepatan": 1.15,
+      "kerusakan": 0.95,
+      "khusus": {"jenis": "sisiBelakang", "nama": "Serang Sisi", "bonus": 0.5, "sudut": 60, "serangan": ["light1", "light2", "light3", "light4", "heavy", "air"], "teks": "Kerusakan +50% bila mengenai lawan dari samping atau belakang"},
+      "model": {
+        "bentuk": "rencong", "pangkal": 0.06, "tebal": 0.0065, "lebarPangkal": 0.026,
+        "warna": {"bilah": "#8A929A", "mata": "#D6DCE1", "hulu": "#4F3D30", "selut": "#B08D3C"},
+        "garisTepi": 0.35
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0]},
+      "peganganPlaceholder": {"posisi": [0, -0.03, 0], "rotasi": [0, 0, 0]},
+      "warnaJejak": "#F3E7A1",
+      "bunyi": "tusuk"
+    },
+    {
+      "id": "badik",
+      "nama": "Badik",
+      "asal": "Bugis dan Makassar, Sulawesi Selatan",
+      "info": "Belati bermata satu khas Bugis dan Makassar, Sulawesi Selatan.",
+      "kelas": "pisau",
+      "bawaan": null,
+      "jangkauan": 0.3,
+      "kecepatan": 1.2,
+      "kerusakan": 0.9,
+      "khusus": {"jenis": "balasTepis", "nama": "Balas Tepis", "bonus": 1.0, "jendela": 45, "serangan": ["light1", "light2", "light3", "heavy", "air"], "teks": "Serangan pertama yang kena setelah Tepis berhasil: kerusakan +100%"},
+      "model": {
+        "bentuk": "badik", "pangkal": 0.055, "tebal": 0.006, "lebarPangkal": 0.022, "lebarPerut": 0.034,
+        "warna": {"bilah": "#848C94", "mata": "#D3D9DE", "hulu": "#874B2E", "selut": "#B8B0A0"},
+        "garisTepi": 0.35
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0]},
+      "peganganPlaceholder": {"posisi": [0, -0.03, 0], "rotasi": [0, 0, 0]},
+      "warnaJejak": "#F2C2CC",
+      "bunyi": "tusuk"
     }
   ]
 }

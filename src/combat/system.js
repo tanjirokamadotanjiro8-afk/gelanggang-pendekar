@@ -1,6 +1,7 @@
 // Penyelesaian serangan: hitbox vs hurtbox, tangkis/tepis, kerusakan, Tenaga, hit-stop, getaran.
 // Hit-stop, getaran, dan reaksi ditentukan oleh KELAS serangan (ringan/berat/pamungkas) — nilai di data/rasa-pukulan.json.
-// Properti khusus senjata (data/weapons.json): seranganBalik (Keris), jatuhkan (Kujang), pecahTangkis (Golok).
+// Properti khusus senjata (data/weapons.json): seranganBalik (Keris), jatuhkan (Kujang), pecahTangkis (Golok),
+// sisiBelakang (Rencong), balasTepis (Badik); tebasanLebar (Mandau) sudah melebarkan hitbox di weapons.js.
 import * as THREE from 'three';
 import common from './data/common.json';
 import { feel, reactionFor, STRENGTH_OF } from './tuning.js';
@@ -48,7 +49,10 @@ export class CombatSystem {
       if (def.state === 'block' && sincePress <= P.windowFrames && !spam) {
         // TEPIS: lawan terhuyung sesaat.
         def.meter = Math.min(common.meter.max, def.meter + common.meter.parryGain);
-        if (!isProjectile) { att.stun = P.attackerStunFrames; att.vel.set(0, att.vel.y, 0); att.setState('parried'); }
+        if (!isProjectile) {
+          att.stun = P.attackerStunFrames; att.vel.set(0, att.vel.y, 0); att.setState('parried');
+          def.tepisFrame = def.buffer.frame; // untuk Balas Tepis (Badik): serangan pertama yang kena sesudah ini
+        }
         def.blockPressFrame = -999;
         g.addHitstop(feel.hitstopMs.tepis);
         g.emit('parry', { att, def, pos: pos.clone() });
@@ -89,7 +93,18 @@ export class CombatSystem {
     const reaction = trip ? 'launch' : baseReaction;
     // Serang balik (Keris): lawan sedang menyerang (ancang-ancang atau fase aktif) → kerusakan tambahan.
     const counter = !!h.seranganBalik && def.state === 'attack' && !!def.ph && def.stateFrame < def.ph.st + def.ph.ac;
-    const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1) * (counter ? 1 + h.seranganBalik : 1)));
+    // Serang sisi (Rencong): kena lebih dari `sudut` derajat dari arah hadap lawan (samping atau belakang).
+    const sisi = h.sisiBelakang && !isProjectile && facing < Math.cos(THREE.MathUtils.degToRad(h.sisiBelakang.sudut))
+      ? (facing < Math.cos(THREE.MathUtils.degToRad(120)) ? 'belakang' : 'samping') : null;
+    // Balas Tepis (Badik): serangan pertama yang kena dalam `jendela` frame sesudah Tepis berhasil. Pukulan pertama
+    // sesudah Tepis (senjata apa pun, termasuk jurus) memakai kesempatan itu.
+    let balas = false;
+    if (!isProjectile && att.tepisFrame >= 0) {
+      balas = !!h.balasTepis && att.buffer.frame - att.tepisFrame <= h.balasTepis.jendela;
+      att.tepisFrame = -999;
+    }
+    const bonus = (counter ? 1 + h.seranganBalik : 1) * (sisi ? 1 + h.sisiBelakang.bonus : 1) * (balas ? 1 + h.balasTepis.bonus : 1);
+    const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1) * bonus));
     def.hp = Math.max(0, def.hp - dmg);
     def.comboCount++;
     def.comboDamage += dmg;
@@ -112,7 +127,7 @@ export class CombatSystem {
     g.camera.shake(G[kelas] ?? G.ringan);
     g.camera.kick(dx, dz, G.dorongKamera[kelas] || 0);
     g.camera.fovKick(G.fovKick[kelas] || 0);
-    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch' });
+    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch', sisi, balas });
     if (def.hp <= 0) g.emit('ko', { att, def });
     return armored ? 'armor' : 'hit';
   }
