@@ -50,17 +50,20 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 | Pamungkas | tombol **Pamungkas** muncul saat 3 bar penuh | O |
 | Jeda | ❚❚ | Esc / P |
 | Penghitung FPS | **FPS** | F |
-| Ganti gaya tampilan | **Gaya A/B/C** | V |
+| Ganti gaya tampilan | **Gaya 1/2/3** | V (atau URL `?gaya=N`) |
 
-## Uji gaya tampilan (A / B / C)
+## Gaya visual (Gaya 1 / 2 / 3)
 
-Tombol **Gaya** di pojok kanan atas mengganti 3 varian secara langsung supaya bisa dibandingkan di HP (pilihan tersimpan):
+Pilih gaya lewat tombol **Gaya 1/2/3** di pojok kanan atas, tombol **V**, atau tautan dengan parameter `?gaya=1`, `?gaya=2`, `?gaya=3` (pilihan tersimpan di perangkat). Semua nilai ada di **`src/config/gaya.json`**.
 
-| Varian | Garis tepi | Bayangan toon (gelap · tengah · terang) | Langit |
+| | Gaya 1 · Senja Lembut | Gaya 2 · Jenuh Tegas | Gaya 3 · Malam Dingin |
 |---|---|---|---|
-| **A Klasik** | 0,022 | 0,42 · 0,72 · 1,00 | senja jingga-ungu |
-| **B Tebal** | 0,036 | 0,30 · 0,66 · 1,00 (kontras tinggi) | senja magenta |
-| **C Halus** | 0,012 | 0,55 · 0,80 · 1,00 | keemasan-toska |
+| Garis tepi | tipis 0,012, cokelat gelap | sedang 0,024, hitam | tebal 0,036, hitam kebiruan |
+| Bayangan toon | 3 tingkat lembut 0,58 · 0,80 · 1,00 | 2 tingkat tegas 0,45 · 1,00 | 3 tingkat 0,45 · 0,72 · 1,00 |
+| Saturasi | 1,00 (asli) | 1,35 (jenuh) | 0,95 |
+| Cahaya utama | matahari senja jingga dari barat-laut | matahari lebih tinggi & terang | cahaya bulan biru dari belakang-kanan |
+| Cahaya pinggir | – | – | biru muda pada siluet petarung |
+| Langit | senja jingga-ungu hangat | senja biru tua-jingga menyala | malam biru gelap berbintang |
 
 ## Kinerja
 
@@ -135,6 +138,6 @@ Proyek sudah siap dibungkus **Capacitor**: bangun dengan `VITE_BASE=./ npm run b
 
 ## Status
 
-**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading 3 tingkat + garis tepi inverted hull, 3 varian gaya, rasa pukulan, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
+**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading + garis tepi inverted hull, 3 gaya visual dari satu file konfigurasi, rasa pukulan, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
 
 **Belum:** Bara Geni & Nyi Kabut, arena Dermaga Malam, model 3D asli (masih placeholder karena `assets/` kosong), audio CC0, mode 2 pemain, pembungkus Android.
