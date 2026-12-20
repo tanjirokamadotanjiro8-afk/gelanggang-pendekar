@@ -1,0 +1,43 @@
+{
+  "_catatan": "SATU-SATUNYA tempat nilai gaya visual. Ubah nilai di sini saja (lihat CLAUDE.md). Warna dalam heks '#RRGGBB'. outline = ketebalan garis tepi petarung (satuan dunia; lingkungan memakai pengali 1,6). toon = tingkat kecerahan gradien toon dari gelap ke terang (2 atau 3 angka 0–1). saturation: 1 = asli, >1 lebih jenuh. light.direction = arah datang cahaya utama (vektor, dinormalkan). rim.strength 0 = tanpa cahaya pinggir; rim.width = lebar pinggir (0–1). sky.stars 0–1 = kepadatan bintang.",
+  "default": 1,
+  "selectorEnabled": true,
+  "styles": {
+    "1": {
+      "name": "Gaya 1 · Senja Lembut",
+      "outline": 0.012,
+      "outlineColor": "#2A1E18",
+      "toon": [0.58, 0.80, 1.0],
+      "saturation": 1.0,
+      "light": { "color": "#FFD2A0", "intensity": 2.0, "direction": [-0.55, 0.70, 0.45] },
+      "ambient": { "sky": "#FFC49A", "ground": "#4A3540", "intensity": 1.25 },
+      "rim": { "color": "#FFFFFF", "strength": 0.0, "width": 0.25 },
+      "sky": { "top": "#3B2A6B", "mid": "#E8794A", "horizon": "#FFC27A", "bottom": "#4A2F3A", "sun": "#FFF0C0", "sunElevation": 0.16, "stars": 0.0 },
+      "fog": { "color": "#D98A63", "near": 22, "far": 70 }
+    },
+    "2": {
+      "name": "Gaya 2 · Jenuh Tegas",
+      "outline": 0.024,
+      "outlineColor": "#14110F",
+      "toon": [0.45, 1.0],
+      "saturation": 1.35,
+      "light": { "color": "#FFE6B8", "intensity": 2.4, "direction": [-0.40, 0.85, 0.35] },
+      "ambient": { "sky": "#FFD2A8", "ground": "#3A2A3A", "intensity": 1.0 },
+      "rim": { "color": "#FFFFFF", "strength": 0.0, "width": 0.25 },
+      "sky": { "top": "#24409E", "mid": "#FF6A3A", "horizon": "#FFD060", "bottom": "#4A2030", "sun": "#FFF6C0", "sunElevation": 0.22, "stars": 0.0 },
+      "fog": { "color": "#E07A50", "near": 24, "far": 75 }
+    },
+    "3": {
+      "name": "Gaya 3 · Malam Dingin",
+      "outline": 0.036,
+      "outlineColor": "#05060A",
+      "toon": [0.45, 0.72, 1.0],
+      "saturation": 0.95,
+      "light": { "color": "#A8C0FF", "intensity": 2.1, "direction": [0.50, 0.75, -0.45] },
+      "ambient": { "sky": "#6A7CB4", "ground": "#1E1A30", "intensity": 1.6 },
+      "rim": { "color": "#9FD8FF", "strength": 0.55, "width": 0.32 },
+      "sky": { "top": "#050A1E", "mid": "#14234A", "horizon": "#2E4A7A", "bottom": "#0A0C18", "sun": "#E8F0FF", "sunElevation": 0.35, "stars": 0.7 },
+      "fog": { "color": "#1A2540", "near": 18, "far": 62 }
+    }
+  }
+}

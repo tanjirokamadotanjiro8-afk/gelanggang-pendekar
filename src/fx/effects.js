@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
-import { gradientMap, smoothNormalGeometry, outlineMat } from './toon.js';
+import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -21,7 +21,7 @@ export class Effects {
     const spikeGeo = new THREE.ConeGeometry(0.35, 1.6, 5);
     spikeGeo.translate(0, 0.8, 0);
     this.spikeMax = 7 * 12;
-    this.spikes = new THREE.InstancedMesh(spikeGeo, new THREE.MeshToonMaterial({ color: 0x9c9a8e, gradientMap, fog: false }), this.spikeMax);
+    this.spikes = new THREE.InstancedMesh(spikeGeo, makeToon({ color: 0x9c9a8e, fog: false }), this.spikeMax);
     this.spikeOutline = new THREE.InstancedMesh(smoothNormalGeometry(spikeGeo), outlineMat(1.4, false), this.spikeMax);
     this.spikes.count = 0; this.spikeOutline.count = 0;
     this.spikes.frustumCulled = this.spikeOutline.frustumCulled = false;
@@ -48,7 +48,7 @@ export class Effects {
     const grp = new THREE.Group();
     const geo = new THREE.DodecahedronGeometry(0.22, 0);
     for (let i = 0; i < 6; i++) {
-      const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: 0x9c9a8e, gradientMap, fog: false, emissive: 0x3a2200 }));
+      const m = new THREE.Mesh(geo, makeToon({ color: 0x9c9a8e, fog: false, emissive: 0x3a2200 }));
       m.add(new THREE.Mesh(smoothNormalGeometry(geo), outlineMat(1, false)));
       grp.add(m);
     }

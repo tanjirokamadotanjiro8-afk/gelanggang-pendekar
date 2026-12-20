@@ -1,7 +1,7 @@
 // Rig placeholder prosedural: humanoid dari bentuk sederhana dengan animasi pose.
 // Antarmuka yang sama dipakai oleh GltfRig (modelLoader.js): root, update(dt, f), flash(), weaponTip/weaponBase.
 import * as THREE from 'three';
-import { smoothNormalGeometry, outlineMat, gradientMap } from '../fx/toon.js';
+import { smoothNormalGeometry, outlineMat, makeToon } from '../fx/toon.js';
 
 const JOINTS = ['hips', 'spine', 'chest', 'head', 'uArmL', 'lArmL', 'handL', 'uArmR', 'lArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const _q = new THREE.Quaternion();
@@ -52,7 +52,7 @@ export class ProceduralRig {
   }
 
   mat(color, opts = {}) {
-    const m = new THREE.MeshToonMaterial({ color, gradientMap, fog: false, ...opts });
+    const m = makeToon({ color, fog: false, ...opts }, { rim: true });
     this.materials.push(m);
     return m;
   }

@@ -54,8 +54,18 @@ try {
     await new Promise((r) => setTimeout(r, 300));
     if (SHOTS) await p1.screenshot({ path: `${OUT}/style-${i}.png` });
   }
-  console.log('✓ tombol gaya berfungsi');
+  const labels = await p1.evaluate(() => document.querySelector('.toolbar .tbtn').textContent);
+  console.log('✓ tombol gaya berfungsi', labels);
   await p1.close();
+  // ?gaya=N memilih gaya lewat URL
+  for (const n of ['1', '2', '3']) {
+    const pg = await openPage(`?gaya=${n}`);
+    await pg.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
+    const lbl = await pg.evaluate(() => document.querySelector('.toolbar .tbtn').textContent);
+    if (lbl !== `Gaya ${n}`) fail(`?gaya=${n} menghasilkan "${lbl}"`);
+    await pg.close();
+  }
+  console.log('✓ parameter URL ?gaya=1|2|3');
 
   // 2) Mekanik pertarungan (deterministik, langkah logika dipanggil langsung)
   const pm = await openPage('');

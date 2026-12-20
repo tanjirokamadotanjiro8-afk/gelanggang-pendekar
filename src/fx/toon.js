@@ -1,18 +1,48 @@
-// Cel-shading: MeshToonMaterial bergradien 3 tingkat + garis tepi inverted hull.
-// Lihat CLAUDE.md §3–§4 untuk nilai baku.
+// Cel-shading: MeshToonMaterial bergradien toon (2–3 tingkat) + cahaya pinggir + saturasi, dan garis tepi inverted hull.
+// Nilai diatur dari src/config/gaya.json melalui src/core/style.js — jangan menulis angka gaya di sini.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const gradientData = new Uint8Array([107, 184, 255]);
-export const gradientMap = new THREE.DataTexture(gradientData, 3, 1, THREE.RedFormat);
+export const gradientMap = new THREE.DataTexture(new Uint8Array([107, 184, 255]), 3, 1, THREE.RedFormat);
 gradientMap.minFilter = THREE.NearestFilter;
 gradientMap.magFilter = THREE.NearestFilter;
 gradientMap.generateMipmaps = false;
 gradientMap.needsUpdate = true;
 
+/** levels: 2 atau 3 nilai 0–1 (gelap → terang). Jumlah tingkat = jumlah nilai. */
 export function setToonLevels(levels) {
-  for (let i = 0; i < 3; i++) gradientData[i] = Math.round(THREE.MathUtils.clamp(levels[i], 0, 1) * 255);
+  const data = new Uint8Array(levels.map((v) => Math.round(THREE.MathUtils.clamp(v, 0, 1) * 255)));
+  if (data.length !== gradientMap.image.width) gradientMap.dispose(); // ukuran berubah → unggah ulang
+  gradientMap.image = { data, width: data.length, height: 1 };
   gradientMap.needsUpdate = true;
+}
+
+/** Uniform bersama semua material toon: cahaya pinggir & saturasi. */
+export const styleUniforms = {
+  uRimColor: { value: new THREE.Color(0xffffff) },
+  uRimStrength: { value: 0 },
+  uRimWidth: { value: 0.25 },
+  uSaturation: { value: 1 },
+};
+
+/** Semua material toon di game dibuat lewat fungsi ini. rim=true hanya untuk petarung. */
+export function makeToon(params = {}, { rim = false } = {}) {
+  const m = new THREE.MeshToonMaterial({ gradientMap, ...params });
+  if (rim) m.defines = { ...(m.defines || {}), GP_RIM: '' };
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, styleUniforms);
+    shader.fragmentShader = 'uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uRimWidth;\nuniform float uSaturation;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        #ifdef GP_RIM
+        float gpRim = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
+        outgoingLight += uRimColor * uRimStrength * step(1.0 - uRimWidth, gpRim);
+        #endif
+        float gpLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+        outgoingLight = max(mix(vec3(gpLum), outgoingLight, uSaturation), 0.0);
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (rim ? 'gp-toon-rim' : 'gp-toon');
+  return m;
 }
 
 export const outlineUniforms = {
@@ -26,7 +56,7 @@ export function toonMat(color, { fog = true, emissive = 0x000000, transparent = 
   const key = `${color}|${fog}|${emissive}|${transparent}|${opacity}`;
   let m = toonCache.get(key);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap, fog, emissive, transparent, opacity });
+    m = makeToon({ color, fog, emissive, transparent, opacity });
     toonCache.set(key, m);
   }
   return m;

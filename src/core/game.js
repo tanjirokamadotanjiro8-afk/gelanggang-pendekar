@@ -5,7 +5,7 @@ import { Arena } from './arena.js';
 import { DuelCamera } from './camera.js';
 import { PlayerInput } from './input.js';
 import { PerfMonitor } from './perf.js';
-import { initStyle, cycleStyle, getStyle } from './style.js';
+import { initStyle, cycleStyle, getStyle, styleSelectorEnabled } from './style.js';
 import { separateCircles, pushOutOfStatic, clampToArena } from './collision.js';
 import { Fighter } from '../combat/fighter.js';
 import { CombatSystem } from '../combat/system.js';
@@ -112,6 +112,7 @@ export class Game {
     const style = document.createElement('button');
     style.className = 'tbtn';
     const setLabel = () => { style.textContent = `Gaya ${getStyle().id}`; style.title = getStyle().name; };
+    if (!styleSelectorEnabled()) style.style.display = 'none';
     setLabel();
     style.addEventListener('click', (e) => { e.stopPropagation(); cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); });
     const fps = document.createElement('button');
@@ -128,7 +129,7 @@ export class Game {
     this.styleLabel = setLabel;
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyF') fps.classList.toggle('on', this.perf.toggle());
-      if (e.code === 'KeyV') { cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); }
+      if (e.code === 'KeyV' && styleSelectorEnabled()) { cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); }
       if (e.code === 'Escape' || e.code === 'KeyP') this.togglePause();
     });
     setTimeout(() => fps.classList.toggle('on', this.perf.visible));

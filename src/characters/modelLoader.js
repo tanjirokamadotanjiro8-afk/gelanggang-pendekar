@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ProceduralRig } from './rig.js';
 import { computePose } from './animator.js';
-import { gradientMap, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
+import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 
 const BASE = import.meta.env.BASE_URL;
 let config = { characters: {}, sounds: {} };
@@ -114,7 +114,7 @@ class GltfRig {
   }
 
   mat(color, opts = {}) {
-    const m = new THREE.MeshToonMaterial({ color, gradientMap, fog: false, ...opts });
+    const m = makeToon({ color, fog: false, ...opts }, { rim: true });
     this.materials.push(m); return m;
   }
 
@@ -135,7 +135,7 @@ class GltfRig {
         const name = (src.name || '').toLowerCase();
         let color = src.color ? src.color.getHex() : 0xffffff;
         for (const [k, slot] of Object.entries(map)) if (name.includes(k.toLowerCase()) && P[slot] !== undefined) { color = P[slot]; break; }
-        const m = new THREE.MeshToonMaterial({ color, map: src.map || null, gradientMap, fog: false });
+        const m = makeToon({ color, map: src.map || null, fog: false }, { rim: true });
         this.materials.push(m); return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);

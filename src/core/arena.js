@@ -6,8 +6,9 @@ import { getStyle, onStyleChange } from './style.js';
 const SKY_VERT = 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }';
 const SKY_FRAG = /* glsl */`
 uniform vec3 uTop, uMid, uHorizon, uBottom, uSun, uSunDir;
-uniform float uDim;
+uniform float uDim, uSat, uStars;
 varying vec3 vDir;
+float gpHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main(){
   float h = vDir.y;
   vec3 c = h > 0.0 ? mix(uHorizon, uMid, smoothstep(0.0, 0.18, h)) : mix(uHorizon, uBottom, smoothstep(0.0, -0.12, h));
@@ -17,6 +18,14 @@ void main(){
   float s = dot(normalize(vDir), normalize(uSunDir));
   c = mix(c, uSun, step(0.9965, s));
   c += uSun * smoothstep(0.96, 0.995, s) * 0.25;
+  // Bintang (gaya malam)
+  if (uStars > 0.0 && h > 0.05) {
+    vec3 cell = floor(vDir * 160.0);
+    float r = gpHash(cell);
+    c += vec3(0.9, 0.95, 1.0) * step(1.0 - 0.012 * uStars, r) * smoothstep(0.05, 0.3, h);
+  }
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = max(mix(vec3(l), c, uSat), 0.0);
   gl_FragColor = vec4(c * uDim, 1.0);
 }`;
 
@@ -41,15 +50,13 @@ export class Arena {
 
   _build() {
     const g = this.group;
-    const sunDir = new THREE.Vector3(-0.55, 0.7, 0.45).normalize();
-    this.sunDir = sunDir;
     // Langit
     this.skyMat = new THREE.ShaderMaterial({
       vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
         uBottom: { value: new THREE.Color() }, uSun: { value: new THREE.Color() },
-        uSunDir: { value: new THREE.Vector3(-0.55, 0.16, 0.45).normalize() }, uDim: { value: 1 },
+        uSunDir: { value: new THREE.Vector3(-0.55, 0.16, 0.45).normalize() }, uDim: { value: 1 }, uSat: { value: 1 }, uStars: { value: 0 },
       },
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), this.skyMat);
@@ -57,12 +64,10 @@ export class Arena {
     sky.frustumCulled = false;
     g.add(sky);
 
-    // Cahaya: utama dari barat-laut atas (CLAUDE.md §5) + hemisfer.
-    this.hemi = new THREE.HemisphereLight(0xffb98a, 0x3b2a3a, 1.1);
-    this.sun = new THREE.DirectionalLight(0xffd2a0, 2.2);
-    this.sun.position.copy(sunDir).multiplyScalar(30);
+    // Cahaya utama + hemisfer; warna, kekuatan, dan arah diisi applyStyle() dari src/config/gaya.json.
+    this.hemi = new THREE.HemisphereLight();
+    this.sun = new THREE.DirectionalLight();
     g.add(this.hemi, this.sun);
-    this.baseHemi = 1.1; this.baseSun = 2.2;
 
     // Tanah
     const ground = toonMesh(new THREE.CircleGeometry(60, 48), 0x6f7a3a, { outline: 0 });
@@ -188,14 +193,23 @@ export class Arena {
     return { x: Math.cos(a) * r, z: Math.sin(a) * r, y: randomY ? Math.random() * 9 : 9 + Math.random() * 3, rot: Math.random() * 6, sp: 0.5 + Math.random() * 0.6, ph: Math.random() * 6 };
   }
 
+  /** Menerapkan gaya dari src/config/gaya.json (lewat core/style.js). */
   applyStyle(st) {
     const u = this.skyMat.uniforms;
     u.uTop.value.set(st.sky.top); u.uMid.value.set(st.sky.mid); u.uHorizon.value.set(st.sky.horizon);
     u.uBottom.value.set(st.sky.bottom); u.uSun.value.set(st.sky.sun);
-    this.hemi.color.set(st.hemiSky); this.hemi.groundColor.set(st.hemiGround);
-    this.sun.color.set(st.sunColor);
-    this.fogColor = new THREE.Color(st.fog);
-    if (!this.scene.fog) this.scene.fog = new THREE.Fog(st.fog, 22, 70);
+    u.uSat.value = st.saturation; u.uStars.value = st.sky.stars || 0;
+    // Cakram matahari/bulan di langit searah cahaya utama, pada ketinggian sky.sunElevation.
+    const d = new THREE.Vector3(...st.light.direction).normalize();
+    u.uSunDir.value.set(d.x, 0, d.z).normalize().setY(st.sky.sunElevation).normalize();
+    this.sun.position.copy(d).multiplyScalar(30);
+    this.sun.color.set(st.light.color);
+    this.baseSun = st.light.intensity;
+    this.hemi.color.set(st.ambient.sky); this.hemi.groundColor.set(st.ambient.ground);
+    this.baseHemi = st.ambient.intensity;
+    this.fogColor = new THREE.Color(st.fog.color);
+    this.fogNear = st.fog.near; this.fogFar = st.fog.far;
+    if (!this.scene.fog) this.scene.fog = new THREE.Fog(st.fog.color, st.fog.near, st.fog.far);
     this._applyDarken();
   }
 
@@ -205,8 +219,9 @@ export class Arena {
     const d = this.darken;
     const night = new THREE.Color(0x120a1e);
     this.scene.fog.color.copy(this.fogColor).lerp(night, d);
-    this.scene.fog.near = 22 - d * 19;
-    this.scene.fog.far = 70 - d * 52;
+    this.scene.fog.near = this.fogNear * (1 - d * 0.86);
+    this.scene.fog.far = this.fogFar * (1 - d * 0.74);
+    this.sun.intensity = this.baseSun;
     this.skyMat.uniforms.uDim.value = 1 - d * 0.85;
     this.hemi.intensity = this.baseHemi * (1 - d * 0.25);
   }

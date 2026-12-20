@@ -1,7 +1,7 @@
 // Proyektil: serpih batu, panah, panah rasi. Logika 60 Hz, visual mengikuti.
 import * as THREE from 'three';
 import { sphereCapsule, segmentVsCylinders } from '../core/collision.js';
-import { gradientMap } from '../fx/toon.js';
+import { makeToon } from '../fx/toon.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const DT = 1 / 60;
@@ -25,7 +25,7 @@ export class ProjectileManager {
       m = new THREE.Group();
       if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
-          const r = new THREE.Mesh(this.geos.rock, new THREE.MeshToonMaterial({ color: 0x9c9a8e, gradientMap, fog: false }));
+          const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
           r.position.set((i - 1) * 0.16, (i % 2) * 0.1, -i * 0.12);
           r.scale.setScalar(1 - i * 0.2);
           m.add(r);
