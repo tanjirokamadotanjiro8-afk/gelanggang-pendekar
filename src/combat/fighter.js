@@ -1,0 +1,316 @@
+// Petarung: mesin keadaan logika (60 Hz tetap). Visual ditangani rig terpisah.
+import * as THREE from 'three';
+import common from './data/common.json';
+import { InputBuffer } from '../core/input.js';
+
+export const DT = 1 / 60;
+const G = common.gravity;
+const ACTIONABLE = new Set(['idle', 'walk', 'run']);
+const STUN = new Set(['stagger', 'knockback', 'parried', 'blockstun']);
+const _v = new THREE.Vector3();
+
+export class Fighter {
+  constructor(game, slot, def, palette) {
+    this.game = game;
+    this.slot = slot;
+    this.def = def;
+    this.palette = palette;
+    this.stats = def.data.stats;
+    this.moves = def.data.moves;
+    this.maxHp = this.stats.hp;
+    this.buffer = new InputBuffer(common.inputBufferFrames);
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.meter = 0;
+    this.reset(0, 0, 0);
+  }
+
+  reset(x, z, yaw) {
+    this.pos.set(x, 0, z);
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw;
+    this.hp = this.maxHp;
+    this.state = 'idle';
+    this.stateFrame = 0;
+    this.move = null; this.moveId = null;
+    this.hitDone = false; this.hitConfirmed = false;
+    this.stun = 0;
+    this.armorFrames = 0;
+    this.cooldowns = { ranged: 0 };
+    this.comboCount = 0;
+    this.comboDamage = 0;
+    this.blockHeld = false;
+    this.blockPressFrame = -999;
+    this.prevBlockPress = -999;
+    this.runFrames = 0;
+    this.walkPhase = 0;
+    this.localMove = { x: 0, y: 0 };
+    this.speedXZ = 0;
+    this.airAttackUsed = false;
+    this.ultPose = null;
+    this.buffer.clear();
+  }
+
+  get grounded() { return this.pos.y <= 1e-4 && this.vel.y <= 0; }
+  get actionable() { return ACTIONABLE.has(this.state); }
+  get invulnerable() { return ['knockdown', 'getup', 'ko', 'ultimate', 'victory'].includes(this.state); }
+  get isBlocking() { return this.state === 'block' || this.state === 'blockstun'; }
+  get inHitstun() { return STUN.has(this.state) && this.state !== 'blockstun' || this.state === 'launch'; }
+  forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+
+  setState(s) { this.state = s; this.stateFrame = 0; }
+
+  /** Kapsul hurtbox (titik bawah, atas, jari-jari). */
+  hurtbox(a, b) {
+    a.set(this.pos.x, this.pos.y + 0.35, this.pos.z);
+    b.set(this.pos.x, this.pos.y + 1.5, this.pos.z);
+    return 0.42;
+  }
+
+  /** Posisi dunia dari offset lokal [kanan, atas, depan]. */
+  localToWorld(off, out = new THREE.Vector3()) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    // kanan karakter = -X lokal saat menghadap +Z
+    const rx = -c, rz = s;
+    return out.set(
+      this.pos.x + rx * off[0] + s * off[2],
+      this.pos.y + off[1],
+      this.pos.z + rz * off[0] + c * off[2]
+    );
+  }
+
+  /**
+   * @param inp {wx, wz, mag, pressed[], blockHeld}
+   * @param opp Fighter lawan
+   */
+  tick(inp, opp) {
+    this.buffer.tick();
+    for (const a of inp.pressed) {
+      if (a === 'block') { this.prevBlockPress = this.blockPressFrame; this.blockPressFrame = this.buffer.frame; }
+      this.buffer.press(a);
+    }
+    this.blockHeld = inp.blockHeld;
+    if (this.cooldowns.ranged > 0) this.cooldowns.ranged--;
+    if (this.armorFrames > 0) this.armorFrames--;
+
+    const dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
+    const dist = Math.hypot(dx, dz);
+    this.toOpp = { x: dx / (dist || 1), z: dz / (dist || 1), dist };
+    const desiredYaw = Math.atan2(dx, dz);
+
+    // Gerak relatif hadap (untuk animasi langkah samping).
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    this.localMove.x = inp.wx * -fz + inp.wz * fx; // kanan layar ≈ kanan karakter
+    this.localMove.y = inp.wx * fx + inp.wz * fz;
+
+    if (this.actionable && this.comboCount) { this.comboCount = 0; this.comboDamage = 0; }
+
+    switch (this.state) {
+      case 'idle': case 'walk': case 'run':
+        this._ground(inp, opp, desiredYaw);
+        break;
+      case 'air':
+        if (!this.airAttackUsed && this.buffer.consume('light')) { this.airAttackUsed = true; this.startMove('air', opp); }
+        else this._turnToward(desiredYaw, 0.15);
+        // sedikit kendali di udara
+        this.vel.x += inp.wx * 4 * DT; this.vel.z += inp.wz * 4 * DT;
+        break;
+      case 'attack':
+        this._attack(inp, opp);
+        break;
+      case 'block':
+        this._turnToward(desiredYaw, 0.3);
+        this.vel.x = 0; this.vel.z = 0;
+        if (!this.blockHeld) this.setState('idle');
+        break;
+      case 'blockstun': case 'stagger': case 'knockback': case 'parried':
+        this._friction(common.knockback.friction);
+        if (--this.stun <= 0) this.setState(this.state === 'blockstun' && this.blockHeld ? 'block' : 'idle');
+        break;
+      case 'landing':
+        this.vel.x = 0; this.vel.z = 0;
+        if (this.stateFrame >= common.landingLag) this.setState('idle');
+        break;
+      case 'knockdown':
+        this._friction(10);
+        if (this.stateFrame >= common.launch.knockdownFrames) this.setState('getup');
+        break;
+      case 'getup':
+        if (this.stateFrame >= common.launch.getupFrames) this.setState('idle');
+        break;
+      case 'ko':
+        this._friction(10);
+        break;
+      case 'ultimate': case 'victory':
+        this.vel.x = 0; this.vel.z = 0;
+        break;
+      default: break;
+    }
+
+    this._physics();
+    this.stateFrame++;
+  }
+
+  _turnToward(yaw, rate) {
+    let d = yaw - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * rate;
+  }
+
+  _friction(k) {
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp < 1e-4) return;
+    const ns = Math.max(0, sp - k * DT);
+    this.vel.x *= ns / sp; this.vel.z *= ns / sp;
+  }
+
+  _ground(inp, opp, desiredYaw) {
+    if (!this.grounded) { this.setState('air'); return; }
+    if (this.tryActions(inp, opp, ['ultimate', 'jurus', 'ranged', 'heavy', 'light'])) return;
+    if (this.blockHeld) { this.setState('block'); this.vel.x = 0; this.vel.z = 0; return; }
+    if (this.buffer.consume('jump')) {
+      this.vel.y = this.stats.jump;
+      const sp = this.state === 'run' ? this.stats.run * 0.75 : this.stats.walk;
+      this.vel.x = inp.wx * sp; this.vel.z = inp.wz * sp;
+      this.airAttackUsed = false;
+      this.setState('air');
+      this.game.emit('jump', { f: this });
+      return;
+    }
+    const mag = inp.mag;
+    if (mag > 0.12) {
+      this.runFrames = (mag > 0.85 || inp.run) ? this.runFrames + 1 : 0;
+      const running = this.runFrames > 5;
+      const sp = running ? this.stats.run : this.stats.walk * Math.min(1, mag / 0.7);
+      const len = Math.hypot(inp.wx, inp.wz) || 1;
+      const tx = inp.wx / len * sp, tz = inp.wz / len * sp;
+      const k = 1 - Math.exp(-DT * 20);
+      this.vel.x += (tx - this.vel.x) * k; this.vel.z += (tz - this.vel.z) * k;
+      const st = running ? 'run' : 'walk';
+      if (this.state !== st) this.state = st;
+      // Saat lari menjauh/menyamping, hadap arah lari; selain itu kunci ke lawan.
+      const toward = (inp.wx * this.toOpp.x + inp.wz * this.toOpp.z) / len;
+      if (running && toward < 0.3) this._turnToward(Math.atan2(inp.wx, inp.wz), 0.25);
+      else this._turnToward(desiredYaw, 0.25);
+      const prev = this.walkPhase;
+      this.walkPhase += sp * DT * (running ? 2.3 : 2.9);
+      if (Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.game.emit('step', { f: this, run: running });
+    } else {
+      this.runFrames = 0;
+      const k = 1 - Math.exp(-DT * 18);
+      this.vel.x -= this.vel.x * k; this.vel.z -= this.vel.z * k;
+      if (this.state !== 'idle') this.state = 'idle';
+      this._turnToward(desiredYaw, 0.25);
+    }
+    this.speedXZ = Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  /** Coba memulai aksi dari buffer; `allowed` membatasi (dipakai untuk cancel). */
+  tryActions(inp, opp, allowed) {
+    const b = this.buffer;
+    if (allowed.includes('ultimate') && b.peek('ultimate') && this.meter >= this.moves.ultimate.cost) {
+      b.consume('ultimate');
+      this.meter -= this.moves.ultimate.cost;
+      this.startMove('ultimate', opp);
+      this.game.startUltimate(this, opp);
+      return true;
+    }
+    if (b.peek('jurus')) {
+      const len = Math.hypot(inp.wx, inp.wz);
+      const away = len > 0.4 && (inp.wx * this.toOpp.x + inp.wz * this.toOpp.z) / len < -0.5;
+      const canJurus = allowed.includes('jurus') && this.meter >= this.moves.jurus.cost;
+      const canRanged = allowed.includes('ranged') && this.cooldowns.ranged <= 0;
+      if (away && canRanged) { b.consume('jurus'); this.startMove('ranged', opp); return true; }
+      if (canJurus && !away) { b.consume('jurus'); this.meter -= this.moves.jurus.cost; this.startMove('jurus', opp); return true; }
+      if (!canJurus && canRanged) { b.consume('jurus'); this.startMove('ranged', opp); return true; }
+    }
+    if (allowed.includes('heavy') && b.consume('heavy')) { this.startMove('heavy', opp); return true; }
+    if (allowed.includes('light') && b.consume('light')) { this.startMove('light1', opp); return true; }
+    return false;
+  }
+
+  startMove(id, opp) {
+    const m = this.moves[id];
+    this.move = m; this.moveId = id;
+    this.hitDone = false; this.hitConfirmed = false;
+    this.setState(id === 'ultimate' ? 'ultimate' : 'attack');
+    // Arahkan otomatis ke lawan pada awal serangan (bantuan bidik ringan).
+    if (opp && this.toOpp && this.toOpp.dist < 7) this.yaw = Math.atan2(this.toOpp.x, this.toOpp.z);
+    if (this.grounded) { this.vel.x *= 0.3; this.vel.z *= 0.3; }
+    if (m.type === 'projectile' && id === 'ranged') this.cooldowns.ranged = m.cooldown;
+    this.game.emit('moveStart', { f: this, id, move: m });
+  }
+
+  _attack(inp, opp) {
+    const m = this.move, f = this.stateFrame;
+    const st = m.startup, ac = m.active, rc = m.recovery;
+    const fwd = this.forward(_v);
+
+    if (this.grounded) {
+      if (f < st + ac && m.lunge) {
+        const close = this.toOpp.dist < 1.05;
+        const k = close ? 0 : m.lunge * (f < st ? 0.35 : 1.0);
+        this.vel.x = fwd.x * k; this.vel.z = fwd.z * k;
+      } else this._friction(20);
+    }
+
+    if (f === st) {
+      this.game.emit('active', { f: this, id: this.moveId, move: m });
+      if (m.type === 'projectile') this.game.projectiles.spawn(this, m.projectile);
+      if (m.type === 'shield') this.armorFrames = m.armorFrames;
+    }
+    if (f >= st && f < st + ac && !this.hitDone && m.hitbox) this.game.combat.checkMelee(this, opp, m);
+
+    // Rantai serangan ringan (juga saat meleset) dan cancel ke jurus saat kena.
+    if (m.next && f >= st + ac - 1 && this.buffer.consume('light')) { this.startMove(m.next, opp); return; }
+    if (this.hitConfirmed && f >= st && m.cancel && m.cancel.length) {
+      if (this.tryActions(inp, opp, m.cancel)) { this.game.emit('cancel', { f: this }); return; }
+    }
+
+    if (!this.grounded && this.moveId === 'air' && this.pos.y <= 1e-4) { this.setState('landing'); return; }
+    if (f >= st + ac + rc) this.setState(this.grounded ? 'idle' : 'air');
+  }
+
+  /** Dipanggil sistem pertarungan saat terkena serangan. */
+  applyReaction(h, dirX, dirZ) {
+    const airborne = this.pos.y > 0.05 || this.state === 'launch';
+    const cl = common.launch;
+    if (this.hp <= 0) {
+      this.vel.set(dirX * cl.awaySpeed, cl.upSpeed * 0.9, dirZ * cl.awaySpeed);
+      this.setState('koAir');
+      return;
+    }
+    if (h.reaction === 'launch' || (airborne && h.reaction !== 'launch')) {
+      const up = h.reaction === 'launch' ? cl.upSpeed : cl.juggleUpSpeed;
+      this.vel.set(dirX * (h.push || cl.awaySpeed), up, dirZ * (h.push || cl.awaySpeed));
+      this.pos.y = Math.max(this.pos.y, 0.05);
+      this.setState('launch');
+      return;
+    }
+    this.stun = h.hitstun;
+    const w = 1 / this.stats.weight;
+    this.vel.x = dirX * h.push * w * 1.6; this.vel.z = dirZ * h.push * w * 1.6;
+    this.setState(h.reaction === 'knockback' ? 'knockback' : 'stagger');
+    // stagger dimulai ulang agar animasi menyentak
+  }
+
+  _physics() {
+    const onGround = this.pos.y <= 1e-4;
+    if (!onGround || this.vel.y > 0) this.vel.y -= G * DT;
+    this.pos.addScaledVector(this.vel, DT);
+    if (this.pos.y < 0) {
+      this.pos.y = 0;
+      const wasFalling = this.vel.y < 0;
+      this.vel.y = 0;
+      if (wasFalling && !onGround) this._land();
+    }
+  }
+
+  _land() {
+    this.game.emit('land', { f: this, hard: this.state === 'launch' || this.state === 'koAir' });
+    if (this.state === 'air') { this.vel.x *= 0.2; this.vel.z *= 0.2; this.setState('landing'); }
+    else if (this.state === 'launch') this.setState('knockdown');
+    else if (this.state === 'koAir') this.setState('ko');
+    else if (this.state === 'attack' && this.moveId === 'air') this.setState('landing');
+  }
+}
