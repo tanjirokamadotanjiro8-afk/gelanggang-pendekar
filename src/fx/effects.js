@@ -1,0 +1,205 @@
+// Pengelola efek visual: partikel benturan, cincin kejut, perisai batu, jejak senjata, adegan Pamungkas.
+import * as THREE from 'three';
+import { ParticleSystem } from './particles.js';
+import { WeaponTrail } from './trails.js';
+import { gradientMap, smoothNormalGeometry, outlineMat } from './toon.js';
+
+const _t = new THREE.Vector3(), _b = new THREE.Vector3();
+
+export class Effects {
+  constructor(game) {
+    this.game = game;
+    const scene = game.scene;
+    this.add = new ParticleSystem(scene, 700, { additive: true });
+    this.dust = new ParticleSystem(scene, 400, { additive: false });
+    this.rings = [];
+    this.ringGeo = new THREE.RingGeometry(0.8, 1.0, 40);
+    this.trails = new Map();
+    this.trailsEnabled = true;
+    this.quality = 1;
+    // Duri batu untuk Gempa Tujuh Lapis (instanced, 7 lapis × 12).
+    const spikeGeo = new THREE.ConeGeometry(0.35, 1.6, 5);
+    spikeGeo.translate(0, 0.8, 0);
+    this.spikeMax = 7 * 12;
+    this.spikes = new THREE.InstancedMesh(spikeGeo, new THREE.MeshToonMaterial({ color: 0x9c9a8e, gradientMap, fog: false }), this.spikeMax);
+    this.spikeOutline = new THREE.InstancedMesh(smoothNormalGeometry(spikeGeo), outlineMat(1.4, false), this.spikeMax);
+    this.spikes.count = 0; this.spikeOutline.count = 0;
+    this.spikes.frustumCulled = this.spikeOutline.frustumCulled = false;
+    scene.add(this.spikes, this.spikeOutline);
+    this.spikeList = [];
+    // Perisai Cadas: batu-batu mengorbit.
+    this.shields = new Map();
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
+    this._bind();
+  }
+
+  setQuality(level) {
+    this.quality = level;
+    this.add.limit = Math.round(this.add.max * [0.35, 0.65, 1][level]);
+    this.dust.limit = Math.round(this.dust.max * [0.3, 0.6, 1][level]);
+    this.trailsEnabled = level >= 1;
+    for (const t of this.trails.values()) t.enabled = this.trailsEnabled;
+  }
+
+  n(x) { return Math.max(1, Math.round(x * [0.4, 0.7, 1][this.quality])); }
+
+  attachFighter(f) {
+    this.trails.set(f, new WeaponTrail(this.game.scene, f.palette.glow));
+    const grp = new THREE.Group();
+    const geo = new THREE.DodecahedronGeometry(0.22, 0);
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: 0x9c9a8e, gradientMap, fog: false, emissive: 0x3a2200 }));
+      m.add(new THREE.Mesh(smoothNormalGeometry(geo), outlineMat(1, false)));
+      grp.add(m);
+    }
+    grp.visible = false;
+    this.game.scene.add(grp);
+    this.shields.set(f, grp);
+  }
+
+  detachAll() {
+    for (const t of this.trails.values()) this.game.scene.remove(t.mesh);
+    for (const s of this.shields.values()) this.game.scene.remove(s);
+    this.trails.clear(); this.shields.clear();
+    this.add.clear(); this.dust.clear();
+    this.spikeList.length = 0;
+  }
+
+  ring(pos, color, { size = 3, life = 0.35, y = 0.05, flat = true, additive = true } = {}) {
+    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
+    m.position.set(pos.x, flat ? y : pos.y, pos.z);
+    if (flat) m.rotation.x = -Math.PI / 2; else m.lookAt(this.game.camera.cam.position);
+    m.renderOrder = 6;
+    this.game.scene.add(m);
+    this.rings.push({ m, t: 0, life, size });
+  }
+
+  _bind() {
+    const g = this.game;
+    g.on('hit', (e) => {
+      const c = new THREE.Color(e.color);
+      const s = e.strength;
+      const k = s === 'ultimate' ? 2.2 : s === 'heavy' ? 1.5 : 1;
+      this.add.burst(e.pos, this.n(14 * k), { speed: 7 * k, color: 0xfff4d0, life: 0.28, size: 0.16, drag: 4 });
+      this.add.burst(e.pos, this.n(8 * k), { speed: 4 * k, color: c, life: 0.4, size: 0.3, drag: 3 });
+      this.add.emit({ pos: e.pos, life: 0.12, size: 1.2 * k, endSize: 0.2, color: 0xffffff, alpha: 0.9 });
+      if (s !== 'light') this.ring(e.pos, c, { size: 2.2 * k, flat: false, life: 0.25 });
+      e.def.rig?.flash(s === 'light' ? 0.7 : 1);
+    });
+    g.on('block', (e) => {
+      this.add.burst(e.pos, this.n(10), { speed: 5, color: 0xbfe6ff, life: 0.2, size: 0.12, drag: 5 });
+      this.ring(e.pos, 0x9fd8ff, { size: 1.2, flat: false, life: 0.18 });
+    });
+    g.on('parry', (e) => {
+      this.add.burst(e.pos, this.n(30), { speed: 9, color: 0xffffff, life: 0.35, size: 0.18, drag: 4 });
+      this.add.emit({ pos: e.pos, life: 0.25, size: 2.6, endSize: 0.4, color: 0xfff2a0 });
+      this.ring(e.pos, 0xfff2a0, { size: 3.2, flat: false, life: 0.35 });
+      e.def.rig?.flash(0.6);
+    });
+    g.on('armorHit', (e) => {
+      this.dust.burst(e.pos, this.n(8), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 });
+      e.def.rig?.flash(0.4);
+    });
+    g.on('shieldBlock', (e) => this.dust.burst(e.pos, this.n(10), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 }));
+    g.on('projectileEnd', (e) => {
+      if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
+      else this.add.burst(e.pos, this.n(6), { speed: 3, color: 0x9fd8ff, life: 0.25, size: 0.12 });
+    });
+    g.on('clash', (e) => { this.add.burst(e.pos, this.n(20), { speed: 6, color: 0xffe0a0, life: 0.3, size: 0.2 }); });
+    g.on('land', (e) => {
+      const p = e.f.pos;
+      this.dust.burst({ x: p.x, y: 0.1, z: p.z }, this.n(e.hard ? 16 : 6), { speed: e.hard ? 3.5 : 2, spread: 1.4, color: 0xc8a070, life: 0.6, size: 0.3, endSize: 0.6, drag: 3, alpha: 0.6 });
+      if (e.hard) this.game.camera.shake(0.18);
+    });
+    g.on('step', (e) => {
+      if (!e.run || this.quality < 1) return;
+      const p = e.f.pos;
+      this.dust.emit({ pos: { x: p.x, y: 0.08, z: p.z }, vel: { x: -e.f.vel.x * 0.1, y: 0.6, z: -e.f.vel.z * 0.1 }, life: 0.45, size: 0.22, endSize: 0.5, color: 0xc8a070, alpha: 0.5, drag: 2 });
+    });
+    g.on('active', (e) => {
+      const f = e.f;
+      if (e.move.type === 'shield') {
+        const p = f.pos;
+        this.ring(p, 0xe0a040, { size: 5.2, life: 0.4 });
+        this.dust.burst({ x: p.x, y: 0.2, z: p.z }, this.n(24), { speed: 6, spread: 1.6, up: 2, color: 0x9c9a8e, life: 0.7, size: 0.18, gravity: 14, drag: 1 });
+        this.add.burst({ x: p.x, y: 1, z: p.z }, this.n(14), { speed: 4, color: 0xe0a040, life: 0.4, size: 0.25 });
+        this.game.camera.shake(0.3);
+      }
+    });
+  }
+
+  /** Dipanggil tiap frame render. */
+  update(dt) {
+    const g = this.game;
+    for (const f of [g.f1, g.f2]) {
+      if (!f || !f.rig) continue;
+      const tr = this.trails.get(f);
+      const rig = f.rig;
+      let active = false;
+      if (f.state === 'attack' && f.move?.trail) {
+        const fr = f.stateFrame, m = f.move;
+        active = fr >= m.startup - 2 && fr < m.startup + m.active + 3;
+      }
+      const kick = f.def.kickTrail && f.def.kickTrail[f.moveId] && rig.footTip;
+      const tipObj = kick ? rig.footTip : rig.weaponTip;
+      const baseObj = kick ? rig.footBase : rig.weaponBase;
+      if (tr && tipObj && baseObj) {
+        tipObj.getWorldPosition(_t); baseObj.getWorldPosition(_b);
+        tr.update(_t, _b, active);
+      }
+      // Perisai Cadas
+      const sh = this.shields.get(f);
+      if (sh) {
+        sh.visible = f.armorFrames > 0;
+        if (sh.visible) {
+          const t = performance.now() / 1000;
+          const fade = Math.min(1, f.armorFrames / 20);
+          sh.children.forEach((m, i) => {
+            const a = t * 3 + (i / sh.children.length) * Math.PI * 2;
+            m.position.set(f.pos.x + Math.cos(a) * 0.95, f.pos.y + 0.6 + (i % 3) * 0.35 + Math.sin(t * 4 + i) * 0.08, f.pos.z + Math.sin(a) * 0.95);
+            m.rotation.set(t * 2 + i, t * 3, 0);
+            m.scale.setScalar(fade);
+          });
+          if (Math.random() < 0.3 * this.quality) this.add.emit({ pos: { x: f.pos.x + (Math.random() - 0.5), y: f.pos.y + Math.random() * 1.6, z: f.pos.z + (Math.random() - 0.5) }, vel: { x: 0, y: 1.2, z: 0 }, life: 0.5, size: 0.12, color: 0xe0a040 });
+        }
+      }
+    }
+    // Cincin
+    for (const r of this.rings) {
+      r.t += dt;
+      const k = r.t / r.life;
+      r.m.scale.setScalar(0.3 + k * r.size);
+      r.m.material.opacity = 1 - k;
+    }
+    this.rings = this.rings.filter((r) => { if (r.t >= r.life) { g.scene.remove(r.m); r.m.material.dispose(); return false; } return true; });
+    // Duri batu
+    let n = 0;
+    for (const s of this.spikeList) {
+      s.t += dt;
+      if (s.t > s.life) continue;
+      const up = Math.min(1, s.t / 0.12);
+      const down = s.t > s.life - 0.3 ? (s.life - s.t) / 0.3 : 1;
+      const h = s.h * up * down;
+      this._p.set(s.x, -0.2, s.z);
+      this._q.setFromEuler(new THREE.Euler(s.tx, s.ry, s.tz));
+      this._s.set(s.w, Math.max(0.01, h), s.w);
+      this._m.compose(this._p, this._q, this._s);
+      if (n < this.spikeMax) { this.spikes.setMatrixAt(n, this._m); this.spikeOutline.setMatrixAt(n, this._m); n++; }
+    }
+    this.spikeList = this.spikeList.filter((s) => s.t <= s.life);
+    this.spikes.count = this.spikeOutline.count = n;
+    this.spikes.instanceMatrix.needsUpdate = this.spikeOutline.instanceMatrix.needsUpdate = true;
+
+    this.add.update(dt);
+    this.dust.update(dt);
+  }
+
+  /** Satu lapis gempa: lingkaran duri batu di sekitar pusat. */
+  spikeLayer(cx, cz, radius, count, height) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+      this.spikeList.push({ x: cx + Math.cos(a) * radius, z: cz + Math.sin(a) * radius, h: height * (0.7 + Math.random() * 0.6), w: 0.8 + Math.random() * 0.6, ry: Math.random() * 6, tx: (Math.random() - 0.5) * 0.5, tz: (Math.random() - 0.5) * 0.5, t: 0, life: 1.3 });
+    }
+    this.dust.burst({ x: cx, y: 0.2, z: cz }, this.n(10), { speed: radius * 1.5 + 2, spread: 1.6, up: 1.5, color: 0x9a8070, life: 0.7, size: 0.35, endSize: 0.8, drag: 2, alpha: 0.6 });
+  }
+}
