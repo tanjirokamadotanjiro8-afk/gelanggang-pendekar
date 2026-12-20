@@ -1,0 +1,214 @@
+// Sistem senjata Nusantara. Semua nilai dibaca dari data/weapons.json (CLAUDE.md §7):
+// - serangan ringan & berat efektif per senjata (data kelas × pengali senjata),
+// - statistik untuk layar Pilih Senjata (jangkauan, kecepatan, kekuatan),
+// - nilai sementara dari Panel Setel (tersimpan di perangkat ini saja) + teks "Salin Nilai".
+// Jurus, jarak jauh, dan Pamungkas tidak diatur di sini: tetap milik karakter.
+import data from './data/weapons.json';
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
+const set = (obj, path, v) => {
+  const keys = path.split('.');
+  const last = keys.pop();
+  let o = obj;
+  for (const k of keys) o = o[k] ||= {};
+  o[last] = v;
+};
+
+/** Urutan senjata di layar & Panel Setel. */
+export const WEAPON_IDS = data.senjata.map((w) => w.id);
+export const WEAPON_CLASSES = data.kelas;
+export const BAR = data.bar;
+const DEFAULTS = Object.fromEntries(data.senjata.map((w) => [w.id, w]));
+/** Nilai hidup (bawaan + perubahan Panel Setel). */
+const live = Object.fromEntries(data.senjata.map((w) => [w.id, clone(w)]));
+
+export const getWeapon = (id) => live[id] || live[WEAPON_IDS[0]];
+export const getDefaultWeapon = (id) => DEFAULTS[id] || DEFAULTS[WEAPON_IDS[0]];
+export const listWeapons = () => WEAPON_IDS.map((id) => live[id]);
+export const isWeapon = (id) => !!live[id];
+
+/** Senjata bawaan karakter (weapons.json → bawaan). */
+export function defaultWeaponFor(charId) {
+  return data.senjata.find((w) => w.bawaan === charId)?.id || WEAPON_IDS[0];
+}
+
+export function randomWeapon(rnd = Math.random) {
+  return WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(rnd() * WEAPON_IDS.length))];
+}
+
+export const variantsOf = (id) => getWeapon(id).model.varian || [];
+export function variantOf(id, variantId) {
+  const v = variantsOf(id);
+  return v.find((x) => x.id === variantId) || v[0] || null;
+}
+export function randomVariant(id, rnd = Math.random) {
+  const v = variantsOf(id);
+  return v.length ? v[Math.min(v.length - 1, Math.floor(rnd() * v.length))].id : null;
+}
+
+/** Nama tampilan: "Keris Luk 7", "Golok". */
+export function weaponLabel(id, variantId) {
+  const w = getWeapon(id), v = variantOf(id, variantId);
+  return v && v.luk ? `${w.nama} ${v.nama}` : w.nama;
+}
+
+/** Ukuran busur dari parameter model (jari-jari & sudut lengkung), diskalakan menurut jangkauan. */
+export function bowGeometry(w) {
+  const r = w.model.jari, A = w.model.sudut;
+  const sy = r - r * Math.cos(A / 2), sz = r * Math.sin(A / 2);
+  const s = w.jangkauan / Math.hypot(sy, sz);
+  return { r, A, sy, sz, s, baseZ: 0.05 };
+}
+
+/** Panjang bilah (m) = panjang kapsul hitbox: dari pangkal bilah sampai ujung senjata. */
+export function bladeLength(w) {
+  if (w.model.bentuk === 'busur') {
+    const b = bowGeometry(w);
+    return b.s * Math.hypot(b.sy, b.sz - b.baseZ);
+  }
+  return Math.max(0.05, w.jangkauan - (w.model.pangkal ?? 0));
+}
+
+/**
+ * Serangan ringan & berat efektif senjata: frame dari kelas (dibagi `kecepatan` di phaseFrames),
+ * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut.
+ */
+export function weaponMoves(id) {
+  const w = getWeapon(id);
+  const cls = data.kelas[w.kelas];
+  const L = bladeLength(w);
+  const k = w.khusus;
+  const out = {};
+  for (const [mid, base] of Object.entries(cls.serangan)) {
+    const m = clone(base);
+    m.damage = Math.max(1, Math.round(base.damage * w.kerusakan));
+    m.kecepatan = w.kecepatan;
+    m.senjata = w.id;
+    m.bunyi = w.bunyi;
+    if (!m.tendang) m.hitbox.panjang = L;
+    if (k && (k.serangan || []).includes(mid)) {
+      if (k.jenis === 'seranganBalik') m.seranganBalik = k.bonus;
+      else if (k.jenis === 'jatuhkan') m.jatuhkan = { naik: k.naik };
+      else if (k.jenis === 'pecahTangkis') m.pecahTangkis = k.frame;
+    }
+    out[mid] = m;
+  }
+  return out;
+}
+
+/** Serangan milik karakter (tidak bergantung senjata). */
+export const CHARACTER_MOVES = ['jurus', 'ranged', 'ultimate'];
+
+/** Serangan efektif petarung: ringan & berat dari senjata, jurus/jarak jauh/Pamungkas dari data karakter. */
+export function movesFor(def, weaponId) {
+  const own = def.data.moves, out = weaponMoves(weaponId);
+  for (const id of CHARACTER_MOVES) if (own[id]) out[id] = own[id];
+  return out;
+}
+
+/** Id serangan rantai ringan senjata (light1..lightN), berurutan. */
+export const lightIds = (moves) => Object.keys(moves).filter((k) => /^light\d+$/.test(k)).sort();
+
+const fmtNum = (v, d) => v.toFixed(d).replace('.', ',');
+
+/** 3 bar statistik layar Pilih Senjata: isi 0–1 menurut rentang `bar` di weapons.json. */
+export function weaponStats(id) {
+  const w = getWeapon(id), moves = weaponMoves(id);
+  const lights = lightIds(moves);
+  const fr = (n) => Math.max(1, Math.round(n / w.kecepatan));
+  const total = (m) => fr(m.startup) + fr(m.active) + fr(m.recovery);
+  const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const perSec = 60 / avg(lights.map((k) => total(moves[k])));
+  const power = avg([...lights, 'heavy'].map((k) => moves[k].damage));
+  const norm = (v, [a, b]) => clamp01((v - a) / (b - a));
+  const J = w.jangkauan;
+  return {
+    jangkauan: { nilai: J, isi: norm(J, BAR.jangkauan), teks: J >= 1 ? `${fmtNum(J, 2)} m` : `${Math.round(J * 100)} cm` },
+    kecepatan: { nilai: perSec, isi: norm(perSec, BAR.kecepatan), teks: `${fmtNum(perSec, 1)}/dtk` },
+    kekuatan: { nilai: power, isi: norm(power, BAR.kekuatan), teks: `${Math.round(power)}` },
+    kombo: lights.length,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Panel Setel: nilai senjata sementara (per perangkat). Bawaan tetap di weapons.json.
+
+/** Penggeser senjata. key = lokasi nilai pada entri senjata di weapons.json. */
+export function weaponSliders(id) {
+  const b = getDefaultWeapon(id);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const list = [
+    { key: 'kecepatan', label: 'Kecepatan', min: 0.6, max: 1.6, step: 0.05, unit: '×' },
+    { key: 'kerusakan', label: 'Kerusakan', min: 0.5, max: 1.8, step: 0.05, unit: '×' },
+    { key: 'jangkauan', label: 'Jangkauan', min: r2(b.jangkauan * 0.6), max: r2(b.jangkauan * 1.4), step: 0.01, unit: 'm' },
+  ];
+  const k = b.khusus;
+  if (k?.jenis === 'seranganBalik') list.push({ key: 'khusus.bonus', label: 'Bonus serang balik', min: 0, max: 1, step: 0.05, unit: '%' });
+  if (k?.jenis === 'jatuhkan') list.push({ key: 'khusus.naik', label: 'Tinggi kaitan', min: 2, max: 7, step: 0.5, unit: 'm/s' });
+  if (k?.jenis === 'pecahTangkis') list.push({ key: 'khusus.frame', label: 'Lama pecah tangkis', min: 20, max: 80, step: 2, unit: 'frame' });
+  return list;
+}
+
+const KEY = 'gp.setel.senjata';
+const signature = JSON.stringify(WEAPON_IDS.map((id) => weaponSliders(id).map((s) => get(DEFAULTS[id], s.key))));
+const listeners = new Set();
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!saved || saved.base !== signature) return;
+    for (const id of WEAPON_IDS) {
+      for (const s of weaponSliders(id)) {
+        const v = saved.values?.[id] ? get(saved.values[id], s.key) : undefined;
+        if (typeof v === 'number' && v >= s.min && v <= s.max) set(live[id], s.key, v);
+      }
+    }
+  } catch { /* abaikan nilai rusak / penyimpanan tidak tersedia */ }
+}
+function save() {
+  const values = {};
+  for (const id of WEAPON_IDS) for (const s of weaponSliders(id)) set(values, `${id}.${s.key}`, get(live[id], s.key));
+  try { localStorage.setItem(KEY, JSON.stringify({ base: signature, values })); } catch { /* penyimpanan penuh/terkunci */ }
+}
+load();
+
+export const getWeaponValue = (id, key) => get(getWeapon(id), key);
+export const getWeaponDefault = (id, key) => get(getDefaultWeapon(id), key);
+
+export function setWeaponValue(id, key, value) {
+  set(live[id], key, value);
+  save();
+  for (const fn of listeners) fn(id, key, value);
+}
+
+export function resetWeapons() {
+  for (const id of WEAPON_IDS) for (const s of weaponSliders(id)) set(live[id], s.key, get(DEFAULTS[id], s.key));
+  try { localStorage.removeItem(KEY); } catch { /* abaikan */ }
+  for (const fn of listeners) fn(null);
+}
+
+export const weaponsAreDefault = () => WEAPON_IDS.every((id) => weaponSliders(id).every((s) => get(live[id], s.key) === get(DEFAULTS[id], s.key)));
+export function onWeaponChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+export function formatWeaponValue(s, v) {
+  if (s.unit === '×') return `${v.toFixed(2)}×`;
+  if (s.unit === '%') return `${Math.round(v * 100)}%`;
+  if (s.unit === 'm') return `${v.toFixed(2)} m`;
+  return `${v} ${s.unit}`;
+}
+
+/** Baris teks "Salin Nilai" untuk senjata + JSON yang bisa langsung ditulis ke weapons.json. */
+export function weaponText() {
+  const json = {};
+  const lines = WEAPON_IDS.map((id) => {
+    const parts = weaponSliders(id).map((s) => {
+      const v = get(live[id], s.key), d = get(DEFAULTS[id], s.key);
+      set(json, `${id}.${s.key}`, v);
+      return `${s.label.toLowerCase()} ${formatWeaponValue(s, v)}${v === d ? '' : ` (bawaan ${formatWeaponValue(s, d)})`}`;
+    });
+    return `- ${live[id].nama}: ${parts.join(', ')}`;
+  });
+  return ['Senjata (weapons.json):', ...lines, `JSON senjata: ${JSON.stringify(json)}`].join('\n');
+}

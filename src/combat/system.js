@@ -1,23 +1,26 @@
 // Penyelesaian serangan: hitbox vs hurtbox, tangkis/tepis, kerusakan, Tenaga, hit-stop, getaran.
 // Hit-stop, getaran, dan reaksi ditentukan oleh KELAS serangan (ringan/berat/pamungkas) — nilai di data/rasa-pukulan.json.
+// Properti khusus senjata (data/weapons.json): seranganBalik (Keris), jatuhkan (Kujang), pecahTangkis (Golok).
 import * as THREE from 'three';
 import common from './data/common.json';
 import { feel, reactionFor, STRENGTH_OF } from './tuning.js';
-import { sphereCapsule } from '../core/collision.js';
+import { segmentSegmentDist } from '../core/collision.js';
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _mid = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), _q = new THREE.Vector3();
+const _c = new THREE.Vector3(), _d = new THREE.Vector3(), _mid = new THREE.Vector3();
 
 export class CombatSystem {
   constructor(game) { this.game = game; }
 
+  /** Kapsul serangan (sepanjang bilah, atau bola untuk tendangan) vs kapsul hurtbox lawan. */
   checkMelee(att, def, m) {
     if (def.invulnerable) return;
-    const center = att.hitboxCenter(m, _c);
-    const r = def.hurtbox(_a, _b);
-    if (!sphereCapsule(center, m.hitbox.radius, _a, _b, r)) return;
+    const r = att.hitCapsule(m, _p, _q);
+    const hr = def.hurtbox(_a, _b);
+    if (segmentSegmentDist(_p, _q, _a, _b, _c, _d) > r + hr) return;
     att.hitDone = true;
-    // titik benturan: di antara pusat hitbox dan tubuh lawan
-    _mid.set(def.pos.x, Math.min(Math.max(center.y, def.pos.y + 0.6), def.pos.y + 1.5), def.pos.z).lerp(center, 0.45);
+    // titik benturan: titik kapsul serangan terdekat ke tubuh lawan, ditarik sedikit ke arah tubuh
+    _mid.set(def.pos.x, Math.min(Math.max(_c.y, def.pos.y + 0.6), def.pos.y + 1.5), def.pos.z).lerp(_c, 0.45);
     this.resolve(att, def, m, _mid, false);
   }
 
@@ -54,6 +57,17 @@ export class CombatSystem {
       }
       const chip = Math.round((h.damage || 0) * common.block.chipScale);
       def.hp = Math.max(1, def.hp - chip);
+      if (h.pecahTangkis && !isProjectile) {
+        // PECAH TANGKIS (Golok): tangkisan biasa dipecah — lawan terbuka beberapa frame (Tepis tetap mengalahkannya).
+        def.stun = h.pecahTangkis; def.stunTotal = h.pecahTangkis;
+        def.vel.x = dx * (h.push || 1) * 0.5; def.vel.z = dz * (h.push || 1) * 0.5;
+        def.setState('parried');
+        att.meter = Math.min(common.meter.max, att.meter + (h.meterGain || 0) * common.meter.gainOnBlockMul);
+        g.addHitstop(feel.hitstopMs.berat);
+        g.emit('guardBreak', { att, def, pos: pos.clone(), h });
+        g.camera.shake(feel.getaran.berat);
+        return 'guardBreak';
+      }
       def.stun = h.blockstun || 10;
       def.vel.x = dx * (h.push || 1) * 0.9; def.vel.z = dz * (h.push || 1) * 0.9;
       def.setState('blockstun');
@@ -68,9 +82,14 @@ export class CombatSystem {
     const C = common.combo;
     const scale = Math.max(h.unblockable ? 0.85 : C.minScale, 1 - C.scalingPerHit * def.comboCount);
     const kelas = h.kelas || 'ringan';
-    const reaction = reactionFor(kelas);
-    const armored = def.armorFrames > 0 && reaction !== 'launch';
-    const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1)));
+    const baseReaction = reactionFor(kelas);
+    const armored = def.armorFrames > 0 && baseReaction !== 'launch';
+    // Kaitan (Kujang): lawan dijatuhkan (lontaran rendah → rebah → bangun) alih-alih reaksi kelasnya.
+    const trip = !!h.jatuhkan && !armored;
+    const reaction = trip ? 'launch' : baseReaction;
+    // Serang balik (Keris): lawan sedang menyerang (ancang-ancang atau fase aktif) → kerusakan tambahan.
+    const counter = !!h.seranganBalik && def.state === 'attack' && !!def.ph && def.stateFrame < def.ph.st + def.ph.ac;
+    const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1) * (counter ? 1 + h.seranganBalik : 1)));
     def.hp = Math.max(0, def.hp - dmg);
     def.comboCount++;
     def.comboDamage += dmg;
@@ -93,7 +112,7 @@ export class CombatSystem {
     g.camera.shake(G[kelas] ?? G.ringan);
     g.camera.kick(dx, dz, G.dorongKamera[kelas] || 0);
     g.camera.fovKick(G.fovKick[kelas] || 0);
-    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow });
+    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch' });
     if (def.hp <= 0) g.emit('ko', { att, def });
     return armored ? 'armor' : 'hit';
   }

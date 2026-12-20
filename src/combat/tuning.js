@@ -83,9 +83,9 @@ function set2(obj, path, v) {
   o[last] = v;
 }
 
-/** Frame fase serangan setelah pengali kecepatan serangan. */
+/** Frame fase serangan setelah pengali kecepatan serangan (rasa pukulan) dan kecepatan senjata (weapons.json). */
 export function phaseFrames(m) {
-  const s = feel.kecepatanSerangan || 1;
+  const s = (feel.kecepatanSerangan || 1) * (m.kecepatan || 1);
   const st = Math.max(1, Math.round(m.startup / s));
   const ac = Math.max(1, Math.round(m.active / s));
   const rc = Math.max(1, Math.round(m.recovery / s));

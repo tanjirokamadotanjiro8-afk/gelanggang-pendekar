@@ -16,6 +16,42 @@ export function sphereCapsule(center, r, capA, capB, capR) {
   return pointSegmentDist(center, capA, capB) <= r + capR;
 }
 
+const _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _r = new THREE.Vector3();
+const _c1 = new THREE.Vector3(), _c2 = new THREE.Vector3();
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+/**
+ * Jarak terdekat antara segmen p1–q1 dan p2–q2; c1/c2 diisi titik terdekat di tiap segmen.
+ * (Metode titik terdekat dua segmen, Ericson — Real-Time Collision Detection §5.1.9.)
+ */
+export function segmentSegmentDist(p1, q1, p2, q2, c1 = _c1, c2 = _c2) {
+  _d1.subVectors(q1, p1); _d2.subVectors(q2, p2); _r.subVectors(p1, p2);
+  const a = _d1.dot(_d1), e = _d2.dot(_d2), f = _d2.dot(_r);
+  const EPS = 1e-9;
+  let s = 0, t = 0;
+  if (a <= EPS && e <= EPS) { s = 0; t = 0; }
+  else if (a <= EPS) { s = 0; t = clamp01(f / e); }
+  else {
+    const c = _d1.dot(_r);
+    if (e <= EPS) { t = 0; s = clamp01(-c / a); }
+    else {
+      const b = _d1.dot(_d2), denom = a * e - b * b;
+      s = denom > EPS ? clamp01((b * f - c * e) / denom) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp01(-c / a); }
+      else if (t > 1) { t = 1; s = clamp01((b - c) / a); }
+    }
+  }
+  c1.copy(p1).addScaledVector(_d1, s);
+  c2.copy(p2).addScaledVector(_d2, t);
+  return c1.distanceTo(c2);
+}
+
+/** Kapsul vs kapsul (hitbox sepanjang bilah vs hurtbox). */
+export function capsuleCapsule(a1, b1, r1, a2, b2, r2, c1, c2) {
+  return segmentSegmentDist(a1, b1, a2, b2, c1, c2) <= r1 + r2;
+}
+
 /** Dorong dua lingkaran agar tidak bertumpuk (bobot berdasar massa). */
 export function separateCircles(a, b, ra, rb, wa = 1, wb = 1) {
   const dx = b.x - a.x, dz = b.z - a.z;

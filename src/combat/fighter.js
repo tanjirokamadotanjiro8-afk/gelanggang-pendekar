@@ -3,21 +3,24 @@ import * as THREE from 'three';
 import common from './data/common.json';
 import { InputBuffer } from '../core/input.js';
 import { feel, phaseFrames } from './tuning.js';
+import { defaultWeaponFor, getWeapon, movesFor, variantOf, isWeapon } from './weapons.js';
 
 export const DT = 1 / 60;
 const G = common.gravity;
 const ACTIONABLE = new Set(['idle', 'walk', 'run']);
 const STUN = new Set(['stagger', 'knockback', 'parried', 'blockstun']);
 const _v = new THREE.Vector3();
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 export class Fighter {
-  constructor(game, slot, def, palette) {
+  /** weapon = { id, varian } dari weapons.json; bawaan = senjata bawaan karakter. */
+  constructor(game, slot, def, palette, weapon = {}) {
     this.game = game;
     this.slot = slot;
     this.def = def;
     this.palette = palette;
     this.stats = def.data.stats;
-    this.moves = def.data.moves;
+    this.setWeapon(weapon.id, weapon.varian);
     this.maxHp = this.stats.hp;
     this.buffer = new InputBuffer(feel.bufferFrame);
     this.pos = new THREE.Vector3();
@@ -70,15 +73,45 @@ export class Fighter {
   }
 
   /**
-   * Pusat hitbox serangan jarak dekat. Bila rig model punya tabel hitbox dari posisi tulang
-   * (titik senjata/ujung kaki pada frame aktif awal–tengah–akhir), tabel itu dipakai; jika tidak, offset data.
+   * Senjata dipakai: serangan ringan & berat dari weapons.json, jurus/jarak jauh/Pamungkas tetap milik karakter.
+   * Dipanggil ulang bila nilai senjata diubah di Panel Setel (refreshMoves).
    */
-  hitboxCenter(m, out = new THREE.Vector3()) {
+  setWeapon(id, varian) {
+    this.weaponId = isWeapon(id) ? id : defaultWeaponFor(this.def.id);
+    this.weapon = getWeapon(this.weaponId);
+    this.weaponVariant = variantOf(this.weaponId, varian)?.id ?? null;
+    this.refreshMoves();
+  }
+
+  refreshMoves() {
+    this.moves = movesFor(this.def, this.weaponId);
+    if (this.moveId && this.moves[this.moveId]) this.move = this.moves[this.moveId];
+  }
+
+  /**
+   * Kapsul hitbox serangan jarak dekat: titik a, b (dunia) diisi, jari-jari dikembalikan.
+   * Senjata: kapsul sepanjang bilah (pangkal → ujung). Bila rig model punya tabel kalibrasi dari posisi tulang
+   * (frame aktif awal–tengah–akhir) tabel itu dipakai; jika tidak, kapsul searah hadap di offset data.
+   * Tendangan & serangan area: bola (a = b).
+   */
+  hitCapsule(m, a, b) {
+    const hb = m.hitbox;
     const tab = this.rig?.hitboxTable?.[this.moveId];
-    if (!tab || !this.ph) return this.localToWorld(m.hitbox.offset, out);
-    const p = Math.min(1, Math.max(0, (this.stateFrame - this.ph.st) / Math.max(1, this.ph.ac - 1))) * 2;
-    const a = tab[Math.min(1, Math.floor(p))], b = tab[Math.min(2, Math.floor(p) + 1)], t = p - Math.floor(p);
-    return this.localToWorld([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], out);
+    if (tab && this.ph && tab.length === 3) {
+      const p = clamp01((this.stateFrame - this.ph.st) / Math.max(1, this.ph.ac - 1)) * 2;
+      const i0 = Math.min(1, Math.floor(p)), t = p - i0;
+      const A = tab[i0], B = tab[i0 + 1];
+      const at = (k) => A[k] + (B[k] - A[k]) * t;
+      this.localToWorld([at(0), at(1), at(2)], a);
+      if (A.length >= 6) this.localToWorld([at(3), at(4), at(5)], b); else b.copy(a);
+      return hb.radius;
+    }
+    const o = hb.offset, L = hb.panjang || 0;
+    if (L > 0) {
+      this.localToWorld([o[0], o[1], o[2] - 0.6 * L], a);
+      this.localToWorld([o[0], o[1], o[2] + 0.4 * L], b);
+    } else { this.localToWorld(o, a); b.copy(a); }
+    return hb.radius;
   }
 
   /** Posisi dunia dari offset lokal [kanan, atas, depan]. */
@@ -315,7 +348,8 @@ export class Fighter {
       return;
     }
     if (reaction === 'launch' || airborne) {
-      const up = reaction === 'launch' ? cl.naik : cl.naikJuggle;
+      // Kaitan (properti khusus senjata, mis. Kujang) memakai tinggi lontaran sendiri: lawan terjatuh, bukan terlempar jauh.
+      const up = reaction === 'launch' ? (h.jatuhkan?.naik ?? cl.naik) : cl.naikJuggle;
       this.vel.set(dirX * (h.push || cl.jauh), up, dirZ * (h.push || cl.jauh));
       this.pos.y = Math.max(this.pos.y, 0.05);
       this.setState('launch');
