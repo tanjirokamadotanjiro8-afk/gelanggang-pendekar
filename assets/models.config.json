@@ -1,0 +1,39 @@
+{
+  "_catatan": "Isi 'url' dengan path model .glb/.gltf di folder assets/ (mis. models/Raka.glb). Biarkan null untuk memakai karakter placeholder prosedural. 'clips' memetakan keadaan game ke nama animasi di dalam file. 'handBone' = nama tulang tangan kanan tempat senjata dipasang; 'offHandBone' = tangan kiri. Bila nama tulang tidak ditemukan, pemuat mencari tulang bernama mirip 'hand' + 'r'/'l'. 'recolor' memetakan nama material (huruf kecil, cocok sebagian) ke slot palet: primary, secondary, accent, skin, weapon.",
+  "characters": {
+    "raka": {
+      "url": null,
+      "scale": 1.0,
+      "rotationY": 0,
+      "handBone": "Fist.R",
+      "offHandBone": "Fist.L",
+      "clips": {
+        "idle": "Idle", "walk": "Walk", "run": "Run", "jump": "Jump",
+        "light": "Punch", "heavy": "Sword_Slash", "block": "Idle", "hit": "HitReact",
+        "knockdown": "Death", "jurus": "Sword_Slash", "ultimate": "Sword_Slash", "victory": "Wave"
+      },
+      "recolor": { "skin": "skin", "shirt": "primary", "body": "primary", "pants": "secondary", "hair": "accent", "belt": "accent" }
+    },
+    "sekar": {
+      "url": null,
+      "scale": 1.0,
+      "rotationY": 0,
+      "handBone": "Fist.R",
+      "offHandBone": "Fist.L",
+      "clips": {
+        "idle": "Idle", "walk": "Walk", "run": "Run", "jump": "Jump",
+        "light": "Punch", "heavy": "Kick", "block": "Idle", "hit": "HitReact",
+        "knockdown": "Death", "jurus": "Punch", "ultimate": "Punch", "victory": "Wave"
+      },
+      "recolor": { "skin": "skin", "shirt": "primary", "body": "primary", "pants": "secondary", "hair": "accent", "belt": "secondary" }
+    }
+  },
+  "sounds": {
+    "_catatan": "Daftar berkas audio CC0 di assets/audio/ (path relatif dari assets/). Kosong = bunyi prosedural Web Audio.",
+    "hitLight": [],
+    "hitHeavy": [],
+    "block": [],
+    "step": [],
+    "whoosh": []
+  }
+}
