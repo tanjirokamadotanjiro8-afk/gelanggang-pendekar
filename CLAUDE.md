@@ -15,7 +15,7 @@ File ini WAJIB dibaca dan dipatuhi di setiap sesi kerja pada repositori ini.
 
 - Istilah permainan memakai bahasa Indonesia sendiri: *Tenaga* (bar energi), *Jurus* (teknik 1 bar), *Pamungkas* (teknik 3 bar), *Tepis* (tangkis tepat waktu), *Perguruan* (aliran).
 - Audio prosedural dibuat sendiri dengan Web Audio API. Berkas audio dari luar hanya boleh jika berlisensi **CC0**, diletakkan di `assets/audio/`, dan sumbernya dicatat di `assets/audio/CREDITS.md`.
-- Model 3D dari luar hanya boleh jika berlisensi CC0 (mis. Quaternius) dan diwarnai ulang sesuai palet di bawah.
+- Model 3D dari luar hanya boleh jika berlisensi CC0 (mis. Quaternius), diwarnai ulang sesuai palet di bawah, dan sumbernya dicatat di `CREDITS.md`. Aturan rig & tulang: §6.
 - Jangan menambah karakter atau arena baru kecuali sesi itu memang bertopik demikian.
 
 ## 2. Palet warna karakter
@@ -57,5 +57,26 @@ Aturan tambahan:
 - `src/core` mesin, kamera, input, arena, render. `src/combat` petarung, data serangan (JSON), CPU. `src/characters` definisi, palet, rig, pemuat model. `src/ui` layar & HUD. `src/fx` toon, partikel, jejak, audio.
 - Data serangan diseimbangkan di `src/combat/data/*.json`, bukan di kode. Setiap serangan punya `kelas` (`ringan` / `berat` / `pamungkas`); rasa pukulan per kelas ada di `src/combat/data/rasa-pukulan.json` (dibaca lewat `src/combat/tuning.js`, penggeser di `src/ui/tunePanel.js`).
 - Nilai gaya visual di `src/config/gaya.json`, bukan di kode.
-- Penggantian model cukup lewat `assets/models.config.json`.
+- Penggantian model & peta klip cukup lewat `assets/models.config.json`; berkas `.glb` dibuat ulang dengan `npm run model` (lihat §6).
 - Commit per bagian/poin; perbarui README bila perilaku berubah.
+
+## 6. Model karakter, rig, dan tulang
+
+- **Semua model karakter WAJIB memakai rig yang sama**: rig humanoid Quaternius *Universal* (Universal Base Characters + Universal Animation Library 1 & 2), 65 tulang dengan nama persis: `root`, `pelvis`, `spine_01`–`spine_03`, `neck_01`, `Head`, `clavicle_l/r`, `upperarm_l/r`, `lowerarm_l/r`, `hand_l/r`, jari (`thumb|index|middle|ring|pinky_01..04_l/r`), `thigh_l/r`, `calf_l/r`, `foot_l/r`, `ball_l/r`, `ball_leaf_l/r`. Model menghadap +Z, tinggi ±1,8 m, skala 1. Animasi dipakai langsung per nama tulang tanpa *retarget*; model dengan rig lain tidak boleh dipakai (konversikan dulu ke rig ini).
+- Animasi hanya membawa rotasi tulang + translasi `pelvis` (proporsi tiap badan tetap). Tinggi panggul dikalibrasi otomatis per badan agar kaki menapak.
+- Tulang yang dipakai kode (nama juga tercatat di `tulang` pada `assets/models.config.json`):
+
+| Kegunaan | Tulang |
+|---|---|
+| Senjata Raka (tongkat bambu) | `hand_r` — soket posisi `[-0.025, 0.085, 0]`, rotasi `[-π/2, 0, 0]`: ujung panjang ke +Z lokal (sisi ibu jari, arah bilah klip pedang) |
+| Senjata Sekar (busur) | `hand_l` — soket posisi `[0.025, 0.085, 0]`, rotasi `[0, 0, π]`: lengan busur sepanjang Z lokal, tali ke arah siku |
+| Hitbox pukulan senjata | titik 60% dari `weaponBase` ke `weaponTip` (anak soket senjata di `hand_r` / `hand_l`) |
+| Hitbox & jejak tendangan | `ball_leaf_r` (ujung kaki kanan) dan `calf_r`; kaki diangkat kode lewat `thigh_r` + `calf_r` |
+| Lemparan / panah | `hand_r` (Raka), `hand_l` (Sekar) |
+| Hiasan | `Head` (sanggul, bintang), `spine_03` (liontin), `upperarm_l/r` (pelindung bahu) |
+| Tinggi panggul | `pelvis`; kaki menapak diukur dari `ball_l/r` |
+
+- **Hitbox mengikuti tulang**: pusat hitbox serangan jarak dekat = titik di atas pada frame aktif (awal–tengah–akhir), dibatasi `hitbox.batasGeser` (0,35 m) dari `hitbox.offset` di data serangan; jari-jari tetap dari data. Serangan area (offset depan < 0,3 m, mis. Perisai Cadas) tetap memakai data.
+- **Warna model** berasal dari palet §2 lewat *wilayah tubuh* (`warna` di config); tekstur kulit/pakaian asli tidak dipakai (hanya tekstur mata). Material tetap toon + garis tepi dari `gaya.json`.
+- **Sumber mentah** di `sumber-aset/` (tidak di-commit): unduh dengan `bash scripts/unduh-quaternius.sh`, lalu `npm run model` (gltf-transform + meshopt) menulis `assets/characters/*.glb` dan `assets/animations/*.glb`. Klip yang disimpan = semua klip yang dirujuk config. Sumber aset dicatat di `CREDITS.md`.
+- Karakter placeholder prosedural harus tetap berfungsi sebagai cadangan bila berkas model tidak ada.
