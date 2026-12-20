@@ -211,6 +211,134 @@ function pamorTexture(M, variantId) {
   return tex;
 }
 
+/**
+ * Tabung yang menyapu sepanjang kurva di bidang YZ (gagang melengkung atau bersiku): ctrl = titik [y, z];
+ * radius(s) = jari-jari di sepanjang kurva (s 0–1); sx memipihkan sumbu X; kedua ujung ditutup.
+ * uv: x sepanjang kurva, y keliling (untuk tekstur ukiran gagang).
+ */
+function sweepGeometry(ctrl, radius, { segments = 16, radial = 10, sx = 1 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(ctrl.map(([y, z]) => new THREE.Vector3(0, y, z)), false, 'centripetal');
+  const pos = [], nor = [], uv = [], idx = [];
+  const c = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
+  const row = radial + 1;
+  for (let i = 0; i <= segments; i++) {
+    const s = i / segments;
+    curve.getPointAt(s, c); curve.getTangentAt(s, t);
+    n.crossVectors(t, X).normalize();
+    const r = radius(s);
+    for (let j = 0; j <= radial; j++) {
+      const a = (j / radial) * PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      pos.push(ca * r * sx, c.y + n.y * sa * r, c.z + n.z * sa * r);
+      const nx = ca / sx, l = Math.hypot(nx, sa) || 1;
+      nor.push(nx / l, (n.y * sa) / l, (n.z * sa) / l);
+      uv.push(s, j / radial);
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * row + j, b = a + row;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  // Tutup kedua ujung (kipas dari titik tengah, normal searah kurva).
+  for (const [i, sign] of [[0, -1], [segments, 1]]) {
+    const s = i / segments;
+    curve.getPointAt(s, c); curve.getTangentAt(s, t);
+    const ci = pos.length / 3;
+    pos.push(c.x, c.y, c.z); nor.push(t.x * sign, t.y * sign, t.z * sign); uv.push(s, 0.5);
+    const r0 = pos.length / 3;
+    for (let j = 0; j < radial; j++) {
+      const k = (i * row + j) * 3;
+      pos.push(pos[k], pos[k + 1], pos[k + 2]); nor.push(t.x * sign, t.y * sign, t.z * sign); uv.push(s, j / radial);
+    }
+    for (let j = 0; j < radial; j++) {
+      const a = r0 + j, b = r0 + ((j + 1) % radial);
+      if (sign > 0) idx.push(ci, a, b); else idx.push(ci, b, a);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+// Ukiran: garis sulur melingkar (spiral bersambung) — pola hias umum, bukan lambang atau motif khas tertentu.
+const ukiranCache = new Map();
+
+/** Spiral Archimedes kecil (± putaran) di kanvas, dimulai dari luar. */
+function spiral(g, x, y, r, turns, dir) {
+  g.beginPath();
+  const n = 26;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, a = dir * turns * PI * 2 * t, rr = r * (1 - 0.85 * t);
+    const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+}
+
+/**
+ * kind 'bilah': kanvas sepanjang bilah (x, 0 = pangkal) × melintang (bawah = punggung, atas = mata):
+ * pita mata terang di sisi depan, alur di sisi punggung, dan sulur ukiran di dekat pangkal.
+ * kind 'hulu': kanvas sepanjang gagang (x) × keliling (y): cincin ukiran di kedua ujung dan sulur di kepala hulu.
+ */
+function ukiranTexture(M, kind) {
+  const key = `${kind}|${JSON.stringify(M.warna)}|${M.ukiran?.lapis}`;
+  let tex = ukiranCache.get(key);
+  if (tex) return tex;
+  const blade = kind === 'bilah';
+  const W = blade ? 1024 : 256, H = 64;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const Y = (b) => (1 - b) * H; // b: 0 = punggung, 1 = mata (tekstur dibalik vertikal)
+  if (blade) {
+    const gr = g.createLinearGradient(0, Y(0), 0, Y(1));
+    gr.addColorStop(0, M.warna.bilah); gr.addColorStop(0.66, M.warna.bilah); gr.addColorStop(0.92, M.warna.mata); gr.addColorStop(1, M.warna.mata);
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // Ukiran digores dua lapis: alur gelap (turunan warna bilah) lalu garis terang warna ukiran di atasnya,
+    // cukup tebal agar terbaca di pratinjau dan di HP.
+    const gelap = new THREE.Color(M.warna.bilah).multiplyScalar(0.45).getStyle();
+    const gores = (draw, lw) => {
+      g.strokeStyle = gelap; g.globalAlpha = 0.9; g.lineWidth = lw + 1.8; draw();
+      g.strokeStyle = M.warna.ukiran; g.globalAlpha = 1; g.lineWidth = lw; draw();
+    };
+    gores(() => { g.beginPath(); g.moveTo(W * 0.035, Y(0.13)); g.lineTo(W * 0.86, Y(0.13)); g.stroke(); }, 1.8); // alur punggung
+    // Sulur: batang bergelombang dengan spiral bergantian di atas/bawah, di sepertiga bilah dekat pangkal.
+    const n = (M.ukiran?.lapis ?? 4) * 2, x0 = W * 0.05, x1 = W * 0.4, yc = 0.38, amp = 0.1;
+    gores(() => {
+      g.beginPath();
+      for (let i = 0; i <= 80; i++) {
+        const t = i / 80, x = lerp(x0, x1, t), y = Y(yc + amp * Math.sin(t * n * PI));
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }, 3);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = lerp(x0, x1, t), up = k % 2 ? -1 : 1;
+      gores(() => spiral(g, x + 4, Y(yc + up * (amp + 0.11)), H * 0.14, 1.4, up), 2.4);
+    }
+  } else {
+    g.fillStyle = M.warna.hulu; g.fillRect(0, 0, W, H);
+    g.strokeStyle = M.warna.ukiranHulu;
+    g.globalAlpha = 1; g.lineWidth = 3;
+    for (const x of [0.06, 0.1, 0.62, 0.66]) { g.beginPath(); g.moveTo(W * x, 0); g.lineTo(W * x, H); g.stroke(); }
+    g.lineWidth = 2.6;
+    for (const [x, y, d] of [[0.76, 0.25, 1], [0.76, 0.75, -1], [0.88, 0.5, 1], [0.88, 0.0, -1], [0.88, 1.0, -1]]) spiral(g, W * x, H * y, H * 0.17, 1.5, d);
+  }
+  g.globalAlpha = 1;
+  tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = blade ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.anisotropy = 2;
+  ukiranCache.set(key, tex);
+  return tex;
+}
+
 // ---------------------------------------------------------------------------
 
 const BUILDERS = {
@@ -436,5 +564,173 @@ const BUILDERS = {
 
     ctx.marker('base', [0, -P0, spine(0) + W0 / 2]);
     ctx.marker('tip', [0, -(P0 + Lb), tipU]);
+  },
+
+  /**
+   * Kerambit (Minangkabau): bilah kecil melengkung serupa cakar, mata di sisi dalam lengkung; gagang pendek melengkung
+   * searah dengan cincin di ujungnya. Dipegang terbalik: bilah keluar dari sisi kelingking, cincin di jari telunjuk.
+   */
+  kerambit(ctx) {
+    const { w, M } = ctx;
+    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal, Wd = M.lebar;
+    const th = THREE.MathUtils.degToRad(M.lengkung ?? 85);
+    const R = Lb / (2 * Math.sin(th / 2)); // tali busur pangkal→ujung = panjang bilah = kapsul hitbox
+    const cen = (s) => [R * (1 - Math.cos(th * s)), R * Math.sin(th * s)];
+    const out = (s) => [-Math.cos(th * s), Math.sin(th * s)]; // ke luar lengkung = sisi punggung
+    const wid = (s) => Wd * Math.pow(Math.max(0, 1 - Math.pow(s, 1.5)), 0.75);
+    const ws = (s) => 0.42 * wid(s), we = (s) => 0.58 * wid(s);
+    const at = (s, d) => { const [cu, cv] = cen(s), [nu, nv] = out(s); return V2(cu + nu * d, cv + nv * d); };
+    const N = 18, pts = [];
+    for (let i = 0; i <= N; i++) pts.push(at(i / N, -we(i / N)));        // mata (dalam lengkung): pangkal → ujung
+    for (let i = N - 1; i >= 0; i--) pts.push(at(i / N, ws(i / N)));      // punggung: ujung → pangkal
+    // posisi melintang (0 = punggung, 1 = mata) & sepanjang lengkung dari titik bilah
+    const where = (u, v) => {
+      const du = u - R, s = clamp01(Math.atan2(v, -du) / th), off = Math.hypot(du, v) - R;
+      return [s, clamp01((ws(s) - off) / Math.max(1e-4, ws(s) + we(s)))];
+    };
+    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('mata'));
+    const blade = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: P0, tebal: T,
+      thick: (u, v) => { const [s, r] = where(u, v); return (1 - 0.72 * smooth(0.4, 1, r)) * (1 - 0.45 * smooth(0.75, 1, s)); },
+      color: (u, v) => mixRgb(cBody, cEdge, smooth(0.6, 0.9, where(u, v)[1])),
+    });
+    ctx.mesh(blade, { color: 0xffffff, vertexColors: true });
+    // Selut kecil di pangkal bilah, gagang kayu melengkung, cincin logam di ujung gagang.
+    ctx.mesh(latheGeometry([[0.0075, -P0 - 0.002], [0.0105, -P0], [0.0108, -P0 + 0.005], [0.009, -P0 + 0.008]], 10, { sx: 0.75 }), { color: ctx.col('cincin') }, { outline: 0.5 });
+    ctx.mesh(sweepGeometry([[-P0 + 0.004, 0.0015], [-0.015, 0], [0.015, 0.003], [0.03, 0.0085]],
+      (s) => 0.0092 * (0.9 + 0.12 * Math.sin(PI * s)), { segments: 12, radial: 10, sx: 0.72 }), { color: ctx.col('gagang') }, { outline: 0.6 });
+    const C = M.cincin || {}, rr = C.jari ?? 0.019;
+    const ring = new THREE.Shape();
+    ring.absarc(0.014, -0.045, rr, 0, PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0.014, -0.045, C.lubang ?? 0.0115, 0, PI * 2, true);
+    ring.holes.push(hole);
+    ctx.mesh(bladeGeometry(ring, { pangkal: 0, tebal: 0.0055, holeSegments: 12 }), { color: ctx.col('cincin') }, { outline: 0.5 });
+
+    const [tu, tv] = cen(1);
+    ctx.marker('base', [0, -P0, 0]);
+    ctx.marker('tip', [0, -(P0 + tv), tu]);
+  },
+
+  /**
+   * Mandau (Dayak): bilah panjang bermata satu yang sedikit melebar ke ujung, ujung serong, takik kecil di punggung
+   * dekat pangkal, ukiran sulur pada bilah; hulu tanduk berukir yang melengkung di kepala, lilitan rotan, simpai logam.
+   */
+  mandau(ctx) {
+    const { w, M } = ctx;
+    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal, W0 = M.lebarPangkal, W1 = M.lebarUjung;
+    const sTip = 0.86;
+    const spine0 = (s) => -0.3 * W0 + 0.0035 * Math.sin(PI * s);       // punggung hampir lurus, sedikit cekung
+    const spine = (s) => spine0(s) + 0.2 * W1 * smooth(0.9, 1, s);     // turun ke titik ujung (ujung serong)
+    const width = (s) => lerp(W0, W1, Math.pow(s, 1.15));               // melebar ke ujung
+    const front0 = (s) => spine0(s) + width(s);
+    const tipU = spine(1);
+    const cx = tipU, cy = sTip * Lb, rx = front0(sTip) - tipU, ry = (1 - sTip) * Lb;
+    const arc = (q) => Math.pow(Math.max(0, 1 - Math.pow(q, 1.5)), 1 / 1.5); // lengkung ujung agak bersudut
+    const front = (y) => { const s = y / Lb; return s <= sTip ? front0(s) : cx + rx * arc(clamp01((y - cy) / ry)); };
+    const pts = [V2(spine(0), 0)];
+    const NF = 22;
+    for (let i = 0; i <= NF; i++) { const s = sTip * i / NF; pts.push(V2(front0(s), s * Lb)); }
+    const NA = 10;
+    for (let i = 1; i <= NA; i++) { const q = i / NA; pts.push(V2(i === NA ? tipU : cx + rx * arc(q), cy + ry * q)); }
+    // Punggung dari ujung ke pangkal, dengan takik kecil di dekat pangkal.
+    const NB = 24, nTakik = M.takik ?? 3, tTop = 0.2, tBot = 0.06;
+    for (let i = NB - 1; i >= 1; i--) {
+      const s = i / NB;
+      if (s < tTop && s > tBot) continue;
+      if (s <= tBot) break;
+      pts.push(V2(spine(s), s * Lb));
+    }
+    for (let j = 0; j < nTakik; j++) {
+      const sa = lerp(tTop, tBot, j / nTakik), sb = lerp(tTop, tBot, (j + 0.45) / nTakik), sc = lerp(tTop, tBot, (j + 0.9) / nTakik);
+      pts.push(V2(spine(sa), sa * Lb), V2(spine(sb) + 0.0042, sb * Lb), V2(spine(sc), sc * Lb));
+    }
+    for (let s = tBot; s > 1e-6; s -= 1 / NB) pts.push(V2(spine(s), s * Lb));
+    const rel = (u, y) => clamp01((u - spine(y / Lb)) / Math.max(1e-4, front(y) - spine(y / Lb)));
+    const blade = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: P0, tebal: T,
+      thick: (u, y) => (1 - 0.75 * smooth(0.42, 1, rel(u, y))) * (1 - 0.45 * smooth(0.86 * Lb, Lb, y)),
+      uv: (u, y) => [clamp01(y / Lb), rel(u, y)],
+    });
+    ctx.mesh(blade, { map: ukiranTexture(M, 'bilah'), color: 0xffffff });
+    // Simpai logam, hulu tanduk berukir (lurus di genggaman, melengkung ke sisi punggung di kepala), lilitan rotan.
+    ctx.mesh(latheGeometry([[0.0098, -P0 - 0.002], [0.0142, -P0 + 0.001], [0.0148, -P0 + 0.008], [0.0134, -P0 + 0.013], [0.011, -P0 + 0.015]], 10, { sx: 0.82 }), { color: ctx.col('simpai') }, { outline: 0.6 });
+    const y0 = -P0 + 0.013;
+    const hulu = sweepGeometry([[y0, 0], [0, 0], [0.055, -0.003], [0.088, -0.014], [0.106, -0.034], [0.108, -0.052]],
+      (s) => 0.0118 + 0.0024 * smooth(0.5, 0.75, s) - 0.0058 * smooth(0.82, 1, s), { segments: 20, radial: 10, sx: 0.82 });
+    ctx.mesh(hulu, { map: ukiranTexture(M, 'hulu'), color: 0xffffff }, { outline: 0.6 });
+    ctx.mesh(new THREE.SphereGeometry(0.0105, 8, 6), { color: ctx.col('hulu') }, { pos: [0, 0.093, 0.004], outline: 0.6 });
+    for (const y of [-P0 + 0.021, 0.05]) {
+      ctx.mesh(latheGeometry([[0.0116, y - 0.0045], [0.0137, y - 0.0025], [0.0137, y + 0.0025], [0.0116, y + 0.0045]], 10, { sx: 0.84 }), { color: ctx.col('rotan') }, { outline: 0.5 });
+    }
+
+    ctx.marker('base', [0, -P0, spine(0) + W0 / 2]);
+    ctx.marker('tip', [0, -(P0 + Lb), tipU]);
+  },
+
+  /**
+   * Rencong (Aceh): bilah lurus meruncing bermata satu, punggung lurus datar sampai ujung, mata melengkung naik ke
+   * ujung, lancip kecil menurun di pangkal sisi mata; gagang tanduk yang menekuk ±90° ke arah punggung bilah
+   * (gagang bersiku) dan menebal di sikunya, dengan selut logam.
+   */
+  rencong(ctx) {
+    const { w, M } = ctx;
+    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal, W0 = M.lebarPangkal;
+    const sp = -0.32 * W0;                                              // punggung lurus
+    const wd = (s) => W0 * Math.pow(Math.max(0, 1 - s), 0.82);          // meruncing, mata naik ke ujung
+    const e0 = sp + W0, s1 = 0.08;
+    const pts = [V2(sp, 0), V2(e0 + 0.0015, 0), V2(e0 + 0.011, 0.0055), V2(e0 + 0.005, 0.0145), V2(sp + wd(s1) + 0.0005, s1 * Lb)];
+    const N = 24;
+    for (let i = 1; i <= N; i++) { const s = lerp(s1, 1, i / N); pts.push(V2(i === N ? sp : sp + wd(s), s * Lb)); }
+    for (let i = N - 1; i >= 1; i--) pts.push(V2(sp, (i / N) * Lb));
+    const rel = (u, y) => clamp01((u - sp) / Math.max(1e-4, wd(y / Lb) + (y < s1 * Lb ? 0.004 : 0)));
+    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('mata'));
+    const blade = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: P0, tebal: T,
+      thick: (u, y) => (1 - 0.74 * smooth(0.3, 1, rel(u, y))) * (1 - 0.5 * smooth(0.7 * Lb, Lb, y)),
+      color: (u, y) => mixRgb(cBody, cEdge, smooth(0.6, 0.92, rel(u, y))),
+    });
+    ctx.mesh(blade, { color: 0xffffff, vertexColors: true });
+    ctx.mesh(latheGeometry([[0.0085, -P0 - 0.002], [0.0118, -P0 + 0.001], [0.0122, -P0 + 0.007], [0.0108, -P0 + 0.012]], 10, { sx: 0.82 }), { color: ctx.col('selut') }, { outline: 0.6 });
+    const y0 = -P0 + 0.011;
+    const hulu = sweepGeometry([[y0, 0], [-0.01, 0], [0.028, -0.001], [0.044, -0.007], [0.053, -0.02], [0.056, -0.036], [0.056, -0.05]],
+      (s) => lerp(0.0085, 0.0102, smooth(0, 0.45, s)) + 0.0042 * Math.exp(-Math.pow((s - 0.63) / 0.12, 2)) - 0.0012 * smooth(0.85, 1, s),
+      { segments: 20, radial: 10, sx: 0.8 });
+    ctx.mesh(hulu, { color: ctx.col('hulu') }, { outline: 0.6 });
+
+    ctx.marker('base', [0, -P0, sp + W0 / 2]);
+    ctx.marker('tip', [0, -(P0 + Lb), sp]);
+  },
+
+  /**
+   * Badik (Bugis & Makassar): bilah pendek bermata satu, punggung lurus, perut sedikit menggembung ke arah mata,
+   * ujung runcing; hulu melengkung ke sisi mata (seperti gagang pistol) dengan selut logam.
+   */
+  badik(ctx) {
+    const { w, M } = ctx;
+    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal, W0 = M.lebarPangkal, Wp = M.lebarPerut;
+    const sp = (s) => -0.3 * W0 + 0.0035 * smooth(0.82, 1, s);          // punggung lurus, sedikit turun ke ujung
+    const wMid = (s) => W0 + (Wp - W0) * smooth(0.12, 0.6, s) - 0.0025 * Math.exp(-Math.pow((s - 0.1) / 0.06, 2));
+    const wd = (s) => (s <= 0.6 ? wMid(s) : wMid(0.6) * Math.sqrt(Math.max(0, 1 - Math.pow((s - 0.6) / 0.4, 2.2))));
+    const pts = [V2(sp(0), 0)];
+    const N = 26;
+    for (let i = 0; i <= N; i++) { const s = i / N; pts.push(V2(sp(s) + (i === N ? 0 : wd(s)), s * Lb)); }
+    for (let i = N - 1; i >= 1; i--) { const s = i / N; pts.push(V2(sp(s), s * Lb)); }
+    const rel = (u, y) => clamp01((u - sp(y / Lb)) / Math.max(1e-4, wd(y / Lb)));
+    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('mata'));
+    const blade = bladeGeometry(new THREE.Shape(pts), {
+      pangkal: P0, tebal: T,
+      thick: (u, y) => (1 - 0.74 * smooth(0.4, 1, rel(u, y))) * (1 - 0.45 * smooth(0.8 * Lb, Lb, y)),
+      color: (u, y) => mixRgb(cBody, cEdge, smooth(0.62, 0.92, rel(u, y))),
+    });
+    ctx.mesh(blade, { color: 0xffffff, vertexColors: true });
+    ctx.mesh(latheGeometry([[0.0085, -P0 - 0.002], [0.0115, -P0 + 0.001], [0.0118, -P0 + 0.007], [0.0102, -P0 + 0.012]], 10, { sx: 0.8 }), { color: ctx.col('selut') }, { outline: 0.6 });
+    const y0 = -P0 + 0.011;
+    const hulu = sweepGeometry([[y0, 0], [-0.01, 0], [0.018, 0.003], [0.036, 0.012], [0.048, 0.026], [0.053, 0.04]],
+      (s) => lerp(0.0092, 0.0108, smooth(0, 0.5, s)) + 0.0035 * smooth(0.75, 1, s), { segments: 18, radial: 10, sx: 0.78 });
+    ctx.mesh(hulu, { color: ctx.col('hulu') }, { outline: 0.6 });
+
+    ctx.marker('base', [0, -P0, sp(0) + W0 / 2]);
+    ctx.marker('tip', [0, -(P0 + Lb), sp(1)]);
   },
 };
