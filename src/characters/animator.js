@@ -101,6 +101,8 @@ export function computePose(f, def, time) {
     pose = { ...P.idle, y: (P.idle.y ?? 0) - 0.15 }; sharp = 40;
   } else if (s === 'victory') {
     pose = P.victory; sharp = 6;
+  } else if (s === 'defeat') {
+    pose = { ...P.getup, head: [0.45, 0, 0], uArmL: [-0.3, 0, 0.2], uArmR: [-0.3, 0, -0.2] }; sharp = 6;
   }
   return { pose, sharp };
 }

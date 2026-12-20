@@ -55,7 +55,7 @@ export class Fighter {
 
   get grounded() { return this.pos.y <= 1e-4 && this.vel.y <= 0; }
   get actionable() { return ACTIONABLE.has(this.state); }
-  get invulnerable() { return ['knockdown', 'getup', 'ko', 'ultimate', 'victory'].includes(this.state); }
+  get invulnerable() { return ['knockdown', 'getup', 'ko', 'ultimate', 'victory', 'defeat'].includes(this.state); }
   get isBlocking() { return this.state === 'block' || this.state === 'blockstun'; }
   get inHitstun() { return STUN.has(this.state) && this.state !== 'blockstun' || this.state === 'launch'; }
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
@@ -67,6 +67,18 @@ export class Fighter {
     a.set(this.pos.x, this.pos.y + 0.35, this.pos.z);
     b.set(this.pos.x, this.pos.y + 1.5, this.pos.z);
     return 0.42;
+  }
+
+  /**
+   * Pusat hitbox serangan jarak dekat. Bila rig model punya tabel hitbox dari posisi tulang
+   * (titik senjata/ujung kaki pada frame aktif awal–tengah–akhir), tabel itu dipakai; jika tidak, offset data.
+   */
+  hitboxCenter(m, out = new THREE.Vector3()) {
+    const tab = this.rig?.hitboxTable?.[this.moveId];
+    if (!tab || !this.ph) return this.localToWorld(m.hitbox.offset, out);
+    const p = Math.min(1, Math.max(0, (this.stateFrame - this.ph.st) / Math.max(1, this.ph.ac - 1))) * 2;
+    const a = tab[Math.min(1, Math.floor(p))], b = tab[Math.min(2, Math.floor(p) + 1)], t = p - Math.floor(p);
+    return this.localToWorld([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], out);
   }
 
   /** Posisi dunia dari offset lokal [kanan, atas, depan]. */
@@ -144,7 +156,7 @@ export class Fighter {
       case 'ko':
         this._friction(10);
         break;
-      case 'ultimate': case 'victory':
+      case 'ultimate': case 'victory': case 'defeat':
         this.vel.x = 0; this.vel.z = 0;
         break;
       default: break;

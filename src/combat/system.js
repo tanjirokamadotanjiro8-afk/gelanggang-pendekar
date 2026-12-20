@@ -12,7 +12,7 @@ export class CombatSystem {
 
   checkMelee(att, def, m) {
     if (def.invulnerable) return;
-    const center = att.localToWorld(m.hitbox.offset, _c);
+    const center = att.hitboxCenter(m, _c);
     const r = def.hurtbox(_a, _b);
     if (!sphereCapsule(center, m.hitbox.radius, _a, _b, r)) return;
     att.hitDone = true;

@@ -431,6 +431,8 @@ export class Game {
       if (this.stateT === 110 && w >= 0) {
         const wf = w === 0 ? f1 : f2;
         if (wf.actionable || wf.state === 'block') wf.setState('victory');
+        const lf = w === 0 ? f2 : f1; // yang kalah dan masih berdiri (waktu habis) → pose kalah
+        if (lf.actionable || lf.state === 'block') lf.setState('defeat');
         this.hud.showBanner(`${wf.def.name} unggul`, 90);
       }
       if (this.stateT >= 200) {
