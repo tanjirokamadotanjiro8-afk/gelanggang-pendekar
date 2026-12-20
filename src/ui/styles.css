@@ -130,3 +130,20 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .controls-table td { padding: 3px 10px; border-bottom: 1px solid rgba(255,255,255,.1); }
 .controls-table td:first-child { font-weight: 800; color: var(--gold); }
 
+/* ---------- Panel Setel (rasa pukulan) ---------- */
+.tune { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(640px, 94vw); max-height: 94vh; overflow-y: auto; touch-action: pan-y; background: rgba(24,12,30,.94); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 0 var(--ink); padding: 10px 14px 12px; display: none; }
+.tune.open { display: block; }
+.tune-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tune-head b { color: var(--gold); font-size: 15px; text-shadow: 0 2px 0 var(--ink); }
+.tune-rows { display: grid; grid-template-columns: 1fr; column-gap: 22px; }
+@media (min-width: 600px) { .tune-rows { grid-template-columns: 1fr 1fr; } }
+.tune-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; margin: 6px 0 2px; font-size: 13px; }
+.tune-row output { font: 800 13px/1 monospace; color: #bff0ff; }
+.tune-row output.changed { color: var(--gold); }
+.tune input[type=range] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: #f0b44a; touch-action: none; }
+.tune-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.tune-actions .btn { font-size: 13px; padding: 7px 12px; }
+.tune-msg { font-size: 12px; min-height: 16px; margin-top: 6px; color: #9f9; }
+.tune-note { font-size: 11px; opacity: .8; margin-top: 2px; }
+.tune textarea { width: 100%; height: 92px; margin-top: 6px; font: 11px/1.3 monospace; background: #120a16; color: #fff4e0; border: 2px solid var(--ink); border-radius: 6px; user-select: text; -webkit-user-select: text; display: none; }
+.tune textarea.show { display: block; }

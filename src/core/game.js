@@ -16,6 +16,7 @@ import { getChar } from '../characters/roster.js';
 import { PALETTES, mirrorPalette } from '../characters/palette.js';
 import { createRig, getModelConfig } from '../characters/modelLoader.js';
 import { feel } from '../combat/tuning.js';
+import { TunePanel } from '../ui/tunePanel.js';
 import { Effects } from '../fx/effects.js';
 import { audio } from '../fx/audio.js';
 import { Hud } from '../ui/hud.js';
@@ -57,6 +58,7 @@ export class Game {
 
     this.mode = 'menu';
     this.paused = false;
+    this.tunePause = false;  // laga dihentikan sementara selama Panel Setel terbuka
     this.hitstopMs = 0;   // hit-stop dalam milidetik waktu nyata (nilai dari rasa-pukulan.json / Panel Setel)
     this.slow = null;     // gerak lambat setelah pukulan KO
     this.ultimate = null;
@@ -132,15 +134,30 @@ export class Game {
     fps.className = 'tbtn';
     fps.textContent = 'FPS';
     fps.addEventListener('click', (e) => { e.stopPropagation(); fps.classList.toggle('on', this.perf.toggle()); });
+    // Panel Setel (rasa pukulan): membuka panel menghentikan sementara laga Lawan CPU/Latihan;
+    // di mode Tonton laga tetap berjalan agar perubahan nilai langsung terlihat.
+    const tune = document.createElement('button');
+    tune.className = 'tbtn';
+    tune.textContent = 'Setel';
+    tune.title = 'Panel Setel — rasa pukulan (T)';
+    tune.addEventListener('click', (e) => { e.stopPropagation(); this.tunePanel.toggle(); });
+    this.tunePanel = new TunePanel(this.uiRoot, {
+      onToggle: (open) => {
+        tune.classList.toggle('on', open);
+        this.tunePause = open && this.mode === 'fight' && this.matchCfg.mode !== 'watch';
+        if (!open) { this.input.sample(); this.input.keys.clear(); } // buang tekanan selama panel terbuka
+      },
+    });
     const pause = document.createElement('button');
     pause.className = 'tbtn';
     pause.textContent = '❚❚';
     pause.addEventListener('click', (e) => { e.stopPropagation(); this.togglePause(); });
-    bar.append(style, fps, pause);
+    bar.append(style, tune, fps, pause);
     this.uiRoot.appendChild(bar);
-    this.toolbar = bar; this.pauseBtn = pause; this.fpsBtn = fps;
+    this.toolbar = bar; this.pauseBtn = pause; this.fpsBtn = fps; this.tuneBtn = tune;
     this.styleLabel = setLabel;
     addEventListener('keydown', (e) => {
+      if (e.code === 'KeyT') this.tunePanel.toggle();
       if (e.code === 'KeyF') fps.classList.toggle('on', this.perf.toggle());
       if (e.code === 'KeyV' && styleSelectorEnabled()) { cycleStyle(); setLabel(); this.hud.showBanner(getStyle().name, 40); }
       if (e.code === 'Escape' || e.code === 'KeyP') this.togglePause();
@@ -206,6 +223,7 @@ export class Game {
     this.hud.show(false); this.touch.show(false);
     this.toolbar.classList.add('menu'); this.perf.setMenu(true);
     this.paused = false;
+    this.tunePanel.close(); this.tunePause = false;
     if (!this.f1) this._spawnFighters('raka', 'sekar');
     this.f1.reset(-2.2, 0, Math.PI / 2); this.f2.reset(2.2, 0, -Math.PI / 2);
     this.ultimate = null; this.camera.cinematic = null; this.arena.setDarken(0);
@@ -269,6 +287,7 @@ export class Game {
   startMatch(cfg) {
     this.matchCfg = { ...this.matchCfg, ...cfg };
     const c = this.matchCfg;
+    this.tunePanel.close();
     this.screens.clear();
     this._spawnFighters(c.p1, c.p2);
     this.mode = 'fight';
@@ -317,11 +336,12 @@ export class Game {
 
   startUltimate(att, def) { this.ultimate = new UltimateScene(this, att, def); }
 
-  /** Logika laga berhenti (layar jeda). */
-  get halted() { return this.paused; }
+  /** Logika laga berhenti (layar jeda atau Panel Setel terbuka). */
+  get halted() { return this.paused || this.tunePause; }
 
   togglePause() {
     if (this.mode !== 'fight' || this.result) return;
+    this.tunePanel.close();
     this.paused = !this.paused;
     if (this.paused) {
       this.screens.pause({
