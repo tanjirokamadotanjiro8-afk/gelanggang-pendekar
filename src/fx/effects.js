@@ -7,6 +7,13 @@ import { feel } from '../combat/tuning.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 
+/** Warna jejak senjata (weapons.json → warnaJejak): heks, atau "ilmu" = warna cahaya ilmu karakter (CLAUDE.md §2). */
+export function trailColor(f) {
+  const c = f.weapon?.warnaJejak;
+  if (typeof c === 'string' && c[0] === '#') return parseInt(c.slice(1), 16);
+  return f.palette.glow;
+}
+
 export class Effects {
   constructor(game) {
     this.game = game;
@@ -45,7 +52,7 @@ export class Effects {
   n(x) { return Math.max(1, Math.round(x * [0.4, 0.7, 1][this.quality])); }
 
   attachFighter(f) {
-    this.trails.set(f, new WeaponTrail(this.game.scene, f.palette.glow));
+    this.trails.set(f, new WeaponTrail(this.game.scene, trailColor(f)));
     const grp = new THREE.Group();
     const geo = new THREE.DodecahedronGeometry(0.22, 0);
     for (let i = 0; i < 6; i++) {
@@ -100,7 +107,7 @@ export class Effects {
     // Antisipasi serangan berat: kilau di ujung senjata/kaki tepat sebelum memukul.
     g.on('anticipate', (e) => {
       const f = e.f, rig = f.rig;
-      const kick = f.def.kickTrail && f.def.kickTrail[e.id] && rig.footTip;
+      const kick = e.move?.tendang && rig.footTip;
       const obj = kick ? rig.footTip : rig.weaponTip;
       if (!obj) return;
       obj.getWorldPosition(_t);
@@ -111,6 +118,13 @@ export class Effects {
     g.on('block', (e) => {
       this.add.burst(e.pos, this.n(10), { speed: 5, color: 0xbfe6ff, life: 0.2, size: 0.12, drag: 5 });
       this.ring(e.pos, 0x9fd8ff, { size: 1.2, flat: false, life: 0.18 });
+    });
+    // Pecah Tangkis (Golok): serpih kilat besar + cincin, yang bertahan terhuyung terbuka.
+    g.on('guardBreak', (e) => {
+      this.add.burst(e.pos, this.n(24), { speed: 8, color: 0xffd9a0, life: 0.3, size: 0.16, drag: 4 });
+      this.add.emit({ pos: e.pos, life: 0.2, size: 1.8, endSize: 0.3, color: 0xffffff, alpha: 0.9 });
+      this.ring(e.pos, 0xffc070, { size: 2.6, flat: false, life: 0.3 });
+      e.def.rig?.flash(0.8);
     });
     g.on('parry', (e) => {
       this.add.burst(e.pos, this.n(30), { speed: 9, color: 0xffffff, life: 0.35, size: 0.18, drag: 4 });
@@ -125,7 +139,7 @@ export class Effects {
     g.on('shieldBlock', (e) => this.dust.burst(e.pos, this.n(10), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 }));
     g.on('projectileEnd', (e) => {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
-      else this.add.burst(e.pos, this.n(6), { speed: 3, color: 0x9fd8ff, life: 0.25, size: 0.12 });
+      else this.add.burst(e.pos, this.n(8), { speed: 3.5, color: e.color ?? 0xffffff, life: 0.28, size: 0.16 }); // panah cahaya pecah
     });
     g.on('clash', (e) => { this.add.burst(e.pos, this.n(20), { speed: 6, color: 0xffe0a0, life: 0.3, size: 0.2 }); });
     g.on('land', (e) => {
@@ -165,7 +179,7 @@ export class Effects {
         active = fr >= ph.st - 2 && fr < ph.st + ph.ac + J.sisaFrame;
         tr?.setIntensity(J.terang);
       }
-      const kick = f.def.kickTrail && f.def.kickTrail[f.moveId] && rig.footTip;
+      const kick = f.state === 'attack' && f.move?.tendang && rig.footTip;
       const tipObj = kick ? rig.footTip : rig.weaponTip;
       const baseObj = kick ? rig.footBase : rig.weaponBase;
       if (tr && tipObj && baseObj) {
