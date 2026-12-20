@@ -1,7 +1,8 @@
 // Pose rig placeholder (cadangan bila model Quaternius tidak ada) per KELAS senjata (weapons.json → kelas).
 // Pose ditulis sebagai timpaan sebagian di atas pose siaga karakter (serangan darat) atau pose lompat (air),
 // sehingga satu set pose senjata dapat dipakai karakter mana pun. Senjata di tangan placeholder searah lengan bawah (−Y).
-// Tongkat & busur = pose lama Raka & Sekar (tidak berubah); belati, bilah kait, parang = tangan kanan.
+// Tongkat & busur = pose lama Raka & Sekar (tidak berubah); kelas lain = tangan kanan.
+// Cakar (Kerambit) dipegang terbalik: bilah searah lengan bawah ke arah siku (soket peganganPlaceholder).
 
 const CLASS_POSES = {
   tongkat: {
@@ -143,6 +144,96 @@ const CLASS_POSES = {
       air: {
         windup: { uArmR: [-2.9, 0, -0.2], lArmR: [-0.6, 0, 0] },
         strike: { lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0] },
+      },
+    },
+  },
+  // Cakar (Kerambit): genggaman terbalik — lima sayatan & kaitan pendek tangan kanan; berat = terkaman.
+  cakar: {
+    siaga: { uArmR: [-0.9, 0, -0.25], lArmR: [-1.6, 0, 0], handR: [0.2, 0, 0], uArmL: [-0.8, 0, 0.25], lArmL: [-1.5, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.5, uArmR: [-0.6, 0, -0.4], lArmR: [-1.9, 0, 0] },
+        strike: { twist: -0.4, lean: 0.12, uArmR: [-1.5, 0, 0.15], lArmR: [-0.3, 0, 0], handR: [0.4, 0, 0], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.6, uArmR: [-1.3, 0, 0.7], lArmR: [-0.6, 0, 0] },
+        strike: { twist: 0.6, uArmR: [-1.0, 0, -1.1], lArmR: [-0.4, 0, 0], handR: [0, 0, 0.5] },
+      },
+      light3: {
+        windup: { twist: 0.4, y: -0.08, uArmR: [-0.3, 0, -0.6], lArmR: [-1.4, 0, 0] },
+        strike: { twist: -0.5, y: -0.18, lean: 0.25, uArmR: [-1.0, 0, 0.4], lArmR: [-0.3, 0, 0], thighL: [-0.9, 0, 0.1], shinL: [0.8, 0, 0] },
+      },
+      light4: {
+        windup: { twist: 0.8, uArmR: [-0.5, 0, -1.2], lArmR: [-0.9, 0, 0] },
+        strike: { twist: -0.7, uArmR: [-1.4, 0, 0.7], lArmR: [-0.3, 0, 0], handR: [0, 0, -0.5], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light5: {
+        windup: { twist: 1.0, lean: -0.1, uArmR: [-0.4, 0, -1.4], lArmR: [-1.4, 0, 0] },
+        strike: { twist: -0.9, lean: 0.35, y: -0.12, uArmR: [-1.4, 0, 0.9], lArmR: [-0.6, 0, 0], thighL: [-1.0, 0, 0.2], shinL: [0.9, 0, 0], thighR: [0.5, 0, -0.1] },
+      },
+      heavy: {
+        windup: { y: -0.15, lean: 0.1, twist: 0.6, uArmR: [-0.4, 0, -0.9], lArmR: [-1.8, 0, 0], uArmL: [-0.6, 0, 0.7], thighL: [-0.6, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.2, 0, -0.1], shinR: [1.0, 0, 0] },
+        strike: { y: -0.2, lean: 0.55, twist: -0.6, uArmR: [-1.6, 0, 0.4], lArmR: [-0.2, 0, 0], uArmL: [-0.3, 0, 1.0], thighL: [-1.3, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.8, 0, -0.1] },
+      },
+      air: {
+        windup: { uArmR: [-2.6, 0, -0.5], lArmR: [-1.2, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0.4], lArmR: [-0.3, 0, 0] },
+      },
+    },
+  },
+  // Pedang (Mandau): tebasan lebar mendatar; Tebas Melingkar berputar; berat = sapuan mendatar rendah.
+  pedang: {
+    siaga: { uArmR: [-0.6, 0, -0.35], lArmR: [-1.0, 0, 0], handR: [-0.35, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 1.0, chest: [0, 0.3, 0], uArmR: [-0.6, 0, -1.5], lArmR: [-0.4, 0, 0] },
+        strike: { twist: -0.8, uArmR: [-1.5, 0, 0.9], lArmR: [-0.1, 0, 0], handR: [0, 0, -0.9], thighL: [-0.7, 0, 0.1], shinL: [0.6, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.9, uArmR: [-1.5, 0, 1.0], lArmR: [-0.2, 0, 0] },
+        strike: { twist: 1.0, uArmR: [-0.9, 0, -1.5], lArmR: [-0.1, 0, 0], handR: [0, 0, 0.7] },
+      },
+      light3: {
+        windup: { twist: 0.6, lean: -0.15, uArmR: [-2.6, 0, -0.7], lArmR: [-0.4, 0, 0] },
+        strike: { twist: -0.6, lean: 0.3, y: -0.1, uArmR: [-1.0, 0, 0.7], lArmR: [0, 0, 0], handR: [-0.4, 0, -0.5], thighL: [-0.8, 0, 0.1], shinL: [0.7, 0, 0] },
+      },
+      light4: {
+        windup: { twist: 1.3, uArmR: [-0.5, 0, -1.5], lArmR: [-0.2, 0, 0] },
+        strike: { twist: -2.2, y: -0.15, uArmR: [-1.4, 0, 1.2], lArmR: [0, 0, 0], handR: [0, 0, -1.0], thighL: [-0.8, 0, 0.4], shinL: [0.7, 0, 0] },
+      },
+      heavy: {
+        windup: { twist: 1.2, lean: -0.2, y: -0.05, chest: [0, 0.4, 0], uArmR: [-0.4, 0, -1.6], lArmR: [-0.3, 0, 0], uArmL: [-0.8, 0, 0.6] },
+        strike: { twist: -1.2, lean: 0.4, y: -0.3, uArmR: [-1.5, 0, 1.3], lArmR: [0, 0, 0], handR: [0, 0, -1.0], uArmL: [-0.4, 0, 1.0], thighL: [-1.2, 0, 0.2], shinL: [1.0, 0, 0], thighR: [0.7, 0, -0.1] },
+      },
+      air: {
+        windup: { uArmR: [-2.9, 0, -0.3], lArmR: [-0.5, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0.3], lArmR: [0, 0, 0], handR: [-0.8, 0, 0] },
+      },
+    },
+  },
+  // Pisau (Badik): sayatan cepat lalu dua tikaman; berat = tikaman menerjang.
+  pisau: {
+    siaga: { uArmR: [-0.7, 0, -0.25], lArmR: [-1.2, 0, 0], handR: [-0.45, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: -0.6, uArmR: [-1.3, 0, 0.6], lArmR: [-0.5, 0, 0] },
+        strike: { twist: 0.6, uArmR: [-0.9, 0, -1.2], lArmR: [-0.2, 0, 0], handR: [0, 0, 0.6] },
+      },
+      light2: {
+        windup: { twist: 0.5, uArmR: [-0.5, 0, -0.4], lArmR: [-1.8, 0, 0] },
+        strike: { twist: -0.4, lean: 0.15, uArmR: [-1.55, 0, 0.1], lArmR: [-0.05, 0, 0], handR: [-0.1, 0, 0], thighL: [-0.7, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light3: {
+        windup: { twist: 0.8, lean: -0.1, y: -0.05, uArmR: [-0.3, 0, -0.6], lArmR: [-2.0, 0, 0] },
+        strike: { twist: -0.6, lean: 0.45, y: -0.3, uArmR: [-1.4, 0, 0.1], lArmR: [0, 0, 0], thighL: [-1.3, 0, 0.1], shinL: [1.1, 0, 0], thighR: [0.8, 0, -0.1] },
+      },
+      heavy: {
+        windup: { twist: 0.9, lean: -0.25, uArmR: [-0.3, 0, -0.9], lArmR: [-2.2, 0, 0], uArmL: [-1.2, 0, 0.4] },
+        strike: { twist: -0.5, lean: 0.55, y: -0.25, uArmR: [-1.6, 0, 0.05], lArmR: [0, 0, 0], uArmL: [-0.4, 0, 0.9], thighL: [-1.2, 0, 0.1], shinL: [1.0, 0, 0], thighR: [0.8, 0, -0.1] },
+      },
+      air: {
+        windup: { uArmR: [-2.8, 0, -0.2], lArmR: [-0.8, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-0.9, 0, 0], lArmR: [0, 0, 0], handR: [-0.6, 0, 0] },
       },
     },
   },

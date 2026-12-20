@@ -124,6 +124,57 @@
           "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
         }
       }
+    },
+    "cakar": {
+      "_catatan": "Kerambit: dipegang terbalik (bilah keluar dari sisi kelingking) — lima sayatan & kaitan pendek tangan kanan dari klip pukulan dan pedang, tanpa arahBilah agar genggaman terbalik tetap terlihat; berat = terkaman menerjang.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Punch_Cross", "mulai": 0.12, "dampak": 0.27, "akhir": 0.62 },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.02, "dampak": 0.17, "akhir": 0.5 },
+          "light4": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light5": { "klip": "Melee_Hook", "mulai": 0.03, "puncak": 0.2, "dampak": 0.27, "aktif": 0.06, "akhir": 0.47 },
+          "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    },
+    "pedang": {
+      "_catatan": "Mandau: tebasan lebar tangan kanan; Tebas Melingkar = sapuan mendatar dari Sword_Regular_Combo, Tebas Rimba (berat) = sapuan rendah menerjang dari Sword_Heavy_Combo.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
+          "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light3": { "klip": "Sword_Regular_C", "mulai": 0.02, "dampak": 0.17, "akhir": 0.5 },
+          "light4": { "klip": "Sword_Regular_Combo", "mulai": 1.0, "dampak": 1.17, "akhir": 1.42 },
+          "heavy": { "klip": "Sword_Heavy_Combo", "mulai": 0.1, "puncak": 0.34, "dampak": 0.46, "aktif": 0.08, "akhir": 0.8 },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
+        }
+      }
+    },
+    "pisau": {
+      "_catatan": "Badik: sayatan cepat lalu tikaman (bilah diarahkan ke depan dengan arahBilah); Tikam Dalam = terjangan rendah dari Sword_Regular_Combo, Tikam Terjang (berat) = Sword_Dash.",
+      "klip": {
+        "diam": "Sword_Idle",
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_Torch_Loop",
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
+          "light2": { "klip": "Punch_Cross", "mulai": 0.12, "dampak": 0.27, "akhir": 0.62, "arahBilah": [0, -0.05, 1] },
+          "light3": { "klip": "Sword_Regular_Combo", "mulai": 1.47, "puncak": 1.53, "dampak": 1.6, "aktif": 0.06, "akhir": 1.95, "arahBilah": [0, 0.15, 1] },
+          "heavy": { "klip": "Sword_Dash", "mulai": 0.02, "puncak": 0.24, "dampak": 0.32, "aktif": 0.1, "akhir": 1.0, "arahBilah": [0, -0.05, 1] },
+          "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7, "arahBilah": [0, -0.7, 0.7] }
+        }
+      }
     }
   },
   "characters": {
