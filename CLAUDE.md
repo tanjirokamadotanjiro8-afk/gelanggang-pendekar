@@ -6,9 +6,10 @@ File ini WAJIB dibaca dan dipatuhi di setiap sesi kerja pada repositori ini.
 
 1. **Semua desain harus orisinal.** Karakter, nama, jurus, perguruan, dunia (Nusa Candra), desain visual, musik, dan efek adalah ciptaan baru. Dilarang meniru karakter, logo, simbol, istilah khas, pose khas, palet ikonik, atau gaya khas waralaba anime/game mana pun.
 2. **Nilai gaya visual hanya diubah lewat `src/config/gaya.json`.** Ketebalan dan warna garis tepi, gradien toon, warna/kekuatan/arah cahaya utama, cahaya sekitar, cahaya pinggir (rim light), saturasi, warna langit, bintang, dan kabut tidak boleh ditulis langsung di kode. Kode (`src/core/style.js`, `src/fx/toon.js`, `src/core/arena.js`) hanya membaca dan menerapkan nilai dari file itu.
-3. **Satu topik per sesi.** Kerjakan hanya topik yang diminta pada sesi itu (mis. "gaya visual" berarti jangan mengubah gameplay, data serangan, kontrol, atau CPU). Temuan di luar topik dicatat di laporan, tidak dikerjakan.
-4. **Setiap akhir sesi, sebutkan apa yang harus dicek di HP**: daftar singkat hal yang perlu dilihat/dirasakan langsung di HP Android (layar mendatar), beserta tautan GitHub Pages.
-5. Commit per bagian; perbarui README bila perilaku atau cara pakai berubah.
+3. **Nilai rasa pukulan hanya diubah lewat `src/combat/data/rasa-pukulan.json`.** Hit-stop, getaran & sentakan kamera, kecepatan serangan, input buffer, reaksi per kelas, ancang-ancang, jejak, percikan, cincin kejut, dan gerak lambat tidak boleh ditulis langsung di kode; kode (`src/combat/tuning.js` dan pemakainya) hanya membaca file itu. Panel Setel di game hanya mengubah nilai sementara di perangkat. Bila pengguna menempelkan teks dari tombol **Salin Nilai** ("Nilai Panel Setel — … JSON rasa-pukulan: {…}"), tulis nilai di baris JSON itu ke `rasa-pukulan.json` sebagai bawaan baru.
+4. **Satu topik per sesi.** Kerjakan hanya topik yang diminta pada sesi itu (mis. "gaya visual" berarti jangan mengubah gameplay, data serangan, kontrol, atau CPU). Temuan di luar topik dicatat di laporan, tidak dikerjakan.
+5. **Setiap akhir sesi, sebutkan apa yang harus dicek di HP**: daftar singkat hal yang perlu dilihat/dirasakan langsung di HP Android (layar mendatar), beserta tautan GitHub Pages.
+6. Commit per bagian; perbarui README bila perilaku atau cara pakai berubah.
 
 ## 1. Orisinalitas — rincian
 
@@ -47,13 +48,14 @@ Aturan tambahan:
 ## 4. Kinerja (HP Android kelas menengah)
 
 - Target 60 fps. Pixel ratio maksimal 1,5.
-- Bila fps turun: kurangi efek dulu (partikel → jejak → daun → pixel ratio). **Jangan** mengorbankan respons kontrol: logika selalu berjalan dengan langkah tetap 60 Hz dan input buffer 6 frame.
+- Bila fps turun: kurangi efek dulu (partikel → jejak → daun → pixel ratio). **Jangan** mengorbankan respons kontrol: logika selalu berjalan dengan langkah tetap 60 Hz dan input buffer (bawaan 6 frame, `bufferFrame` di `rasa-pukulan.json`).
+- Hit-stop dan gerak lambat dihitung dalam waktu nyata (ms) di `Game.frame()`, bukan dengan melewatkan langkah logika.
 - Partikel memakai instancing; tidak ada mesin fisika berat.
 
 ## 5. Struktur kode
 
 - `src/core` mesin, kamera, input, arena, render. `src/combat` petarung, data serangan (JSON), CPU. `src/characters` definisi, palet, rig, pemuat model. `src/ui` layar & HUD. `src/fx` toon, partikel, jejak, audio.
-- Data serangan diseimbangkan di `src/combat/data/*.json`, bukan di kode.
+- Data serangan diseimbangkan di `src/combat/data/*.json`, bukan di kode. Setiap serangan punya `kelas` (`ringan` / `berat` / `pamungkas`); rasa pukulan per kelas ada di `src/combat/data/rasa-pukulan.json` (dibaca lewat `src/combat/tuning.js`, penggeser di `src/ui/tunePanel.js`).
 - Nilai gaya visual di `src/config/gaya.json`, bukan di kode.
 - Penggantian model cukup lewat `assets/models.config.json`.
 - Commit per bagian/poin; perbarui README bila perilaku berubah.

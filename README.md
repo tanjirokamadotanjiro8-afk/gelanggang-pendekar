@@ -19,14 +19,45 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 | **Tonton CPU vs CPU** | Dua CPU bertarung — untuk melihat jurus dan menguji. |
 
 ### Sistem pertarungan
-- **Serangan ringan** berantai 4 pukulan (tekan beruntun). Pukulan 1–3 membuat lawan **terhuyung**, pukulan ke-4 membuatnya **terpental**.
-- **Serangan berat**: antisipasi lebih panjang, lawan **terpental**. **Pamungkas** membuat lawan **terlempar** lalu jatuh.
+- **Serangan ringan** berantai 4 pukulan (tekan beruntun); setiap pukulan ringan membuat lawan **terhuyung**.
+- **Serangan berat**: ancang-ancang terlihat (pose ditahan sesaat, senjata berkilau), lawan **terpental**. **Pamungkas** membuat lawan **terlempar**, jatuh, lalu **bangun**.
 - **Cancel**: bila serangan ringan **kena**, langsung tekan **Jurus** (atau Berat) untuk memotong sisa gerakannya.
-- **Input buffer ±6 frame**: tombol yang ditekan sedikit lebih awal tetap tercatat (tidak berkurang selama hit-stop).
+- **Input buffer 6 frame**: tombol yang ditekan sedikit lebih awal tetap tercatat (jumlah frame bisa diubah di Panel Setel).
 - **Tangkis** (tahan): mengurangi kerusakan menjadi 10%. **Tepis**: tekan Tangkis tepat sebelum kena (±8 frame) → penyerang terhuyung sesaat. Menekan Tangkis berulang-ulang tidak bisa menepis.
 - **Bar Tenaga** (3 bar) terisi saat menyerang dan saat terkena. **Jurus** memakai 1 bar, **Pamungkas** 3 bar (adegan sinematik ±4 detik, latar menggelap).
 - **Serangan jarak jauh** gratis (dengan jeda): tekan Jurus sambil bergerak **menjauh**, atau tekan Jurus saat Tenaga kurang dari 1 bar.
-- Rasa pukulan: antisipasi singkat sebelum serangan, jejak senjata, hit-stop 4–5 frame (±67–83 ms), getaran kamera sesuai kekuatan, partikel benturan.
+
+### Rasa pukulan
+
+Semua nilai bawaan ada di **`src/combat/data/rasa-pukulan.json`**. Setiap serangan punya **kelas** (`ringan` / `berat` / `pamungkas`) di data karakter, dan kelas itulah yang menentukan rasanya:
+
+| | Ringan (Serang ×4, tendangan jatuh, serangan jarak jauh) | Berat (Berat, Panah Rasi) | Pamungkas |
+|---|---|---|---|
+| Hit-stop (waktu nyata) | **50 ms** | **90 ms** | **150 ms** pada pukulan akhir (35 ms untuk pukulan di tengah adegan) |
+| Ancang-ancang | – | pose ditahan 5 frame terakhir, bergetar, kilau di ujung senjata/kaki, bunyi tarikan | kilat layar + tenaga berkumpul ke tubuh ±0,4 dtk |
+| Reaksi lawan | **terhuyung** (bergoyang, kembali siaga) | **terpental** (terangkat sedikit, terseret dengan debu) | **terlempar** berputar → rebah → **bangun** |
+| Jejak senjata | redup, singkat | terang, bertahan 6 frame | – |
+| Percikan & cincin kejut | percikan kecil searah pukulan | percikan 1,7×, cincin kejut | percikan 2,6×, cincin kejut besar |
+| Kamera | getaran kecil | getaran sedang + sentakan searah pukulan + sentakan zoom | getaran kuat + sentakan besar |
+
+- Tangkis: hit-stop 35 ms. Tepis: 130 ms.
+- **Gerak lambat**: pukulan KO sebuah ronde → 0,55× selama 0,6 dtk; **pukulan penentu kemenangan** (juga KO lawan latihan) → 0,3× selama 1,3 dtk dengan kamera mendekat ke yang kalah.
+- Hit-stop dihitung dalam milidetik waktu nyata, jadi 50/90/150 ms tetap tepat walau fps naik-turun. Selama hit-stop input buffer tidak berkurang.
+
+### Panel Setel
+
+Tombol kecil **Setel** di pojok kanan atas (keyboard: **T**) membuka panel penggeser untuk mencoba rasa pukulan langsung di HP:
+
+| Penggeser | Bawaan | Rentang |
+|---|---|---|
+| Hit-stop ringan / berat / pamungkas | 50 / 90 / 150 ms | 0–150 / 0–200 / 0–300 ms |
+| Kekuatan getaran (pengali semua getaran & sentakan kamera) | 1,00× | 0–2× |
+| Kecepatan serangan (pengali frame awal/aktif/pulih semua serangan) | 1,00× | 0,6–1,6× |
+| Buffer input | 6 frame | 0–12 frame |
+
+- Perubahan langsung berlaku dan tersimpan **di perangkat itu saja**. **Bawaan** mengembalikan nilai dari file data.
+- Selama panel terbuka, laga Lawan CPU / Latihan berhenti sementara; di mode Tonton laga tetap berjalan agar perubahan bisa langsung dilihat.
+- **Salin Nilai** menyalin semua nilai sebagai teks (ringkasan + satu baris `JSON rasa-pukulan: {...}`). Bila HP menolak menyalin otomatis, teks tampil di bawah tombol — tekan lama lalu Salin. Tempel teks itu di sesi berikutnya agar nilainya ditulis ke `rasa-pukulan.json`.
 
 ### Pendekar
 | Pendekar | Senjata & ilmu | Jurus (1 bar) | Jarak jauh | Pamungkas (3 bar) |
@@ -51,6 +82,7 @@ Duel 1 lawan 1 di arena bebas gerak dengan kamera yang mengunci kedua petarung, 
 | Jeda | ❚❚ | Esc / P |
 | Penghitung FPS | **FPS** | F |
 | Ganti gaya tampilan | **Gaya 1/2/3** | V (atau URL `?gaya=N`) |
+| Panel Setel (rasa pukulan) | **Setel** | T |
 
 ## Gaya visual (Gaya 1 / 2 / 3)
 
@@ -103,8 +135,9 @@ Bila ingin memakai berkas **CC0**, letakkan di `assets/audio/`, daftarkan di `as
 ## Menyeimbangkan serangan
 
 Semua data serangan ada di JSON, tidak perlu menyentuh kode:
-- `src/combat/data/raka.json`, `src/combat/data/sekar.json` — kerusakan, frame awal/aktif/pulih, hitbox (`offset` [kanan, atas, depan] + `radius`), reaksi (`stagger` / `knockback` / `launch`), hit-stop, getaran, Tenaga, cancel.
-- `src/combat/data/common.json` — Tenaga, jendela Tepis, input buffer, skala kombo, gravitasi, lama ronde.
+- `src/combat/data/raka.json`, `src/combat/data/sekar.json` — kerusakan, frame awal/aktif/pulih, hitbox (`offset` [kanan, atas, depan] + `radius`), **kelas** (`ringan` / `berat` / `pamungkas`), `antisipasi`, dorongan, lama terhuyung, Tenaga, cancel.
+- `src/combat/data/common.json` — Tenaga, jendela Tepis, skala kombo, gravitasi, lama ronde.
+- `src/combat/data/rasa-pukulan.json` — rasa pukulan per kelas: hit-stop, getaran & sentakan kamera, kecepatan serangan, input buffer, reaksi, ancang-ancang, jejak, percikan, cincin kejut, gerak lambat (lihat [Rasa pukulan](#rasa-pukulan)).
 
 ## Pengembangan
 
@@ -115,15 +148,15 @@ npm run build        # hasil di dist/
 npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, satu ronde CPU vs CPU
 ```
 
-`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, rantai 4 pukulan dengan reaksi berbeda, input buffer, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik, Panah Rasi 3 panah, dan satu ronde CPU vs CPU sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`.
+`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, rantai 4 pukulan (terhuyung, hit-stop 50 ms), serangan berat (ancang-ancang, 90 ms, terpental), input buffer (dan penggeser buffer 0/6 frame), penggeser kecepatan serangan, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik (150 ms, terlempar → rebah → bangun), hit-stop nyata 50/90/150 ms ≈ 3/6/9 frame, gerak lambat pukulan penentu, Panel Setel (laga berhenti, Salin Nilai, Bawaan), Panah Rasi 3 panah, dan satu ronde CPU vs CPU sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`.
 
 ### Struktur
 
 ```
 src/core        mesin, loop 60 Hz, kamera, input (buffer), tabrakan, arena, gaya, fps/kualitas
-src/combat      petarung, sistem serangan, proyektil, Pamungkas, CPU, data/*.json
+src/combat      petarung, sistem serangan, proyektil, Pamungkas, CPU, tuning.js (nilai rasa pukulan), data/*.json
 src/characters  definisi Raka & Sekar, palet, rig placeholder, animator pose, pemuat model GLTF
-src/ui          layar menu, HUD, kontrol sentuh, CSS
+src/ui          layar menu, HUD, kontrol sentuh, Panel Setel, CSS
 src/fx          cel-shading & garis tepi, partikel instanced, jejak senjata, efek, audio
 assets/         disajikan apa adanya: models.config.json, models/, audio/
 ```
@@ -138,6 +171,6 @@ Proyek sudah siap dibungkus **Capacitor**: bangun dengan `VITE_BASE=./ npm run b
 
 ## Status
 
-**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading + garis tepi inverted hull, 3 gaya visual dari satu file konfigurasi, rasa pukulan, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
+**Sudah jadi (Tahap 1 + poles Tahap 2):** 2 pendekar, 1 arena (Hutan Bambu Senja), seluruh sistem pertarungan, kontrol sentuh & keyboard, CPU 3 tingkat, mode Latihan & Tonton, layar judul/pilih/arena/hasil/jeda, cel-shading + garis tepi inverted hull, 3 gaya visual dari satu file konfigurasi, rasa pukulan per kelas (hit-stop 50/90/150 ms, ancang-ancang, reaksi terhuyung/terpental/terlempar, gerak lambat) + Panel Setel, kamera halus anti-tembus, FPS & kualitas adaptif, audio prosedural, uji e2e, GitHub Pages.
 
 **Belum:** Bara Geni & Nyi Kabut, arena Dermaga Malam, model 3D asli (masih placeholder karena `assets/` kosong), audio CC0, mode 2 pemain, pembungkus Android.
