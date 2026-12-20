@@ -29,13 +29,13 @@ export class CpuController {
     const tx = dx / dist, tz = dz / dist;
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
-    const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.move?.startup ?? 0)) || opp.state === 'ultimate';
+    const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
     if (oppAttacking && this.seenAttackFrame !== opp.buffer.frame - opp.stateFrame) {
       this.seenAttackFrame = opp.buffer.frame - opp.stateFrame;
       const willBlock = r() < p.block && dist < 4.5;
       const willParry = willBlock && r() < p.parry;
       const delay = Math.max(1, Math.round(p.reaction * (0.7 + r() * 0.6)));
-      this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: opp.move?.startup ?? 10 });
+      this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: opp.ph?.st ?? 10 });
     }
     // Serangan jarak jauh lawan
     if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1 && r() < p.block * 0.8) {
@@ -67,7 +67,7 @@ export class CpuController {
     if (!me.actionable) return out;
 
     // Hukum lawan yang terhuyung/meleset.
-    const oppVulnerable = opp.state === 'parried' || (opp.state === 'attack' && opp.stateFrame > (opp.move?.startup ?? 0) + (opp.move?.active ?? 0) && !opp.hitConfirmed);
+    const oppVulnerable = opp.state === 'parried' || (opp.state === 'attack' && opp.stateFrame > (opp.ph?.st ?? 0) + (opp.ph?.ac ?? 0) && !opp.hitConfirmed);
     if (oppVulnerable && dist < 2.2 && r() < p.whiffPunish) { out.pressed.push(r() < 0.5 ? 'heavy' : 'light'); return out; }
 
     // Pamungkas

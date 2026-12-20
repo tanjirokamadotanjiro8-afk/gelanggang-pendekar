@@ -2,8 +2,9 @@
 // dan bergetar sesuai kekuatan pukulan (model "trauma").
 import * as THREE from 'three';
 import { segmentVsCylinders } from './collision.js';
+import { feel } from '../combat/tuning.js';
 
-const _mid = new THREE.Vector3(), _desired = new THREE.Vector3(), _look = new THREE.Vector3();
+const _mid = new THREE.Vector3(), _desired = new THREE.Vector3(), _look = new THREE.Vector3(), _tmp = new THREE.Vector3();
 
 export class DuelCamera {
   constructor(aspect) {
@@ -19,9 +20,17 @@ export class DuelCamera {
     this.time = 0;
     this.cinematic = null;
     this.colliders = [];
+    this.kickOff = new THREE.Vector3();   // sentakan searah pukulan
+    this.fovPunch = 0;                    // sentakan zoom (derajat)
+    this.baseFov = 48;
+    this.focus = null;                    // { f, zoom } saat gerak lambat pukulan penentu
   }
 
+  /** Getaran 'trauma' (0–1). Besar simpangan dikali getaran.kekuatan dari rasa-pukulan.json / Panel Setel. */
   shake(amount) { this.trauma = Math.min(1, this.trauma + amount); }
+  /** Sentakan kamera searah pukulan (dx,dz = arah pukulan di bidang XZ). */
+  kick(dx, dz, amount) { if (amount > 0) this.kickOff.set(this.kickOff.x + dx * amount, this.kickOff.y - amount * 0.25, this.kickOff.z + dz * amount); }
+  fovKick(deg) { if (deg > 0) this.fovPunch = Math.max(this.fovPunch, deg); }
 
   snap(f1, f2) { this.update(1, f1, f2, true); }
 
@@ -48,7 +57,8 @@ export class DuelCamera {
       const cx = this.pos.x - _mid.x, cz = this.pos.z - _mid.z;
       if (px * cx + pz * cz < 0) { px = -px; pz = -pz; }
       // Zoom halus mengikuti jarak petarung.
-      const targetDist = THREE.MathUtils.clamp(3.6 + sep * 0.9, 5.0, 14.5);
+      let targetDist = THREE.MathUtils.clamp(3.6 + sep * 0.9, 5.0, 14.5);
+      if (this.focus) targetDist *= this.focus.zoom;
       this.dist += (targetDist - this.dist) * k(2.6);
       const height = 1.6 + this.dist * 0.15;
       // Sedikit di belakang pemain 1 (sudut 3/4) agar arah depan terasa.
@@ -58,6 +68,8 @@ export class DuelCamera {
         _mid.z + pz * this.dist - az * this.dist * 0.22
       );
       _look.set(_mid.x, 1.05 + Math.max(f1.pos.y, f2.pos.y) * 0.35, _mid.z);
+      // Gerak lambat pukulan penentu: pandangan condong ke petarung yang kalah.
+      if (this.focus) { const p = this.focus.f.pos; _look.lerp(_tmp.set(p.x, 0.9 + p.y * 0.6, p.z), 0.45); }
 
       // Tidak menembus objek: tarik kamera ke depan rintangan, lepas perlahan.
       const t = segmentVsCylinders(_look, _desired, this.colliders, 0.35);
@@ -73,15 +85,22 @@ export class DuelCamera {
     }
     this.pos.y = Math.max(0.4, this.pos.y);
 
-    // Getaran
+    // Getaran (trauma²) × kekuatan, ditambah sentakan searah pukulan.
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
-    const s = this.trauma * this.trauma;
+    const amp = feel.getaran.kekuatan;
+    const s = this.trauma * this.trauma * amp;
     const tt = this.time * 60;
     const ox = (Math.sin(tt * 1.7) + Math.sin(tt * 3.1) * 0.5) * 0.22 * s;
     const oy = (Math.sin(tt * 2.3 + 1) + Math.sin(tt * 4.7) * 0.5) * 0.18 * s;
-    this.cam.position.set(this.pos.x + ox, this.pos.y + oy, this.pos.z);
+    this.kickOff.multiplyScalar(Math.exp(-dt * 11));
+    this.cam.position.set(this.pos.x + ox + this.kickOff.x * amp, this.pos.y + oy + this.kickOff.y * amp, this.pos.z + this.kickOff.z * amp);
     this.cam.lookAt(this.look);
     this.cam.rotation.z += Math.sin(tt * 1.3) * 0.03 * s;
+    // Sentakan zoom singkat pada pukulan berat & pamungkas.
+    this.fovPunch *= Math.exp(-dt * 9);
+    if (this.fovPunch < 0.01) this.fovPunch = 0;
+    const fov = this.baseFov - this.fovPunch * amp;
+    if (Math.abs(this.cam.fov - fov) > 1e-3) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }
 
   /** Arah maju/kanan kamera di bidang XZ untuk memetakan joystick. */

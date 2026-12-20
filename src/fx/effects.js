@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
+import { feel } from '../combat/tuning.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -79,12 +80,33 @@ export class Effects {
     g.on('hit', (e) => {
       const c = new THREE.Color(e.color);
       const s = e.strength;
-      const k = s === 'ultimate' ? 2.2 : s === 'heavy' ? 1.5 : 1;
-      this.add.burst(e.pos, this.n(14 * k), { speed: 7 * k, color: 0xfff4d0, life: 0.28, size: 0.16, drag: 4 });
+      const k = feel.percikan[e.kelas] ?? 1;   // banyak & cepatnya percikan menurut kelas
+      // Percikan searah pukulan (garis-garis pendek) + semburan bulat + kilat benturan.
+      const dx = e.dir?.x || 0, dz = e.dir?.z || 0;
+      for (let i = 0, n = this.n(10 * k); i < n; i++) {
+        const sp = (6 + Math.random() * 7) * Math.sqrt(k);
+        this.add.emit({ pos: e.pos, vel: { x: dx * sp + (Math.random() - 0.5) * 5, y: (Math.random() - 0.2) * 5, z: dz * sp + (Math.random() - 0.5) * 5 }, life: 0.16 + Math.random() * 0.1, size: 0.12, endSize: 0.02, color: 0xfff4d0, drag: 5 });
+      }
       this.add.burst(e.pos, this.n(8 * k), { speed: 4 * k, color: c, life: 0.4, size: 0.3, drag: 3 });
-      this.add.emit({ pos: e.pos, life: 0.12, size: 1.2 * k, endSize: 0.2, color: 0xffffff, alpha: 0.9 });
-      if (s !== 'light') this.ring(e.pos, c, { size: 2.2 * k, flat: false, life: 0.25 });
+      this.add.emit({ pos: e.pos, life: 0.12, size: 1.1 * k, endSize: 0.2, color: 0xffffff, alpha: 0.9 });
+      const ring = feel.cincinKejut[e.kelas] || 0;
+      if (ring > 0) this.ring(e.pos, c, { size: ring, flat: false, life: 0.25 });
+      if (e.reaction === 'knockback' || e.reaction === 'launch') {
+        const p = e.def.pos;
+        this.dust.burst({ x: p.x, y: 0.15, z: p.z }, this.n(6 * k), { speed: 2.5, spread: 1.4, color: 0xc8a070, life: 0.5, size: 0.3, endSize: 0.6, drag: 3, alpha: 0.55 });
+      }
       e.def.rig?.flash(s === 'light' ? 0.7 : 1);
+    });
+    // Antisipasi serangan berat: kilau di ujung senjata/kaki tepat sebelum memukul.
+    g.on('anticipate', (e) => {
+      const f = e.f, rig = f.rig;
+      const kick = f.def.kickTrail && f.def.kickTrail[e.id] && rig.footTip;
+      const obj = kick ? rig.footTip : rig.weaponTip;
+      if (!obj) return;
+      obj.getWorldPosition(_t);
+      this.add.emit({ pos: _t, life: 0.22, size: 1.0, endSize: 0.05, color: 0xffffff });
+      this.add.emit({ pos: _t, life: 0.3, size: 0.6, endSize: 0.1, color: f.palette.glow });
+      this.ring(_t, f.palette.glow, { size: feel.antisipasi.kilauCincin, flat: false, life: 0.14 });
     });
     g.on('block', (e) => {
       this.add.burst(e.pos, this.n(10), { speed: 5, color: 0xbfe6ff, life: 0.2, size: 0.12, drag: 5 });
@@ -109,7 +131,7 @@ export class Effects {
     g.on('land', (e) => {
       const p = e.f.pos;
       this.dust.burst({ x: p.x, y: 0.1, z: p.z }, this.n(e.hard ? 16 : 6), { speed: e.hard ? 3.5 : 2, spread: 1.4, color: 0xc8a070, life: 0.6, size: 0.3, endSize: 0.6, drag: 3, alpha: 0.6 });
-      if (e.hard) this.game.camera.shake(0.18);
+      if (e.hard) this.game.camera.shake(feel.getaran.jatuhKeras);
     });
     g.on('step', (e) => {
       if (!e.run || this.quality < 1) return;
@@ -123,7 +145,7 @@ export class Effects {
         this.ring(p, 0xe0a040, { size: 5.2, life: 0.4 });
         this.dust.burst({ x: p.x, y: 0.2, z: p.z }, this.n(24), { speed: 6, spread: 1.6, up: 2, color: 0x9c9a8e, life: 0.7, size: 0.18, gravity: 14, drag: 1 });
         this.add.burst({ x: p.x, y: 1, z: p.z }, this.n(14), { speed: 4, color: 0xe0a040, life: 0.4, size: 0.25 });
-        this.game.camera.shake(0.3);
+        this.game.camera.shake(feel.getaran.perisai);
       }
     });
   }
@@ -136,9 +158,12 @@ export class Effects {
       const tr = this.trails.get(f);
       const rig = f.rig;
       let active = false;
-      if (f.state === 'attack' && f.move?.trail) {
-        const fr = f.stateFrame, m = f.move;
-        active = fr >= m.startup - 2 && fr < m.startup + m.active + 3;
+      if (f.state === 'attack' && f.move?.trail && f.ph) {
+        // Jejak menurut kelas: berat lebih terang dan bertahan lebih lama setelah fase aktif.
+        const fr = f.stateFrame, ph = f.ph;
+        const J = feel.jejak[f.move.kelas] || feel.jejak.ringan;
+        active = fr >= ph.st - 2 && fr < ph.st + ph.ac + J.sisaFrame;
+        tr?.setIntensity(J.terang);
       }
       const kick = f.def.kickTrail && f.def.kickTrail[f.moveId] && rig.footTip;
       const tipObj = kick ? rig.footTip : rig.weaponTip;
@@ -146,6 +171,10 @@ export class Effects {
       if (tr && tipObj && baseObj) {
         tipObj.getWorldPosition(_t); baseObj.getWorldPosition(_b);
         tr.update(_t, _b, active);
+      }
+      // Debu terseret saat terpental.
+      if (f.state === 'knockback' && feel.terpental.debu && Math.hypot(f.vel.x, f.vel.z) > 1.5 && Math.random() < 0.6 * (this.quality + 1) / 3) {
+        this.dust.emit({ pos: { x: f.pos.x + (Math.random() - 0.5) * 0.3, y: 0.08, z: f.pos.z + (Math.random() - 0.5) * 0.3 }, vel: { x: -f.vel.x * 0.1, y: 0.8, z: -f.vel.z * 0.1 }, life: 0.5, size: 0.22, endSize: 0.55, color: 0xc8a070, alpha: 0.5, drag: 2 });
       }
       // Perisai Cadas
       const sh = this.shields.get(f);
@@ -192,6 +221,18 @@ export class Effects {
 
     this.add.update(dt);
     this.dust.update(dt);
+  }
+
+  /** Antisipasi Pamungkas: tenaga berkumpul ke dada pendekar (t = 0→1). */
+  gather(f, t) {
+    const n = this.n(4);
+    for (let i = 0; i < n; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      const r = 2.4 * (1 - t * 0.5);
+      const ox = Math.sin(ph) * Math.cos(th) * r, oy = Math.cos(ph) * r * 0.7, oz = Math.sin(ph) * Math.sin(th) * r;
+      const life = 0.28;
+      this.add.emit({ pos: { x: f.pos.x + ox, y: f.pos.y + 1.1 + oy, z: f.pos.z + oz }, vel: { x: -ox / life, y: -oy / life, z: -oz / life }, life, size: 0.22, endSize: 0.05, color: i % 2 ? 0xffffff : f.palette.glow });
+    }
   }
 
   /** Satu lapis gempa: lingkaran duri batu di sekitar pusat. */

@@ -146,6 +146,20 @@ export class AudioEngine {
     src.start(t, Math.random() * 0.5); src.stop(t + dur * 1.4);
   }
 
+  /** Ancang-ancang serangan berat: tarikan napas/desir naik singkat. */
+  charge(id) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, c = this.ctx, v = vary(0.05);
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(300 * v, t);
+    f.frequency.exponentialRampToValueAtTime(1400 * v, t + 0.1);
+    const g = c.createGain(); this._env(g, t, 0.07, 0.16, 0.05);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.2);
+    this._tone(t, { freq: (id === 'sekar' ? 660 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
+  }
+
   block() {
     if (!this.ok) return;
     if (this._sample('block')) return;

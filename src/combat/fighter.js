@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import common from './data/common.json';
 import { InputBuffer } from '../core/input.js';
+import { feel, phaseFrames } from './tuning.js';
 
 export const DT = 1 / 60;
 const G = common.gravity;
@@ -18,7 +19,7 @@ export class Fighter {
     this.stats = def.data.stats;
     this.moves = def.data.moves;
     this.maxHp = this.stats.hp;
-    this.buffer = new InputBuffer(common.inputBufferFrames);
+    this.buffer = new InputBuffer(feel.bufferFrame);
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.meter = 0;
@@ -32,7 +33,8 @@ export class Fighter {
     this.hp = this.maxHp;
     this.state = 'idle';
     this.stateFrame = 0;
-    this.move = null; this.moveId = null;
+    this.move = null; this.moveId = null; this.ph = null;
+    this.stunTotal = 0;
     this.hitDone = false; this.hitConfirmed = false;
     this.stun = 0;
     this.armorFrames = 0;
@@ -84,6 +86,7 @@ export class Fighter {
    * @param opp Fighter lawan
    */
   tick(inp, opp) {
+    this.buffer.window = feel.bufferFrame; // dapat diubah langsung dari Panel Setel
     this.buffer.tick();
     for (const a of inp.pressed) {
       if (a === 'block') { this.prevBlockPress = this.blockPressFrame; this.blockPressFrame = this.buffer.frame; }
@@ -133,10 +136,10 @@ export class Fighter {
         break;
       case 'knockdown':
         this._friction(10);
-        if (this.stateFrame >= common.launch.knockdownFrames) this.setState('getup');
+        if (this.stateFrame >= feel.terlempar.rebahFrame) this.setState('getup');
         break;
       case 'getup':
-        if (this.stateFrame >= common.launch.getupFrames) this.setState('idle');
+        if (this.stateFrame >= feel.terlempar.bangunFrame) this.setState('idle');
         break;
       case 'ko':
         this._friction(10);
@@ -232,6 +235,7 @@ export class Fighter {
   startMove(id, opp) {
     const m = this.moves[id];
     this.move = m; this.moveId = id;
+    this.ph = phaseFrames(m);
     this.hitDone = false; this.hitConfirmed = false;
     this.setState(id === 'ultimate' ? 'ultimate' : 'attack');
     // Arahkan otomatis ke lawan pada awal serangan (bantuan bidik ringan).
@@ -241,18 +245,34 @@ export class Fighter {
     this.game.emit('moveStart', { f: this, id, move: m });
   }
 
+  /** Jumlah frame ancang-ancang yang ditahan (serangan berat), 0 bila tidak ada. */
+  get holdFrames() {
+    if (this.state !== 'attack' || !this.move?.antisipasi || !this.ph) return 0;
+    return Math.max(0, Math.min(feel.antisipasi.tahanFrame, this.ph.st - 3));
+  }
+
+  /** Sedang menahan ancang-ancang (untuk getar & kilau). */
+  get anticipating() {
+    const h = this.holdFrames;
+    return h > 0 && this.stateFrame >= this.ph.st - h && this.stateFrame < this.ph.st;
+  }
+
   _attack(inp, opp) {
     const m = this.move, f = this.stateFrame;
-    const st = m.startup, ac = m.active, rc = m.recovery;
+    const { st, ac, rc, speed } = this.ph;
     const fwd = this.forward(_v);
 
     if (this.grounded) {
       if (f < st + ac && m.lunge) {
         const close = this.toOpp.dist < 1.05;
-        const k = close ? 0 : m.lunge * (f < st ? 0.35 : 1.0);
+        // Kecepatan serangan memendekkan frame; laju maju dikali agar jaraknya tetap.
+        const k = close ? 0 : m.lunge * speed * (f < st ? 0.35 : 1.0);
         this.vel.x = fwd.x * k; this.vel.z = fwd.z * k;
       } else this._friction(20);
     }
+
+    const hold = this.holdFrames;
+    if (hold && f === st - hold) this.game.emit('anticipate', { f: this, id: this.moveId, move: m });
 
     if (f === st) {
       this.game.emit('active', { f: this, id: this.moveId, move: m });
@@ -272,26 +292,28 @@ export class Fighter {
   }
 
   /** Dipanggil sistem pertarungan saat terkena serangan. */
-  applyReaction(h, dirX, dirZ) {
+  /** reaction = 'stagger' (terhuyung) | 'knockback' (terpental) | 'launch' (terlempar), ditentukan dari kelas serangan. */
+  applyReaction(h, reaction, dirX, dirZ) {
     const airborne = this.pos.y > 0.05 || this.state === 'launch';
-    const cl = common.launch;
+    const cl = feel.terlempar;
+    this.lastReaction = reaction;
     if (this.hp <= 0) {
-      this.vel.set(dirX * cl.awaySpeed, cl.upSpeed * 0.9, dirZ * cl.awaySpeed);
+      this.vel.set(dirX * cl.jauh, cl.naik * 0.9, dirZ * cl.jauh);
       this.setState('koAir');
       return;
     }
-    if (h.reaction === 'launch' || (airborne && h.reaction !== 'launch')) {
-      const up = h.reaction === 'launch' ? cl.upSpeed : cl.juggleUpSpeed;
-      this.vel.set(dirX * (h.push || cl.awaySpeed), up, dirZ * (h.push || cl.awaySpeed));
+    if (reaction === 'launch' || airborne) {
+      const up = reaction === 'launch' ? cl.naik : cl.naikJuggle;
+      this.vel.set(dirX * (h.push || cl.jauh), up, dirZ * (h.push || cl.jauh));
       this.pos.y = Math.max(this.pos.y, 0.05);
       this.setState('launch');
       return;
     }
     this.stun = h.hitstun;
+    this.stunTotal = h.hitstun;
     const w = 1 / this.stats.weight;
     this.vel.x = dirX * h.push * w * 1.6; this.vel.z = dirZ * h.push * w * 1.6;
-    this.setState(h.reaction === 'knockback' ? 'knockback' : 'stagger');
-    // stagger dimulai ulang agar animasi menyentak
+    this.setState(reaction === 'knockback' ? 'knockback' : 'stagger'); // dimulai ulang agar animasi menyentak
   }
 
   _physics() {

@@ -20,6 +20,7 @@ export class Hud {
       </div>
       <div class="combo left c1"></div><div class="combo right c2"></div>
       <div class="vignette"></div>
+      <div class="flash"></div>
       <div class="ultname"></div>
       <div class="banner"></div>
       <div class="training" style="display:none"></div>
@@ -30,6 +31,7 @@ export class Hud {
     this.banner = q('.banner');
     this.ult = q('.ultname');
     this.vig = q('.vignette');
+    this.flashEl = q('.flash');
     this.trainingEl = q('.training');
     this.dmgLayer = q('.dmglayer');
     this.side = [
@@ -105,6 +107,16 @@ export class Hud {
     if (on) { this.ult.innerHTML = `${name.toUpperCase()}<small>PAMUNGKAS · ${who}</small>`; }
     this.ult.classList.toggle('show', on);
     this.vig.classList.toggle('show', on);
+  }
+
+  /** Kilat layar singkat (antisipasi Pamungkas). */
+  flash(opacity = 0.8) {
+    const el = this.flashEl;
+    el.style.transition = 'none';
+    el.style.opacity = String(opacity);
+    void el.offsetWidth;
+    el.style.transition = 'opacity .35s ease-out';
+    el.style.opacity = '0';
   }
 
   damageNumber(pos, camera, text, cls = '') {

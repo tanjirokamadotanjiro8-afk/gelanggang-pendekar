@@ -15,6 +15,7 @@ import { CpuController } from '../combat/ai.js';
 import { getChar } from '../characters/roster.js';
 import { PALETTES, mirrorPalette } from '../characters/palette.js';
 import { createRig, getModelConfig } from '../characters/modelLoader.js';
+import { feel } from '../combat/tuning.js';
 import { Effects } from '../fx/effects.js';
 import { audio } from '../fx/audio.js';
 import { Hud } from '../ui/hud.js';
@@ -22,6 +23,7 @@ import { Screens } from '../ui/screens.js';
 import { TouchControls, isTouchDevice } from '../ui/touch.js';
 
 const STEP = 1 / 60;
+const STEP_MS = 1000 / 60;
 const params = new URLSearchParams(location.search);
 
 export class Game {
@@ -55,7 +57,8 @@ export class Game {
 
     this.mode = 'menu';
     this.paused = false;
-    this.hitstop = 0;
+    this.hitstopMs = 0;   // hit-stop dalam milidetik waktu nyata (nilai dari rasa-pukulan.json / Panel Setel)
+    this.slow = null;     // gerak lambat setelah pukulan KO
     this.ultimate = null;
     this.f1 = null; this.f2 = null;
     this.acc = 0;
@@ -67,7 +70,7 @@ export class Game {
     this._bindEvents();
     addEventListener('resize', () => this._resize());
     this._resize();
-    this.stats = { hits: 0, blocks: 0, parries: 0, ultimates: 0, cancels: 0, jurus: 0, ranged: 0 };
+    this.stats = { hits: 0, blocks: 0, parries: 0, ultimates: 0, cancels: 0, jurus: 0, ranged: 0, slowmo: 0, decisive: 0 };
     window.__game = this;
   }
 
@@ -90,10 +93,10 @@ export class Game {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
       else if (m.type === 'shield') audio.jurus(e.f.def.id);
-      else audio.whoosh(m.reaction === 'knockback' ? 'heavy' : 'light');
+      else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light');
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.id); });
-    this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.id); this.hud.showUltimate(e.name, e.f.def.name, true); });
+    this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.id); this.hud.flash(0.85); this.hud.showUltimate(e.name, e.f.def.name, true); });
     this.on('ultimateEnd', () => this.hud.showUltimate('', '', false));
     this.on('quake', (e) => audio.quake(e.layer));
     this.on('starImpact', (e) => audio.star(e.last));
@@ -103,7 +106,17 @@ export class Game {
     this.on('ultimateStart', () => this.stats.ultimates++);
     this.on('cancel', () => this.stats.cancels++);
     this.on('moveStart', (e) => { if (e.id === 'jurus') this.stats.jurus++; if (e.id === 'ranged') this.stats.ranged++; });
-    this.on('ko', () => { if (!this.koPending && this.roundState === 'fight') this.koPending = true; });
+    this.on('anticipate', (e) => audio.charge(e.f.def.id));
+    this.on('ko', (e) => {
+      if (this.roundState !== 'fight' || this.koPending) return;
+      this.koPending = true;
+      // Pukulan penentu kemenangan (atau KO lawan latihan) → gerak lambat lebih dalam + kamera mendekat.
+      const decisive = this.training || this.wins[e.att.slot] + 1 >= this.roundsToWin;
+      this.startSlowmo(decisive ? feel.gerakLambat.penentu : feel.gerakLambat.ronde, e.def);
+      this.stats.slowmo++;
+      if (decisive) this.stats.decisive++;
+      this.emit('decisive', { decisive, att: e.att, def: e.def });
+    });
   }
 
   _toolbar() {
@@ -150,8 +163,28 @@ export class Game {
     this.renderer.setSize(w, h, false);
     this.camera.cam.aspect = w / h;
     // Layar sempit (potret/kecil) → FOV sedikit lebih lebar agar kedua petarung terlihat.
-    this.camera.cam.fov = w / h < 1.3 ? 62 : 48;
+    this.camera.baseFov = w / h < 1.3 ? 62 : 48;
+    this.camera.cam.fov = this.camera.baseFov - this.camera.fovPunch;
     this.camera.cam.updateProjectionMatrix();
+  }
+
+  /** Hit-stop: semua logika berhenti selama ms (waktu nyata). Yang terpanjang menang. */
+  addHitstop(ms) { this.hitstopMs = Math.max(this.hitstopMs, ms || 0); }
+
+  /** Gerak lambat { skala, ms, zoom } dengan kamera condong ke `focus`. Dimulai setelah hit-stop selesai. */
+  startSlowmo(cfg, focus) {
+    this.slow = { scale: cfg.skala, remain: cfg.ms, total: cfg.ms };
+    this.camera.focus = focus ? { f: focus, zoom: cfg.zoom ?? 1 } : null;
+  }
+
+  _slowScale(ms) {
+    const s = this.slow;
+    if (!s) return 1;
+    s.remain -= ms;
+    if (s.remain <= 0) { this.slow = null; this.camera.focus = null; return 1; }
+    const t = s.remain / s.total;              // 1 → 0
+    const k = t > 0.35 ? 1 : t / 0.35;         // kembali normal perlahan di 35% terakhir
+    return 1 + (s.scale - 1) * k;
   }
 
   start() {
@@ -272,8 +305,9 @@ export class Game {
     this.camera.snap(this.f1, this.f2);
     this.timeLeft = common.roundSeconds;
     this.koPending = false;
-    this.hitstop = 0;
-    this.slowmo = 0;
+    this.hitstopMs = 0;
+    this.slow = null;
+    this.camera.focus = null;
     if (this.training) { this.roundState = 'fight'; this.hud.showBanner('Latihan', 50); return; }
     this.roundState = 'intro';
     this.stateT = 0;
@@ -282,6 +316,9 @@ export class Game {
   }
 
   startUltimate(att, def) { this.ultimate = new UltimateScene(this, att, def); }
+
+  /** Logika laga berhenti (layar jeda). */
+  get halted() { return this.paused; }
 
   togglePause() {
     if (this.mode !== 'fight' || this.result) return;
@@ -307,10 +344,8 @@ export class Game {
 
   /** Satu langkah logika 60 Hz. */
   step() {
-    if (this.mode !== 'fight' || this.paused) return;
-    if (this.hitstop > 0) { this.hitstop--; return; }
+    if (this.mode !== 'fight' || this.halted) return;
     if (this.ultimate) { this.ultimate.tick(); return; }
-    if (this.slowmo > 0) { this.slowmo--; if (this.slowmo % 2 === 1) return; }
 
     const f1 = this.f1, f2 = this.f2;
     const canAct = this.roundState === 'fight';
@@ -330,7 +365,7 @@ export class Game {
     for (const f of [f1, f2]) {
       pushOutOfStatic(f.pos, 0.45, this.arena.solid);
       if (clampToArena(f.pos, this.arena.radius) && (f.state === 'knockback' || f.state === 'launch')) {
-        if (Math.hypot(f.vel.x, f.vel.z) > 4) { this.camera.shake(0.2); this.emit('land', { f, hard: false }); }
+        if (Math.hypot(f.vel.x, f.vel.z) > 4) { this.camera.shake(feel.getaran.dinding); this.emit('land', { f, hard: false }); }
         f.vel.x *= 0.3; f.vel.z *= 0.3;
       }
     }
@@ -349,7 +384,7 @@ export class Game {
       if (f1.hp < f1.maxHp && f1.actionable) f1.hp = Math.min(f1.maxHp, f1.hp + 5);
       if (this.stateT % 6 === 0) this.hud.training(`LATIHAN — kombo terakhir: <b>${f2.lastCombo || 0}</b> pukulan, <b>${f2.lastComboDmg || 0}</b> kerusakan · Tenaga terisi bila diam`);
       if (f2.comboCount > 0) { f2.lastCombo = f2.comboCount; f2.lastComboDmg = f2.comboDamage; }
-      if (this.koPending) { this.koPending = false; }
+      if (this.koPending && !this.slow && this.hitstopMs <= 0) { this.koPending = false; }
       return;
     }
     if (this.roundState === 'intro') {
@@ -362,7 +397,6 @@ export class Game {
         this.roundState = 'ko';
         this.stateT = 0;
         const ko = this.koPending;
-        this.slowmo = ko ? 70 : 0;
         let winner = f1.hp > f2.hp ? 0 : f2.hp > f1.hp ? 1 : -1;
         this.roundWinner = winner;
         if (winner >= 0) this.wins[winner]++;
@@ -409,15 +443,29 @@ export class Game {
 
   /** Satu frame render. */
   frame(dt) {
-    // Logika langkah tetap; pada mode uji 'speed' beberapa langkah per frame.
-    if (this.mode === 'fight') {
-      this.acc += dt * this.speed;
+    // Logika langkah tetap 60 Hz. Hit-stop memakan waktu nyata lebih dulu (tepat sesuai ms),
+    // sisanya menjadi waktu game (dikali skala gerak lambat). Mode uji 'speed' mempercepat semuanya.
+    let ts = this.slow ? this._slowScale(0) : 1;
+    if (this.mode === 'fight' && !this.halted) {
+      let ms = dt * 1000 * this.speed;
+      if (this.hitstopMs > 0) { const use = Math.min(ms, this.hitstopMs); this.hitstopMs -= use; ms -= use; }
+      ts = this._slowScale(ms);
+      this.acc += ms * ts;
       let n = 0;
-      while (this.acc >= STEP && n < 6 * this.speed) { this.step(); this.acc -= STEP; n++; }
-      if (n >= 6 * this.speed) this.acc = 0;
-    } else {
+      const max = 6 * this.speed;
+      while (this.acc >= STEP_MS && n < max) {
+        this.step();
+        this.acc -= STEP_MS;
+        n++;
+        // Hit-stop yang baru terjadi menelan sisa waktu frame ini.
+        if (this.hitstopMs > 0) { const use = Math.min(this.acc, this.hitstopMs); this.hitstopMs -= use; this.acc -= use; }
+      }
+      if (n >= max) this.acc = 0;
+    } else if (this.mode !== 'fight') {
       this._menuTick(dt);
     }
+    const frozen = this.hitstopMs > 0 && this.mode === 'fight';
+    const animDt = this.halted ? 0 : dt * ts;
 
     const f1 = this.f1, f2 = this.f2;
     if (f1) {
@@ -425,12 +473,17 @@ export class Game {
         const r = f.rig;
         r.root.position.copy(f.pos);
         r.root.rotation.y = f.yaw;
-        // Getar petarung yang terkena saat hit-stop.
-        if (this.hitstop > 0 && f.comboCount > 0 && f.inHitstun) {
-          r.root.position.x += (Math.random() - 0.5) * 0.08;
-          r.root.position.z += (Math.random() - 0.5) * 0.08;
+        // Getar petarung yang terkena saat hit-stop; getar kecil saat menahan ancang-ancang.
+        if (frozen && f.comboCount > 0 && (f.inHitstun || f.state === 'koAir')) {
+          const a = feel.beku.getarKena;
+          r.root.position.x += (Math.random() - 0.5) * a;
+          r.root.position.z += (Math.random() - 0.5) * a;
+        } else if (!this.halted && f.anticipating) {
+          const a = feel.antisipasi.getarTahan;
+          r.root.position.x += (Math.random() - 0.5) * a;
+          r.root.position.z += (Math.random() - 0.5) * a;
         }
-        r.updateFromFighter(this.hitstop > 0 ? dt * 0.15 : dt, f);
+        r.updateFromFighter(frozen ? animDt * feel.beku.animasi : animDt, f);
       }
       if (this.mode === 'fight') {
         this.camera.update(dt, f1, f2);
@@ -438,9 +491,9 @@ export class Game {
         this.touch.setUltimateReady(f1.meter >= 300 && !this.cpu1);
       }
     }
-    this.arena.update(dt);
-    this.projectiles.render(dt);
-    this.fx.update(dt);
+    this.arena.update(animDt);
+    this.projectiles.render(animDt);
+    this.fx.update(animDt);
     this.renderer.render(this.scene, this.camera.cam);
     const info = this.renderer.info.render;
     this.perf.frame(dt, `${info.calls} draw`);

@@ -1,5 +1,6 @@
 // Adegan Pamungkas sinematik (3–5 detik): kamera bergerak, latar menggelap, lalu kembali ke duel.
 import * as THREE from 'three';
+import { feel } from './tuning.js';
 
 const _v = new THREE.Vector3();
 
@@ -29,10 +30,12 @@ export class UltimateScene {
 
   get done() { return this.frame >= this.duration; }
 
+  /** Pukulan akhir = kelas 'pamungkas' (terlempar); pukulan di tengah adegan = 'pamungkasBeruntun' (menahan lawan). */
   _hitData(dmg, final) {
+    const m = this.m;
     return final
-      ? { damage: dmg, reaction: 'launch', push: 7, hitstun: 40, hitstop: 8, shake: 0.7, unblockable: true, meterGain: 0, strength: 'ultimate' }
-      : { damage: dmg, reaction: 'stagger', hitstun: 90, push: 0, hitstop: 2, shake: 0.22, unblockable: true, meterGain: 0, strength: 'heavy' };
+      ? { damage: dmg, kelas: 'pamungkas', push: m.finalPush, hitstun: m.finalHitstun, unblockable: true, meterGain: 0 }
+      : { damage: dmg, kelas: 'pamungkasBeruntun', push: 0, hitstun: m.holdHitstun, unblockable: true, meterGain: 0 };
   }
 
   _strike(dmg, final, pos) {
@@ -46,10 +49,12 @@ export class UltimateScene {
     const f = this.frame++;
     const att = this.att, g = this.game, m = this.m;
     att.ultPose = f < 45 ? 'windup' : 'strike';
-    if (f === 45) g.emit('ultimateRelease', { f: att });
+    // Antisipasi: tenaga berkumpul ke tubuh pendekar sebelum dilepaskan.
+    if (f < feel.antisipasi.pamungkasKumpulFrame) g.fx.gather(att, f / feel.antisipasi.pamungkasKumpulFrame);
+    if (f === 45) { g.emit('ultimateRelease', { f: att }); g.camera.shake(feel.getaran.pamungkasLepas); g.camera.fovKick(feel.getaran.fovKick.pamungkas); }
 
     if (this.kind === 'raka') {
-      if (f === 45) { g.fx.spikeLayer(att.pos.x, att.pos.z, 0.6, 8, 1.2); g.camera.shake(0.5); }
+      if (f === 45) g.fx.spikeLayer(att.pos.x, att.pos.z, 0.6, 8, 1.2);
       if (this.hit) {
         for (let i = 0; i < m.layers; i++) {
           if (f === m.firstLayerFrame + i * m.layerInterval) {
@@ -57,7 +62,7 @@ export class UltimateScene {
             g.fx.spikeLayer(att.pos.x, att.pos.z, rad, 8 + i, 1.2 + i * 0.25);
             g.fx.spikeLayer(this.def.pos.x, this.def.pos.z, 0.5 + (i % 2) * 0.4, 4, 1.1 + i * 0.2);
             g.emit('quake', { layer: i });
-            g.camera.shake(0.3 + i * 0.05);
+            g.camera.shake(feel.getaran.gempaLapis + i * 0.05);
             if (i < m.layers - 1) this._strike(m.layerDamage, false);
             else this._strike(m.layerDamage + m.finalDamage, true);
           }

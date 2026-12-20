@@ -1,11 +1,11 @@
 // Penyelesaian serangan: hitbox vs hurtbox, tangkis/tepis, kerusakan, Tenaga, hit-stop, getaran.
+// Hit-stop, getaran, dan reaksi ditentukan oleh KELAS serangan (ringan/berat/pamungkas) — nilai di data/rasa-pukulan.json.
 import * as THREE from 'three';
 import common from './data/common.json';
+import { feel, reactionFor, STRENGTH_OF } from './tuning.js';
 import { sphereCapsule } from '../core/collision.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _mid = new THREE.Vector3();
-
-export const STRENGTH = { stagger: 'light', knockback: 'heavy', launch: 'ultimate' };
 
 export class CombatSystem {
   constructor(game) { this.game = game; }
@@ -22,7 +22,7 @@ export class CombatSystem {
   }
 
   /**
-   * @param h data serangan (move atau projectile) dengan damage, reaction, hitstun, dsb.
+   * @param h data serangan (move atau projectile): damage, kelas, hitstun, push, dsb.
    * @returns 'hit' | 'block' | 'parry' | 'armor' | null
    */
   resolve(att, def, h, pos, isProjectile, dir) {
@@ -47,9 +47,9 @@ export class CombatSystem {
         def.meter = Math.min(common.meter.max, def.meter + common.meter.parryGain);
         if (!isProjectile) { att.stun = P.attackerStunFrames; att.vel.set(0, att.vel.y, 0); att.setState('parried'); }
         def.blockPressFrame = -999;
-        g.hitstop = Math.max(g.hitstop, P.hitstop);
+        g.addHitstop(feel.hitstopMs.tepis);
         g.emit('parry', { att, def, pos: pos.clone() });
-        g.camera.shake(0.25);
+        g.camera.shake(feel.getaran.tepis);
         return 'parry';
       }
       const chip = Math.round((h.damage || 0) * common.block.chipScale);
@@ -58,16 +58,18 @@ export class CombatSystem {
       def.vel.x = dx * (h.push || 1) * 0.9; def.vel.z = dz * (h.push || 1) * 0.9;
       def.setState('blockstun');
       att.meter = Math.min(common.meter.max, att.meter + (h.meterGain || 0) * common.meter.gainOnBlockMul);
-      g.hitstop = Math.max(g.hitstop, 3);
+      g.addHitstop(feel.hitstopMs.tangkis);
       g.emit('block', { att, def, pos: pos.clone(), h });
-      g.camera.shake((h.shake || 0.1) * 0.5);
+      g.camera.shake(feel.getaran.tangkis);
       return 'block';
     }
 
     // KENA
     const C = common.combo;
     const scale = Math.max(h.unblockable ? 0.85 : C.minScale, 1 - C.scalingPerHit * def.comboCount);
-    const armored = def.armorFrames > 0 && h.reaction !== 'launch';
+    const kelas = h.kelas || 'ringan';
+    const reaction = reactionFor(kelas);
+    const armored = def.armorFrames > 0 && reaction !== 'launch';
     const dmg = Math.max(1, Math.round((h.damage || 0) * scale * (armored ? (def.moves.jurus.armorDamageScale ?? 0.3) : 1)));
     def.hp = Math.max(0, def.hp - dmg);
     def.comboCount++;
@@ -76,17 +78,22 @@ export class CombatSystem {
     att.meter = Math.min(common.meter.max, att.meter + (h.meterGain || 0));
     def.meter = Math.min(common.meter.max, def.meter + dmg * common.meter.gainOnHitTakenPerDamage);
 
-    const strength = h.strength || STRENGTH[h.reaction] || 'light';
+    const strength = STRENGTH_OF[kelas] || 'light';
+    let stopMs, applied = reaction;
     if (armored && def.hp > 0) {
       g.emit('armorHit', { att, def, pos: pos.clone(), dmg });
-      g.hitstop = Math.max(g.hitstop, 3);
+      stopMs = feel.hitstopMs.ringan;
+      applied = 'armor'; // ditahan Perisai Cadas: tidak ada reaksi
     } else {
-      def.applyReaction(h, dx, dz);
-      g.hitstop = Math.max(g.hitstop, h.hitstop ?? 4);
+      def.applyReaction(h, reaction, dx, dz);
+      stopMs = feel.hitstopMs[kelas] ?? feel.hitstopMs.ringan;
     }
-    def.rigFlash = 1;
-    g.camera.shake(h.shake ?? (strength === 'heavy' ? 0.3 : 0.12));
-    g.emit('hit', { att, def, pos: pos.clone(), dmg, strength, reaction: h.reaction, isProjectile, combo: def.comboCount, color: att.palette.glow });
+    g.addHitstop(stopMs);
+    const G = feel.getaran;
+    g.camera.shake(G[kelas] ?? G.ringan);
+    g.camera.kick(dx, dz, G.dorongKamera[kelas] || 0);
+    g.camera.fovKick(G.fovKick[kelas] || 0);
+    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow });
     if (def.hp <= 0) g.emit('ko', { att, def });
     return armored ? 'armor' : 'hit';
   }

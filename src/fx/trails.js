@@ -16,9 +16,9 @@ export class WeaponTrail {
     geo.setIndex(idx);
     this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color(color) } },
+      uniforms: { uColor: { value: new THREE.Color(color) }, uI: { value: 1 } },
       vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 uColor; varying float vA; void main(){ gl_FragColor = vec4(mix(uColor, vec3(1.0), vA*0.5), vA*0.85); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uI; varying float vA; void main(){ gl_FragColor = vec4(mix(uColor, vec3(1.0), vA*0.5*uI), vA*0.85*uI); }',
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
@@ -27,6 +27,9 @@ export class WeaponTrail {
     scene.add(this.mesh);
     this.enabled = true;
   }
+
+  /** Kecerahan jejak (dari rasa-pukulan.json → jejak.<kelas>.terang). */
+  setIntensity(v) { this.mat.uniforms.uI.value = v; }
 
   /** Dipanggil tiap frame render. active = sedang mengayun. */
   update(tip, base, active) {

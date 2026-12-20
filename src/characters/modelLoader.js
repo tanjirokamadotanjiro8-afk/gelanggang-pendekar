@@ -179,7 +179,7 @@ class GltfRig {
     }
     // Animasi serangan disinkronkan dengan data frame (antisipasi/aktif/pulih) agar hitbox pas.
     if (act && f.state === 'attack' && f.move) {
-      const total = f.move.startup + f.move.active + f.move.recovery;
+      const total = f.ph ? f.ph.total : f.move.startup + f.move.active + f.move.recovery;
       act.paused = true;
       act.time = Math.min(1, f.stateFrame / total) * act.getClip().duration;
     } else if (act) act.paused = false;

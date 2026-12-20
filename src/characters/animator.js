@@ -1,5 +1,6 @@
 // Menghitung pose target dari keadaan petarung (untuk rig prosedural).
 import { lerpPose, ease } from './rig.js';
+import { feel } from '../combat/tuning.js';
 
 export function computePose(f, def, time) {
   const P = def.poses;
@@ -12,14 +13,21 @@ export function computePose(f, def, time) {
     const m = f.move;
     const a = def.anims[m.anim] || def.anims.light1;
     const base = f.grounded ? P.idle : P.jump;
-    const st = m.startup, ac = m.active, rc = m.recovery;
+    const { st, ac, rc } = f.ph || { st: m.startup, ac: m.active, rc: m.recovery };
     if (s === 'ultimate' && f.ultPose) {
       pose = f.ultPose === 'strike' ? a.strike : a.windup;
       sharp = f.ultPose === 'strike' ? 30 : 10;
     } else if (fr < st) {
       // Antisipasi: tarik ke belakang dengan perlambatan di akhir (terasa "mengumpulkan tenaga").
-      pose = lerpPose(base, a.windup, ease.out(Math.min(1, (fr + 1) / st)));
-      sharp = 26;
+      // Serangan berat mencapai ancang-ancang lebih awal lalu MENAHANNYA beberapa frame (tegang, bergetar).
+      const hold = f.holdFrames || 0;
+      const reach = Math.max(1, st - hold);
+      pose = lerpPose(base, a.windup, ease.out(Math.min(1, (fr + 1) / reach)));
+      if (hold && fr >= reach) {
+        const k = (fr - reach + 1) / hold;
+        pose = { ...pose, lean: (pose.lean ?? 0) - 0.07 * k, y: (pose.y ?? 0) - 0.04 * k };
+      }
+      sharp = hold ? 32 : 26;
     } else if (fr < st + ac) {
       pose = a.strike; sharp = 55;
     } else {
@@ -59,17 +67,36 @@ export function computePose(f, def, time) {
   } else if (s === 'block' || s === 'blockstun') {
     pose = P.block; sharp = s === 'blockstun' ? 40 : 28;
   } else if (s === 'stagger') {
-    pose = P.stagger; sharp = fr < 3 ? 60 : 12;
+    // TERHUYUNG: kepala tersentak, badan bergoyang mereda, lalu kembali berdiri.
+    const T = Math.max(1, f.stunTotal || 18);
+    const t = Math.min(1, fr / T);
+    const w = Math.sin(fr * 0.55) * feel.terhuyung.goyang * (1 - t);
+    pose = { ...P.stagger, twist: (P.stagger.twist ?? 0) + w, roll: w * 0.6, head: add(P.stagger.head, [w, w * 0.5, 0]) };
+    if (t > 0.7) pose = lerpPose(pose, P.idle, (t - 0.7) / 0.3);
+    sharp = fr < 3 ? 60 : 16;
   } else if (s === 'knockback') {
-    pose = P.knockback; sharp = fr < 3 ? 60 : 10;
+    // TERPENTAL: tubuh terangkat sesaat dan melengkung ke belakang, terseret, lalu terhuyung pulih.
+    const L = feel.terpental;
+    const lift = fr < L.angkatFrame ? Math.sin(Math.PI * fr / L.angkatFrame) * L.angkat : 0;
+    const t = Math.min(1, fr / Math.max(1, f.stunTotal || 30));
+    pose = { ...P.knockback, y: (P.knockback.y ?? 0) + lift, lean: (P.knockback.lean ?? 0) - lift * 0.7 };
+    if (t > 0.65) pose = lerpPose(pose, P.idle, (t - 0.65) / 0.35);
+    sharp = fr < 3 ? 60 : 16;
   } else if (s === 'parried') {
     pose = P.parried; sharp = 30;
   } else if (s === 'launch' || s === 'koAir') {
-    pose = P.launch; sharp = 18;
+    // TERLEMPAR: melayang sambil berputar ke belakang.
+    pose = { ...P.launch, lean: (P.launch.lean ?? 0) - Math.min(fr * feel.terlempar.putar, 0.8) }; sharp = 18;
   } else if (s === 'knockdown' || s === 'ko') {
-    pose = P.down; sharp = 14;
+    // Jatuh: memantul sekali (visual saja), lalu rebah.
+    const B = 10;
+    const bounce = fr < B ? Math.sin(Math.PI * fr / B) * feel.terlempar.pantulVisual : 0;
+    pose = { ...P.down, y: (P.down.y ?? 0) + bounce }; sharp = fr < B ? 30 : 14;
   } else if (s === 'getup') {
-    pose = fr < 10 ? P.getup : P.idle; sharp = 14;
+    // BANGUN: rebah → berlutut → berdiri.
+    const t = Math.min(1, fr / Math.max(1, feel.terlempar.bangunFrame));
+    pose = t < 0.45 ? lerpPose(P.down, P.getup, ease.out(t / 0.45)) : lerpPose(P.getup, P.idle, ease.inOut((t - 0.45) / 0.55));
+    sharp = 28;
   } else if (s === 'landing') {
     pose = { ...P.idle, y: (P.idle.y ?? 0) - 0.15 }; sharp = 40;
   } else if (s === 'victory') {
