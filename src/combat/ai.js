@@ -41,6 +41,8 @@ export class CpuController {
     const oppR = opp.hurtR ?? HURT_R;
     const reach = Math.min(cap, reachOf(L1, oppR)), reachH = Math.min(cap, reachOf(me.moves.heavy, oppR));
     const near = weak ? weak.jarak + 0.25 : 0; // lebih dekat dari ini: mundur dulu (bila sempat)
+    // Jurus gelombang kejut (type dorong, mis. Tapak Dorong): dilepas dari jarak menengah (cpu.jurusTengah).
+    const J = me.moves.jurus, reachD = J?.dorong ? J.dorong.jari + J.hitbox.radius + oppR : 0;
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
     const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
@@ -113,6 +115,8 @@ export class CpuController {
     switch (this.plan) {
       case 'approach':
         out.wx = tx; out.wz = tz; out.mag = dist > 5 ? 1 : 0.7;
+        if (reachD && dist > reach && dist < reachD - 0.3 && me.meter >= J.cost && !opp.invulnerable
+          && r() < 0.06 * (prof.jurusTengah ?? 0)) { out.pressed.push('jurus'); this.planT = 0; break; }
         if (dist < reach - 0.4) { this.plan = 'attack'; }
         if (r() < p.jump * (prof.lompat ?? 1)) out.pressed.push('jump');
         break;

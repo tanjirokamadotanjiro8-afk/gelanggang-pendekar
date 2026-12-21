@@ -7,7 +7,7 @@
 // kulit di bawahnya). Karena diukur dari badan, potongan yang sama pas di badan pria/wanita dan proporsi apa pun.
 // Rig placeholder: bentuk sederhana yang kaku di sendi placeholder.
 //
-// Jenis: kainJarik, sarung, celanaPangsi, rompi, iket, blangkon, sanggul, selendang, sabuk, gelang;
+// Jenis: kainJarik, sarung, celanaPangsi, rompi, kebaya, iket, blangkon, sanggul, kuncir, kepang, selendang, sabuk, gelang;
 // hiasan: liontin, pelindungBahu, kubahBahu, bintangRambut, rambutKasar.
 import * as THREE from 'three';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
@@ -754,6 +754,132 @@ function bintangRambut(S, it, look) {
   return pc;
 }
 
+/**
+ * Kebaya: badan & lengan diwarnai lewat warnaBadan; potongan ini = bagian bawah kebaya (peplum) dari pinggang sampai
+ * `panjang` m di bawah pangkal paha, terbuka di depan (celah ±`bukaan` rad), sedikit mengembang (`kembang`).
+ */
+function kebayaRings(S, it) {
+  const J = S.J, K = 32;
+  const yHip = (J.thigh_l.y + J.thigh_r.y) / 2;
+  const yTop = lerp(J.pelvis.y, J.spine_01.y, 0.62) + 0.035, yBot = yHip - (it.panjang ?? 0.08);
+  const set = S.set(['pelvis', 'spine_01', 'spine_02', 'thigh_l', 'thigh_r']);
+  const zc = (J.pelvis.z + J.spine_01.z) / 2, rows = 5, out = [];
+  let prev = null;
+  for (let j = 0; j <= rows; j++) {
+    const t = j / rows, y = lerp(yTop, yBot, t), o = V(0, y, zc);
+    const R = S.section(o, UP, FWD, LEFT, -0.04, 0.04, K, set);
+    if (prev) for (let k = 0; k < K; k++) R[k] = Math.max(R[k], prev[k] - 0.006); // kain jatuh lurus, tidak masuk ke sela kaki
+    prev = R;
+    out.push({ o, R, m: 0.024 + (it.kembang ?? 0.05) * t * t, t });
+  }
+  return { rings: out, K, gap: it.bukaan ?? 0.32, yHip };
+}
+
+/** Busur tabung terbuka (θ dari g ke 2π−g; θ = 0 = depan) dari cincin kebayaRings. */
+function arcTube(pc, rings, K, gap, weightFn, extra = 0, rowsSel = null) {
+  const N = 26, base = pc.count, use = rowsSel ? rings.filter((_, j) => rowsSel(j, rings.length)) : rings;
+  use.forEach((g, j) => {
+    for (let i = 0; i <= N; i++) {
+      const th = gap + (TAU - 2 * gap) * i / N, f = (th / TAU) * K, k0 = Math.floor(f) % K, k1 = (k0 + 1) % K, u = f - Math.floor(f);
+      const R = lerp(g.R[k0], g.R[k1], u) + g.m + extra;
+      const p = V().copy(g.o).addScaledVector(FWD, Math.cos(th) * R).addScaledVector(LEFT, Math.sin(th) * R);
+      pc.vert(p, i / N, g.t ?? j / Math.max(1, use.length - 1), weightFn(p));
+    }
+  });
+  for (let j = 0; j < use.length - 1; j++) {
+    for (let i = 0; i < N; i++) {
+      const a = base + j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+      pc.tri(a, c, b); pc.tri(b, c, d);
+    }
+  }
+}
+
+function kebaya(S, it, look) {
+  const J = S.J, pc = new Piece(look);
+  const { rings, K, gap, yHip } = kebayaRings(S, it);
+  const yKnee = (J.calf_l.y + J.calf_r.y) / 2, yAnkle = (J.foot_l.y + J.foot_r.y) / 2;
+  arcTube(pc, rings, K, gap, skirtWeights(S, yHip, yKnee, yAnkle));
+  return pc;
+}
+
+/** List kebaya (warna aksen): pita tepi bawah, kedua tepi bukaan depan, dan list di tengah dada sampai leher. */
+function kebayaTepi(S, it, look) {
+  const J = S.J, pc = new Piece(look);
+  const { rings, K, gap, yHip } = kebayaRings(S, it);
+  const yKnee = (J.calf_l.y + J.calf_r.y) / 2, yAnkle = (J.foot_l.y + J.foot_r.y) / 2;
+  const wf = skirtWeights(S, yHip, yKnee, yAnkle);
+  // Tepi bawah: dua baris terbawah sedikit di luar kain.
+  const last = rings[rings.length - 1], up = { ...last, o: V().copy(last.o).add(V(0, 0.028, 0)), t: 0 };
+  arcTube(pc, [up, last], K, gap, wf, 0.004);
+  // Tepi bukaan depan (kiri & kanan): pita tegak sepanjang tepi kain.
+  for (const sgn of [1, -1]) {
+    const th = sgn > 0 ? gap : TAU - gap, pts = [], sides = [];
+    for (const g of rings) {
+      const f = (th / TAU) * K, k0 = Math.floor(f) % K, R = g.R[k0] + g.m + 0.005;
+      pts.push(V().copy(g.o).addScaledVector(FWD, Math.cos(th) * R).addScaledVector(LEFT, Math.sin(th) * R));
+      sides.push(V().copy(FWD).multiplyScalar(-Math.sin(th)).addScaledVector(LEFT, Math.cos(th)));
+    }
+    ribbon(pc, pts, sides, 0.026, (p) => wf(p));
+  }
+  // List tengah dada: dari pinggang ke pangkal leher, menempel di permukaan depan badan.
+  const torso = S.set(TORSO), pts = [], sides = [];
+  const y0 = rings[0].o.y + 0.02, y1 = J.neck_01.y - 0.05, n = 7;
+  for (let i = 0; i <= n; i++) {
+    const y = lerp(y0, y1, i / n), o = V(0, y, J.spine_02.z);
+    const R = S.section(o, UP, FWD, LEFT, -0.02, 0.02, 16, torso);
+    pts.push(V(0, y, o.z + R[0] + 0.012));
+    sides.push(LEFT);
+  }
+  ribbon(pc, pts, sides, it.lebarList ?? 0.03, (p) => S.weightsAt(p, torso));
+  return pc;
+}
+
+/**
+ * Kepang: rambut dikepang dari belakang kepala lalu menjuntai menyusuri punggung sepanjang `panjang` m; anyaman =
+ * deret ruas lonjong yang miring bergantian. Ruas atas kaku pada Head, ruas bawah mengikuti dada (spine_03).
+ */
+function kepangPath(S, it) {
+  const J = S.J, hf = headFrame(S);
+  const d = V(0, -0.1, -1).normalize();
+  const p0 = V().copy(hf.c).addScaledVector(d, headReach(S, hf, hf.c, d, 0.3) - 0.012);
+  const len = it.panjang ?? 0.45, r0 = it.tebal ?? 0.032, N = 8;
+  const back = S.set(['spine_02', 'spine_03', 'neck_01', 'clavicle_l', 'clavicle_r']);
+  const pts = [V().copy(p0)];
+  for (let i = 1; i <= N; i++) {
+    const y = p0.y - len * i / N, o = V(0, y, J.spine_02.z);
+    const R = S.section(o, UP, FWD, LEFT, -0.025, 0.025, 16, back, 0.05);
+    pts.push(V(0, y, Math.min(p0.z - 0.012 * i, o.z - R[8] - r0 * 0.9)));
+  }
+  return { curve: new THREE.CatmullRomCurve3(pts), r0, head: S.idx.Head, dada: S.idx.spine_03 ?? S.idx.Head };
+}
+
+function kepang(S, it, look) {
+  const pc = new Piece(look), P = kepangPath(S, it), n = it.ruas ?? 9;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / (n + 0.6), c = P.curve.getPointAt(t), T = P.curve.getTangentAt(t);
+    const r = P.r0 * lerp(1, 0.62, t);
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, T.clone().negate());
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(FWD, (i % 2 ? 1 : -1) * 0.42));
+    const side = V().crossVectors(T, FWD).normalize().multiplyScalar((i % 2 ? 1 : -1) * r * 0.28);
+    ellipsoid(pc, c.add(side), r * 0.95, r * 1.55, r * 0.8, t < 0.3 ? P.head : P.dada, 8, 5, q);
+  }
+  // Ujung kepang di bawah ikatan: jumbai kecil.
+  const tE = 0.985, cE = P.curve.getPointAt(tE), TE = P.curve.getTangentAt(tE);
+  cone(pc, cE, TE, 0.06, P.r0 * 0.55, P.dada, 6);
+  return pc;
+}
+
+function kepangIkat(S, it, look) {
+  const pc = new Piece(look), P = kepangPath(S, it), K = 10;
+  const ring = (t, R) => {
+    const T = P.curve.getTangentAt(t), r = V().crossVectors(T, LEFT).normalize();
+    return { o: P.curve.getPointAt(t), r, b: V().copy(LEFT), R: new Float32Array(K).fill(R), m: 0 };
+  };
+  const rE = P.r0 * 0.62;
+  tube(pc, [0.93, 0.945, 0.965, 0.98].map((t, i) => ring(t, rE * (i === 0 || i === 3 ? 0.95 : 1.12))), K, () => [[P.dada, 1]]);
+  return pc;
+}
+
 const BUILD = {
   kainJarik: (S, it, L) => [wrapSkirt(S, { ketat: true, ...it }, L, { wiru: it.wiru !== false })],
   sarung: (S, it, L) => [wrapSkirt(S, it, L, { roll: true })],
@@ -771,9 +897,11 @@ const BUILD = {
   bintangRambut: (S, it, L) => [bintangRambut(S, it, L)],
   rambutKasar: (S, it, L) => [rambutKasar(S, it, L)],
   kuncir: (S, it, L) => [kuncir(S, it, L), kuncirIkat(S, it, { ...L, warna: it.warnaIkat || 'kedua', motif: null })],
+  kebaya: (S, it, L) => [kebaya(S, it, L), kebayaTepi(S, it, { ...L, jenis: 'kebayaTepi', warna: it.warnaTepi || 'aksen', motif: null })],
+  kepang: (S, it, L) => [kepang(S, it, L), kepangIkat(S, it, { ...L, warna: it.warnaIkat || 'aksen', motif: null })],
 };
 export const JENIS_PAKAIAN = Object.keys(BUILD);
-const CLOTH = new Set(['kainJarik', 'sarung', 'celanaPangsi', 'rompi', 'selendang', 'iket']); // kain tipis: dua sisi
+const CLOTH = new Set(['kainJarik', 'sarung', 'celanaPangsi', 'rompi', 'selendang', 'iket', 'kebaya', 'kebayaTepi']); // kain tipis: dua sisi
 
 /** Potongan → BufferGeometry (posisi, normal, uv, skinIndex, skinWeight). */
 function toGeometry(pieces) {
@@ -803,7 +931,7 @@ function toGeometry(pieces) {
 // Motif kain (tekstur kecil dari warna palet)
 
 function motifTexture(kind, c1, c2) {
-  const S = 16, d = new Uint8Array(S * S * 4);
+  const S = kind === 'tumpal' ? 32 : 16, d = new Uint8Array(S * S * 4); // tumpal: sisi miring segitiga lebih halus
   const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255]; // sRGB langsung dari heks palet
   const a = rgb(c1), b = rgb(c2);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -816,6 +944,11 @@ function motifTexture(kind, c1, c2) {
       const u = (x % 8) - 3.5, v = (y % 8) - 3.5, r = Math.hypot(u, v);
       t = r < 1 ? 0.75 : (r < 3.3 && Math.abs(Math.abs(u) - Math.abs(v)) < 1.1) ? 1 : ((x % 8) === 7 || (y % 8) === 7) ? 0.35 : 0;
     }
+    else if (kind === 'tumpal') {
+      // Tumpal: deret segitiga sama kaki (pucuk ke atas) dengan garis dasar, berulang tiap petak 16×16 (2 petak per sisi).
+      const u = (x % 16) - 7.5, v = y % 16;
+      t = v >= 14 ? 0.5 : (v >= 2 && Math.abs(u) <= (v - 2) * 0.62) ? 1 : 0;
+    }
     t = Math.min(1, t);
     d.set([0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)).concat(255), (y * S + x) * 4);
   }
@@ -826,6 +959,7 @@ function motifTexture(kind, c1, c2) {
   if (kind === 'kotak') tex.repeat.set(7, 5.5);
   else if (kind === 'lereng') tex.repeat.set(9, 7);
   else if (kind === 'ceplok') tex.repeat.set(6, 10); // ikat kepala: u = keliling (0–1), v = meter
+  else if (kind === 'tumpal') tex.repeat.set(14, 3.2);
   tex.needsUpdate = true;
   return tex;
 }
@@ -968,6 +1102,16 @@ export function buildPlaceholderPakaian(rig, P, list = []) {
       case 'bintangRambut':
         rig.part(new THREE.OctahedronGeometry(it.ukuran ?? 0.045), c, rig.headAnchor, [0.1, 0.2, -0.08], [0, 0, 0], 0.6);
         break;
+      case 'kebaya':
+        rig.part(open(0.2 * bulk, 0.23 * bulk + (it.kembang ?? 0.05) * 0.6, 0.2, 16, PI * 0.12, PI * 1.76), c, j.hips, [0, 0.02, 0]);
+        rig.part(new THREE.BoxGeometry(0.035, 0.3, 0.02), col(it.warnaTepi || 'aksen'), j.spine, [0, 0.22, 0.17 * bulk], [0, 0, 0], 0.6);
+        break;
+      case 'kepang': {
+        const k = col(it.warnaIkat || 'aksen'), n = 6, L = it.panjang ?? 0.45;
+        for (let i = 0; i < n; i++) rig.part(new THREE.SphereGeometry((it.tebal ?? 0.032) * lerp(1.1, 0.7, i / n), 8, 6), c, rig.headAnchor, [(i % 2 ? 0.012 : -0.012), -0.02 - (i + 0.5) * L / n, -0.17 - i * 0.012], [0, 0, 0], 0.6);
+        rig.part(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 8), k, rig.headAnchor, [0, -0.04 - L, -0.17 - n * 0.012], [0, 0, 0], 0.6);
+        break;
+      }
       default: break;
     }
   }

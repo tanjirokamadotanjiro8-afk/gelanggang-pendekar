@@ -410,7 +410,8 @@ class GltfRig {
     const K = this.cfg.klip || {}, C = this.classKlip || {};
     if (key === 'serangan') {
       const s = C.serangan?.[moveId] ?? K.serangan?.[moveId];
-      const pick = moveId === 'ultimate' && s
+      // Pamungkas dan serangan dua bagian (ancang + pukul, mis. Tapak Dorong): bagian dipilih menurut pose.
+      const pick = s && (moveId === 'ultimate' || (s.ancang && s.pukul))
         ? (ultPose === 'strike' ? s.pukul : ultPose === 'penutup' ? s.penutup || s.pukul : s.ancang) || s.pukul : s;
       const n = norm(pick);
       return n && clipLib.has(n.klip) ? n : this._spec('diam');
@@ -449,7 +450,16 @@ class GltfRig {
   }
 
   _entryKey(f) {
-    if (f.state === 'attack') return [`serangan:${f.moveId}`, this._spec('serangan', f.moveId)];
+    if (f.state === 'attack') {
+      // Serangan dua bagian: segmen `ancang` selama ancang-ancang, segmen `pukul` mulai `ganti` frame sebelum
+      // frame aktif (perpindahan klip yang cepat = hentakan, mis. dua telapak didorong ke depan).
+      const s = this.classKlip.serangan?.[f.moveId] ?? this.cfg.klip?.serangan?.[f.moveId];
+      if (s?.ancang && s?.pukul && f.ph) {
+        const anc = f.stateFrame < f.ph.st - (s.ganti ?? 3);
+        return [`serangan:${f.moveId}:${anc ? 'ancang' : 'pukul'}`, this._spec('serangan', f.moveId, anc ? 'windup' : 'strike')];
+      }
+      return [`serangan:${f.moveId}`, this._spec('serangan', f.moveId)];
+    }
     if (f.state === 'ultimate') {
       const k = f.ultPose === 'strike' ? 'pukul' : f.ultPose === 'penutup' ? 'penutup' : 'ancang';
       return [`serangan:ultimate:${k}`, this._spec('serangan', 'ultimate', f.ultPose)];

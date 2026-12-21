@@ -1,4 +1,5 @@
-// Pengelola efek visual: partikel benturan, cincin kejut, perisai batu, jejak senjata, adegan Pamungkas, kabut.
+// Pengelola efek visual: partikel benturan, cincin kejut, perisai batu, jejak senjata, adegan Pamungkas, kabut,
+// gelombang kejut tenaga dalam, retakan lantai & lempeng tanah (Tapak Gunung).
 import * as THREE from 'three';
 import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
@@ -7,6 +8,7 @@ import { feel } from '../combat/tuning.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sh = new THREE.Vector3();
+const _UP = new THREE.Vector3(0, 1, 0), _ax = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
 const EMBER = 0xffd27a, DEEP = 0xc8281e; // bara kuning & merah tua (ilmu api)
 
 /** Warna jejak senjata (weapons.json → warnaJejak): heks, atau "ilmu" = warna cahaya ilmu karakter (CLAUDE.md §2). */
@@ -37,6 +39,25 @@ export class Effects {
     this.spikes.frustumCulled = this.spikeOutline.frustumCulled = false;
     scene.add(this.spikes, this.spikeOutline);
     this.spikeList = [];
+    // Tapak Gunung: retakan lantai bercahaya (alur gelap + cahaya ilmu aditif; instanced, tanpa garis tepi) dan
+    // lempeng tanah arena yang mencuat atau terlempar (toon + garis tepi, instanced).
+    const retakGeo = new THREE.PlaneGeometry(1, 1);
+    retakGeo.rotateX(-Math.PI / 2);
+    this.retakMax = 180;
+    const retakMat = (o) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, polygonOffset: true, ...o });
+    this.retakAlur = new THREE.InstancedMesh(retakGeo, retakMat({ color: 0x3a2414, opacity: 0.85, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), this.retakMax);
+    this.retakPendar = new THREE.InstancedMesh(retakGeo, retakMat({ color: 0xffffff, blending: THREE.AdditiveBlending, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }), this.retakMax);
+    this.retakCahaya = new THREE.InstancedMesh(retakGeo, retakMat({ color: 0xffffff, blending: THREE.AdditiveBlending, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), this.retakMax);
+    for (const m of [this.retakAlur, this.retakPendar, this.retakCahaya]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
+    this.retak = null;
+    const slabGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.lempengMax = 64;
+    this.lempengMesh = new THREE.InstancedMesh(slabGeo, makeToon({ color: 0xb98b57, fog: false }), this.lempengMax);
+    this.lempengGaris = new THREE.InstancedMesh(smoothNormalGeometry(slabGeo), outlineMat(1.4, false), this.lempengMax);
+    this.lempengMesh.count = 0; this.lempengGaris.count = 0;
+    this.lempengMesh.frustumCulled = this.lempengGaris.frustumCulled = false;
+    scene.add(this.lempengMesh, this.lempengGaris);
+    this.lempengList = [];
     // Perisai Cadas: batu-batu mengorbit.
     this.shields = new Map();
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
@@ -73,15 +94,22 @@ export class Effects {
     this.trails.clear(); this.shields.clear();
     this.add.clear(); this.dust.clear();
     this.spikeList.length = 0;
+    this.lempengList.length = 0;
+    this.retak = null;
+    this.retakAlur.count = this.retakPendar.count = this.retakCahaya.count = 0;
+    this.lempengMesh.count = this.lempengGaris.count = 0;
   }
 
-  ring(pos, color, { size = 3, life = 0.35, y = 0.05, flat = true, additive = true } = {}) {
+  ring(pos, color, { size = 3, life = 0.35, y = 0.05, flat = true, additive = true, hadap = null, alpha = 1 } = {}) {
     const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
     m.position.set(pos.x, flat ? y : pos.y, pos.z);
-    if (flat) m.rotation.x = -Math.PI / 2; else m.lookAt(this.game.camera.cam.position);
+    // hadap = arah tegak lurus bidang cincin (gelombang kejut yang melaju), selain itu menghadap kamera.
+    if (flat) m.rotation.x = -Math.PI / 2;
+    else if (hadap) m.lookAt(pos.x + hadap.x, pos.y + (hadap.y || 0), pos.z + hadap.z);
+    else m.lookAt(this.game.camera.cam.position);
     m.renderOrder = 6;
     this.game.scene.add(m);
-    this.rings.push({ m, t: 0, life, size });
+    this.rings.push({ m, t: 0, life, size, alpha });
   }
 
   _bind() {
@@ -187,6 +215,15 @@ export class Effects {
         this.add.emit({ pos: _t, life: 0.16, size: 1.2, endSize: 0.1, color: 0xffffff, alpha: 0.85 });
         this.ring(_t, f.palette.glow, { size: 1.6, flat: false, life: 0.2 });
       }
+      if (e.move.dorong) {
+        // Tapak Dorong dilepas: kilat di depan kedua telapak + cincin tegak yang menghadap arah dorongan.
+        const P = f.palette, fwd = f.forward(_d);
+        f.localToWorld([0, e.move.hitbox.offset[1], 0.55], _t);
+        this.add.emit({ pos: _t, life: 0.14, size: 0.8, endSize: 0.15, color: P.glow, alpha: 0.6 });
+        this.ring(_t, P.glow, { size: 1.3, flat: false, hadap: fwd, life: 0.22, alpha: 0.8 });
+        this.add.burst(_t, this.n(10), { speed: 4.5, color: P.glow, life: 0.28, size: 0.14, drag: 3 });
+        this.game.camera.shake(feel.getaran.tapakDorong);
+      }
       if (e.move.type === 'shield') {
         const p = f.pos;
         this.ring(p, 0xe0a040, { size: 5.2, life: 0.4 });
@@ -236,6 +273,8 @@ export class Effects {
       }
       // Cambuk Bara (jurus sapuan): bara berkumpul di tangan, lalu rantai api menyapu busur di depan badan.
       if (f.state === 'attack' && f.move?.sapuan && f.ph) this._sweep(f);
+      // Tapak Dorong (jurus dorong): tenaga berkumpul di telapak, lalu gelombang kejut melaju di depan badan.
+      if (f.state === 'attack' && f.move?.dorong && f.ph) this._gelombang(f);
       // Ilmu peringan tubuh: melayang (angin tipis di bawah kaki) dan menukik (Tapak Daun Jatuh: angin tersibak).
       if (f.melayang && Math.random() < 0.7 * (this.quality + 1) / 3) {
         const a = Math.random() * Math.PI * 2, P = f.palette;
@@ -279,7 +318,7 @@ export class Effects {
       r.t += dt;
       const k = r.t / r.life;
       r.m.scale.setScalar(0.3 + k * r.size);
-      r.m.material.opacity = 1 - k;
+      r.m.material.opacity = (r.alpha ?? 1) * (1 - k);
     }
     this.rings = this.rings.filter((r) => { if (r.t >= r.life) { g.scene.remove(r.m); r.m.material.dispose(); return false; } return true; });
     // Duri batu
@@ -299,6 +338,8 @@ export class Effects {
     this.spikeList = this.spikeList.filter((s) => s.t <= s.life);
     this.spikes.count = this.spikeOutline.count = n;
     this.spikes.instanceMatrix.needsUpdate = this.spikeOutline.instanceMatrix.needsUpdate = true;
+    this._retakUpdate(dt);
+    this._lempengUpdate(dt);
 
     this.add.update(dt);
     this.dust.update(dt);
@@ -458,6 +499,229 @@ export class Effects {
       const life = 0.28;
       this.add.emit({ pos: { x: f.pos.x + ox, y: f.pos.y + 1.1 + oy, z: f.pos.z + oz }, vel: { x: -ox / life, y: -oy / life, z: -oz / life }, life, size: 0.22, endSize: 0.05, color: i % 2 ? 0xffffff : f.palette.glow });
     }
+  }
+
+  /**
+   * Tapak Dorong: tenaga berkumpul di kedua telapak selama ancang-ancang; pada frame aktif, cincin tegak di ujung
+   * kapsul gelombang (yang memanjang, lihat Fighter.hitCapsule) + riak cahaya di sepanjang jalur dan debu di tanah.
+   */
+  _gelombang(f) {
+    const fr = f.stateFrame, { st, ac } = f.ph, P = f.palette;
+    if (fr < st - 8 || fr > st + ac + 1) return;
+    if (fr < st) {
+      for (const h of [f.rig?.j?.handR, f.rig?.j?.handL]) {
+        if (!h || Math.random() > 0.6) continue;
+        h.getWorldPosition(_t);
+        const a = Math.random() * Math.PI * 2, r = 0.35;
+        this.add.emit({ pos: { x: _t.x + Math.cos(a) * r, y: _t.y + (Math.random() - 0.5) * 0.4, z: _t.z + Math.sin(a) * r }, vel: { x: -Math.cos(a) * r / 0.18, y: 0, z: -Math.sin(a) * r / 0.18 }, life: 0.18, size: 0.16, endSize: 0.04, color: Math.random() < 0.6 ? P.glow : 0xffffff });
+      }
+      return;
+    }
+    if (f._gelFr === fr) return; // satu cincin per frame logika
+    f._gelFr = fr;
+    f.hitCapsule(f.move, _sa, _sb);
+    const fwd = f.forward(_d), k = (fr - st + 1) / Math.max(1, ac);
+    this.ring(_sb, P.glow, { size: 0.7 + 0.5 * k, flat: false, hadap: fwd, life: 0.22, alpha: 0.7 });
+    for (let i = 0, n = this.n(3); i < n; i++) {
+      const t = Math.random(), a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.35;
+      // riak di tepi gelombang (bukan di porosnya) agar bentuk cincin tetap terbaca
+      this.add.emit({ pos: { x: _sa.x + (_sb.x - _sa.x) * t + fwd.z * Math.cos(a) * r, y: _sa.y + Math.sin(a) * r, z: _sa.z + (_sb.z - _sa.z) * t - fwd.x * Math.cos(a) * r }, vel: { x: fwd.x * 5, y: 0, z: fwd.z * 5 }, life: 0.16, size: 0.14, endSize: 0.02, color: P.glow, alpha: 0.8, drag: 4 });
+    }
+    this.dust.emit({ pos: { x: _sb.x, y: 0.1, z: _sb.z }, vel: { x: fwd.x * 3, y: 0.8, z: fwd.z * 3 }, life: 0.45, size: 0.3, endSize: 0.8, color: 0xc8a070, alpha: 0.45, drag: 2.5 });
+  }
+
+  /**
+   * Tapak Gunung: retakan bercahaya menjalar di lantai dari titik a (telapak) ke b (lawan; bila meleset: ke depan),
+   * bercabang, dengan bintang retak di sekitar telapak dan lawan. Ruas muncul berurutan menurut jaraknya dari a
+   * (`laju` m/dtk); cahayanya berdenyut tiap hantaman (retakDenyut) dan memudar setelah adegan (retakSelesai).
+   */
+  retakJalar(a, b, P, { laju = 9, bintangB = true } = {}) {
+    const segs = [], R = Math.random, max = this.retakMax;
+    const add = (ax, az, bx, bz, d0, w) => { if (segs.length < max) segs.push({ ax, az, bx, bz, d0, d1: d0 + Math.hypot(bx - ax, bz - az), w }); };
+    const jalur = (x, z, ang, L, d, w, n) => {
+      for (let i = 0; i < n; i++) {
+        const a2 = ang + (R() - 0.5) * 0.7, l = L / n;
+        const nx = x + Math.sin(a2) * l, nz = z + Math.cos(a2) * l;
+        add(x, z, nx, nz, d, w * (1 - 0.45 * i / n));
+        d += l; x = nx; z = nz;
+      }
+    };
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, px = -dz / L, pz = dx / L, dir = Math.atan2(dx, dz);
+    const n = Math.max(3, Math.round(L / 0.45));
+    const pts = [[a.x, a.z, 0]];
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, j = i === n ? 0 : (i % 2 ? 1 : -1) * (0.1 + R() * 0.22);
+      const x = a.x + dx * t + px * j, z = a.z + dz * t + pz * j, [x0, z0, d0] = pts[i - 1];
+      add(x0, z0, x, z, d0, 1);
+      pts.push([x, z, d0 + Math.hypot(x - x0, z - z0)]);
+    }
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (R() > 0.6) continue;
+      const side = R() < 0.5 ? 1 : -1;
+      jalur(pts[i][0], pts[i][1], dir + side * (0.5 + R() * 0.7), 0.45 + R() * 0.6, pts[i][2], 0.6, 2);
+    }
+    for (let k = 0; k < 6; k++) jalur(a.x, a.z, (k / 6) * Math.PI * 2 + R() * 0.5, 0.3 + R() * 0.35, 0, 0.7, 2);
+    const Lj = pts[pts.length - 1][2];
+    if (bintangB) for (let k = 0; k < 8; k++) jalur(b.x, b.z, (k / 8) * Math.PI * 2 + R() * 0.4, 0.9 + R() * 0.8, Lj, 0.85, 3);
+    this.retak = { segs, t: 0, laju, P, kilat: 1, pudar: -1 };
+  }
+
+  /** Cahaya retakan menyala terang sesaat (denyut Tapak Gunung). */
+  retakDenyut(k = 1) { if (this.retak) this.retak.kilat = Math.max(this.retak.kilat, k); }
+
+  /** Retakan memudar (setelah adegan Pamungkas). */
+  retakSelesai() { if (this.retak && this.retak.pudar < 0) this.retak.pudar = 0; }
+
+  _retakUpdate(dt) {
+    const R = this.retak;
+    if (!R) return;
+    R.t += dt;
+    R.kilat *= Math.exp(-dt * 5);
+    let fade = 1;
+    if (R.pudar >= 0) { R.pudar += dt; fade = Math.max(0, 1 - R.pudar / 1.6); }
+    const reach = R.t * R.laju;
+    let n = 0;
+    const vis = [];
+    for (const s of R.segs) {
+      if (reach <= s.d0) continue;
+      const k = Math.min(1, (reach - s.d0) / Math.max(1e-3, s.d1 - s.d0));
+      const ex = s.ax + (s.bx - s.ax) * k, ez = s.az + (s.bz - s.az) * k;
+      const len = Math.hypot(ex - s.ax, ez - s.az);
+      if (len < 1e-3) continue;
+      this._q.setFromAxisAngle(_UP, Math.atan2(ex - s.ax, ez - s.az));
+      this._p.set((s.ax + ex) / 2, 0.028, (s.az + ez) / 2);
+      this._s.set(0.11 * s.w, 1, len + 0.04);
+      this._m.compose(this._p, this._q, this._s); this.retakAlur.setMatrixAt(n, this._m);
+      this._s.set(0.3 * s.w, 1, len + 0.16);
+      this._m.compose(this._p, this._q, this._s); this.retakPendar.setMatrixAt(n, this._m);
+      this._s.set(0.045 * s.w, 1, len + 0.02);
+      this._m.compose(this._p, this._q, this._s); this.retakCahaya.setMatrixAt(n, this._m);
+      vis.push(s);
+      n++;
+    }
+    this.retakAlur.count = this.retakPendar.count = this.retakCahaya.count = n;
+    for (const m of [this.retakAlur, this.retakPendar, this.retakCahaya]) m.instanceMatrix.needsUpdate = true;
+    const glow = (0.55 + 0.9 * R.kilat) * fade;
+    this.retakCahaya.material.color.setHex(R.P.glow).multiplyScalar(glow);
+    this.retakPendar.material.color.setHex(R.P.glow).multiplyScalar(0.3 * glow);
+    this.retakAlur.material.opacity = 0.85 * fade;
+    // Bintik cahaya naik dari celah retakan.
+    if (vis.length && fade > 0.3 && Math.random() < (0.5 + R.kilat) * (this.quality + 1) / 3) {
+      const s = vis[(Math.random() * vis.length) | 0], t = Math.random();
+      this.add.emit({ pos: { x: s.ax + (s.bx - s.ax) * t, y: 0.05, z: s.az + (s.bz - s.az) * t }, vel: { x: 0, y: 1.2 + Math.random() * 1.5, z: 0 }, life: 0.45, size: 0.12, endSize: 0.02, color: R.P.glow, drag: 1 });
+    }
+    if (fade <= 0) { this.retak = null; this.retakAlur.count = this.retakPendar.count = this.retakCahaya.count = 0; }
+  }
+
+  /**
+   * Lempeng tanah arena di (x, z): mode 'sentak' = terangkat miring menjauhi pusat (cx, cz) lalu tertahan mencuat;
+   * 'lontar' = terlempar ke atas sambil berputar, lalu jatuh.
+   */
+  lempeng(x, z, mode, cx, cz) {
+    if (this.lempengList.length >= this.lempengMax) return;
+    const R = Math.random, arah = Math.atan2(x - cx, z - cz), lontar = mode === 'lontar';
+    this.lempengList.push({
+      x, z, y: lontar ? 0.02 : -0.12, ry: R() * Math.PI, mode, t: 0, life: lontar ? 1.4 : 1.5 + R() * 0.4,
+      w: 0.36 + R() * 0.3, d: 0.32 + R() * 0.28, h: 0.12 + R() * 0.06, tilt: 0.25 + R() * 0.35, arah,
+      vx: lontar ? Math.sin(arah) * (1 + R() * 2.2) : 0, vz: lontar ? Math.cos(arah) * (1 + R() * 2.2) : 0, vy: lontar ? 6 + R() * 4 : 0,
+      rx: 0, rz: 0, avx: lontar ? (R() - 0.5) * 12 : 0, avz: lontar ? (R() - 0.5) * 12 : 0,
+    });
+  }
+
+  _lempengUpdate(dt) {
+    let n = 0;
+    for (const s of this.lempengList) {
+      s.t += dt;
+      if (s.t > s.life) continue;
+      let y;
+      if (s.mode === 'lontar') {
+        s.vy -= 20 * dt; s.y += s.vy * dt; s.x += s.vx * dt; s.z += s.vz * dt; s.rx += s.avx * dt; s.rz += s.avz * dt;
+        if (s.y < -0.3) { s.t = s.life + 1; continue; }
+        y = s.y;
+        this._q.setFromEuler(_e.set(s.rx, s.ry, s.rz));
+      } else {
+        const t = s.t;
+        y = t < 0.09 ? -0.12 + 0.32 * (t / 0.09) : t < 0.24 ? 0.2 - 0.16 * ((t - 0.09) / 0.15) : 0.04;
+        if (t > s.life - 0.35) y -= 0.3 * (t - (s.life - 0.35)) / 0.35;
+        _ax.set(Math.cos(s.arah), 0, -Math.sin(s.arah));
+        this._q.setFromAxisAngle(_ax, -s.tilt * Math.min(1, t / 0.09));
+        this._q.multiply(_q2.setFromAxisAngle(_UP, s.ry));
+      }
+      this._p.set(s.x, y, s.z);
+      this._s.set(s.w, s.h, s.d);
+      this._m.compose(this._p, this._q, this._s);
+      this.lempengMesh.setMatrixAt(n, this._m); this.lempengGaris.setMatrixAt(n, this._m);
+      n++;
+    }
+    this.lempengList = this.lempengList.filter((s) => s.t <= s.life);
+    this.lempengMesh.count = this.lempengGaris.count = n;
+    this.lempengMesh.instanceMatrix.needsUpdate = this.lempengGaris.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Tapak Gunung — ancang-ancang: tenaga berkumpul ke telapak kanan yang diangkat (t = 0→1). */
+  tapakKumpul(f, t) {
+    const h = f.rig?.j?.handR;
+    if (!h) return;
+    h.getWorldPosition(_t);
+    const P = f.palette;
+    for (let i = 0, n = this.n(2); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, b = (Math.random() - 0.5) * 2, r = 0.9 - 0.4 * t;
+      const ox = Math.cos(a) * r, oy = b * r * 0.6, oz = Math.sin(a) * r, life = 0.22;
+      this.add.emit({ pos: { x: _t.x + ox, y: _t.y + oy, z: _t.z + oz }, vel: { x: -ox / life, y: -oy / life, z: -oz / life }, life, size: 0.18, endSize: 0.05, color: i % 2 ? 0xffffff : P.glow });
+    }
+    this.add.emit({ pos: _t, life: 0.08, size: 0.35 + 0.5 * t, endSize: 0.1, color: P.glow, alpha: 0.8 });
+  }
+
+  /** Tapak Gunung — telapak menghantam lantai di pos: kilat, cincin datar, debu, lempeng kecil mencuat. */
+  tapakHentak(pos, P) {
+    this.add.emit({ pos: { x: pos.x, y: 0.35, z: pos.z }, life: 0.22, size: 2.4, endSize: 0.3, color: 0xffffff, alpha: 0.9 });
+    this.ring({ x: pos.x, y: 0.06, z: pos.z }, P.glow, { size: 3.2, life: 0.45, y: 0.06 });
+    this.ring({ x: pos.x, y: 0.07, z: pos.z }, 0xffffff, { size: 2.0, life: 0.25, y: 0.07 });
+    this.add.burst({ x: pos.x, y: 0.3, z: pos.z }, this.n(16), { speed: 5, color: P.glow, life: 0.4, size: 0.2, drag: 3 });
+    this.dust.burst({ x: pos.x, y: 0.15, z: pos.z }, this.n(14), { speed: 4, spread: 1.6, up: 1.2, color: 0xc8a070, life: 0.7, size: 0.35, endSize: 0.9, drag: 2.5, alpha: 0.6 });
+    for (let i = 0, n = this.n(5); i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6, r = 0.45 + Math.random() * 0.3;
+      this.lempeng(pos.x + Math.sin(a) * r, pos.z + Math.cos(a) * r, 'sentak', pos.x, pos.z);
+    }
+  }
+
+  /** Tapak Gunung — denyut ke-i di bawah lawan (c): retakan menyala, lempeng di sekelilingnya tersentak naik. */
+  tapakDenyut(c, i, P) {
+    this.retakDenyut(1);
+    this.ring({ x: c.x, y: 0.06, z: c.z }, P.glow, { size: 3 + i * 0.5, life: 0.35, y: 0.06 });
+    for (let k = 0, n = this.n(6 + i); k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + Math.random() * 0.5, r = 0.75 + Math.random() * 0.7;
+      this.lempeng(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, 'sentak', c.x, c.z);
+    }
+    this.dust.burst({ x: c.x, y: 0.15, z: c.z }, this.n(10), { speed: 3, spread: 1.6, up: 1, color: 0xc8a070, life: 0.6, size: 0.3, endSize: 0.8, drag: 2.5, alpha: 0.55 });
+    for (let k = 0, n = this.n(14); k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 1.4;
+      this.add.emit({ pos: { x: c.x + Math.sin(a) * r, y: 0.05, z: c.z + Math.cos(a) * r }, vel: { x: 0, y: 2.5 + Math.random() * 3, z: 0 }, life: 0.4, size: 0.2, endSize: 0.03, color: k % 3 ? P.glow : 0xffffff, drag: 1.5 });
+    }
+  }
+
+  /** Tapak Gunung — lantai di bawah lawan (c) meledak: lempeng terlempar, tiang cahaya, debu tebal. */
+  tapakLedak(c, P) {
+    this.retakDenyut(1.4);
+    for (let k = 0, n = this.n(12); k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = 0.15 + Math.random() * 0.8;
+      this.lempeng(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, 'lontar', c.x, c.z);
+    }
+    for (let i = 0, n = this.n(36); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.6;
+      this.add.emit({ pos: { x: c.x + Math.cos(a) * r, y: 0.15, z: c.z + Math.sin(a) * r }, vel: { x: Math.cos(a) * 1.5, y: 8 + Math.random() * 7, z: Math.sin(a) * 1.5 }, life: 0.5 + Math.random() * 0.3, size: 0.42, endSize: 0.06, color: i % 3 ? P.glow : 0xffffff, drag: 1.5 });
+    }
+    this.add.emit({ pos: { x: c.x, y: 1.0, z: c.z }, life: 0.3, size: 3.0, endSize: 0.4, color: 0xffffff, alpha: 0.85 });
+    this.ring({ x: c.x, y: 0.06, z: c.z }, P.glow, { size: 7, life: 0.55, y: 0.06 });
+    this.dust.burst({ x: c.x, y: 0.3, z: c.z }, this.n(16), { speed: 4.5, spread: 1.6, up: 2.5, color: 0xc8a070, life: 1.0, size: 0.45, endSize: 1.3, drag: 2, alpha: 0.6 });
+  }
+
+  /** Tapak Gunung — hantaman telapak penutup di udara (pos), searah dir: kilat + cincin tegak + percik ilmu. */
+  tapakPukul(pos, dir, P) {
+    this.add.emit({ pos, life: 0.25, size: 2.6, endSize: 0.3, color: 0xffffff, alpha: 0.9 });
+    this.ring(pos, P.glow, { size: 3.2, flat: false, hadap: dir, life: 0.35 });
+    this.ring(pos, 0xffffff, { size: 1.8, flat: false, hadap: dir, life: 0.22 });
+    this.add.burst(pos, this.n(30), { speed: 9, color: P.glow, life: 0.4, size: 0.24, drag: 3 });
   }
 
   /** Satu lapis gempa: lingkaran duri batu di sekitar pusat. */

@@ -476,6 +476,37 @@ export class AudioEngine {
     if (jenis === 'ganda') this._tone(t, { freq: 784 * v, type: 'sine', gain: 0.05, a: 0.02, dur: 0.25, slide: 1.3, dest: this.verb });
   }
 
+  /**
+   * Ilmu tenaga dalam (Ratri Kencana), Tapak Gunung: hentak (telapak menghantam lantai), denyut ke-i (tenaga berdenyut
+   * lewat retakan), ledak (lantai di bawah lawan meledak), pukul (hantaman telapak penutup di udara).
+   */
+  tapak(jenis, i = 0) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime;
+    if (jenis === 'hentak') {
+      this._tone(t, { freq: 46 * vary(0.03), gain: 0.95, dur: 0.7, slide: 0.6 });
+      this._noiseHit(t, { freq: 180, type: 'lowpass', gain: 0.8, dur: 0.45 });
+      this._retak(t + 0.04, 7, 0.22);
+    } else if (jenis === 'denyut') {
+      this._tone(t, { freq: (58 + i * 5) * vary(0.03), gain: 0.7, dur: 0.32, slide: 0.65 });
+      this._noiseHit(t, { freq: 220 + i * 25, type: 'lowpass', gain: 0.55, dur: 0.25 });
+      this._retak(t, 2 + i, 0.18);
+    } else if (jenis === 'ledak') {
+      this._tone(t, { freq: 40, gain: 1.0, dur: 0.9, slide: 0.5 });
+      this._noiseHit(t, { freq: 420, type: 'lowpass', gain: 0.9, dur: 0.6 });
+      this._retak(t + 0.03, 10, 0.25);
+    } else if (jenis === 'pukul') {
+      this._tone(t, { freq: 75 * vary(0.03), gain: 0.85, dur: 0.4, slide: 0.55 });
+      this._noiseHit(t, { freq: 320, type: 'lowpass', gain: 0.6, dur: 0.25 });
+      this._tone(t, { freq: 523, type: 'triangle', gain: 0.07, dur: 0.6, dest: this.verb });
+    }
+  }
+
+  /** Retak batu/tanah: ketukan derau pendek berpita sedang (lebih rendah dari gemeretak api). */
+  _retak(t, n, gain) {
+    for (let i = 0; i < n; i++) this._noiseHit(t + Math.random() * 0.16, { freq: rand(700, 2100), q: 2.5, gain: gain * rand(0.6, 1), dur: 0.02 + Math.random() * 0.02 });
+  }
+
   /** Lilitan Pusaran Bara: gemuruh api; yang terakhir meledak lebih besar. */
   flame(i, last) {
     if (!this.ok) return;

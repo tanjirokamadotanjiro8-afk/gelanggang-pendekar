@@ -125,6 +125,11 @@ export class Game {
     this.on('luncurMendarat', () => audio.angin('mendarat'));
     this.on('anginDash', () => audio.angin('dash'));
     this.on('anginStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'cakar'));
+    // Ilmu tenaga dalam (Ratri Kencana): Tapak Gunung.
+    this.on('tapakHentak', () => audio.tapak('hentak'));
+    this.on('tapakDenyut', (e) => audio.tapak('denyut', e.i));
+    this.on('tapakLedak', () => audio.tapak('ledak'));
+    this.on('tapakPukul', () => audio.tapak('pukul'));
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);

@@ -1,6 +1,7 @@
 // Adegan Pamungkas sinematik (3–5 detik): kamera bergerak, latar menggelap, lalu kembali ke duel.
 import * as THREE from 'three';
 import { feel } from './tuning.js';
+import common from './data/common.json';
 
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -82,6 +83,8 @@ export class UltimateScene {
       this._kabutPekat(f);
     } else if (this.kind === 'langkahAngin') {
       this._langkahAngin(f);
+    } else if (this.kind === 'tapakGunung') {
+      this._tapakGunung(f);
     } else {
       // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
@@ -290,6 +293,100 @@ export class UltimateScene {
     }
   }
 
+  /**
+   * Ratri: Tapak Gunung (ilmu tenaga dalam) — telapak kanan diangkat menghimpun tenaga, lalu dihantamkan ke lantai:
+   * retakan bercahaya menjalar ke lawan; `pulses` kali tenaga berdenyut lewat retakan dan lempeng lantai di sekitar
+   * lawan tersentak naik (tiap denyut memukul sekali); lalu lantai di bawah lawan meledak dan melontarkannya `lontar` m
+   * ke atas, Ratri melompat dan menghantamkan telapak di udara (pukulan akhir, lawan terlempar dan terbang sampai adegan
+   * selesai). Bila meleset: retakan menjalar ke depan lalu padam.
+   */
+  _tapakGunung(f) {
+    const att = this.att, def = this.def, g = this.game, m = this.m, P = att.palette, fx = g.fx;
+    const HENTAK = 45, TURUN = 6; // telapak menyentuh lantai di frame HENTAK; pose hantam dimulai TURUN frame sebelumnya
+    att.ultPose = this.kPose || 'windup';
+    if (f < HENTAK - TURUN) { fx.tapakKumpul(att, f / (HENTAK - TURUN)); return; }
+    if (f === HENTAK - TURUN) att.ultPose = this.kPose = 'strike';
+    if (f < HENTAK) return;
+    const c = def.pos;
+    if (f === HENTAK) {
+      const palm = att.localToWorld([0.2, 0, 0.62], new THREE.Vector3());
+      const fwd = { x: Math.sin(att.yaw), z: Math.cos(att.yaw) };
+      const ujung = this.hit ? { x: c.x, z: c.z } : { x: palm.x + fwd.x * 5, z: palm.z + fwd.z * 5 };
+      // Retakan sampai di bawah lawan sebelum denyut pertama.
+      const jarak = Math.hypot(ujung.x - palm.x, ujung.z - palm.z);
+      fx.tapakHentak(palm, P);
+      fx.retakJalar(palm, ujung, P, { laju: Math.max(9, jarak / 0.5), bintangB: this.hit });
+      g.emit('tapakHentak', {});
+    }
+    if (!this.hit) return;
+    // Denyut: retakan menyala, lempeng di sekeliling lawan tersentak, lawan tertahan (pamungkasBeruntun).
+    for (let i = 0; i < m.pulses; i++) {
+      if (f !== m.firstPulseFrame + i * m.pulseInterval) continue;
+      fx.tapakDenyut(c, i, P);
+      g.camera.shake(feel.getaran.tapakGunung);
+      g.emit('tapakDenyut', { i });
+      if (def.hp > 0) this._strike(m.pulseDamage, false);
+    }
+    const FB = m.firstPulseFrame + m.pulses * m.pulseInterval; // lantai di bawah lawan meledak
+    const NAIK = 16, FF = FB + NAIK, JATUH = 12;               // lawan sampai di puncak = pukulan akhir
+    const LONTAR_NAIK = 2.5;                                   // batas laju naik lontaran akhir (m/dtk)
+    if (f === FB) {
+      fx.tapakLedak(c, P);
+      g.camera.shake(feel.getaran.pamungkasLepas);
+      g.emit('tapakLedak', {});
+      if (def.hp > 0) def.setState('launch');
+      def.vel.set(0, 0, 0);
+      this.liftY0 = def.pos.y;
+      const dx = c.x - att.pos.x, dz = c.z - att.pos.z, l = Math.hypot(dx, dz) || 1;
+      this.leapFrom = { x: att.pos.x, z: att.pos.z };
+      this.leapTo = l > 0.95 ? { x: c.x - dx / l * 0.95, z: c.z - dz / l * 0.95 } : { x: att.pos.x, z: att.pos.z };
+      att.yaw = Math.atan2(dx, dz);
+    }
+    // Lawan terangkat oleh ledakan lantai (melambat menjelang puncak).
+    if (f > FB && f <= FF) {
+      const t = (f - FB) / NAIK;
+      c.y = this.liftY0 + m.lontar * (1 - (1 - t) * (1 - t));
+    }
+    // Ratri melompat menyusul lawan, dua telapak didorong ke depan (pose penutup).
+    const H = Math.max(0.4, m.lontar - 0.45);
+    if (f >= FB + 2 && f <= FF) {
+      if (f === FB + 2) { att.ultPose = this.kPose = 'penutup'; g.emit('jump', { f: att }); }
+      const t = (f - FB - 2) / (FF - FB - 2), A = this.leapFrom, B = this.leapTo;
+      att.pos.set(A.x + (B.x - A.x) * ease(t), H * Math.sin(t * Math.PI / 2), A.z + (B.z - A.z) * ease(t));
+      att.ultJejak = t > 0.5;
+    }
+    if (f === FF) {
+      const dir = { x: Math.sin(att.yaw), z: Math.cos(att.yaw) };
+      fx.tapakPukul(new THREE.Vector3(c.x - dir.x * 0.35, c.y + 1.0, c.z - dir.z * 0.35), dir, P);
+      g.emit('tapakPukul', {});
+      if (def.hp > 0) this._strike(m.finalDamage, true, new THREE.Vector3(c.x, c.y + 1.0, c.z));
+      else def.vel.set(dir.x * m.finalPush, 0, dir.z * m.finalPush);
+      // Lawan sudah tinggi: lontaran dibuat landai agar mendarat menjelang adegan selesai.
+      def.vel.y = Math.min(def.vel.y, LONTAR_NAIK);
+      att.ultJejak = false;
+    }
+    if (f > FF) {
+      // Lawan terbang (fisika petarung berhenti selama adegan): lintasan lontaran sampai adegan selesai.
+      const R = (g.arena?.radius ?? 13) - 0.6;
+      def.vel.y -= common.gravity / 60;
+      c.addScaledVector(def.vel, 1 / 60);
+      if (c.y < 0.05) {
+        c.y = 0.05; def.vel.y = Math.min(0, def.vel.y);
+        // Di lantai: tergelincir lalu berhenti (gesekan sama dengan pentalan biasa).
+        const v = Math.hypot(def.vel.x, def.vel.z), k = v > 0 ? Math.max(0, v - common.knockback.friction / 60) / v : 0;
+        def.vel.x *= k; def.vel.z *= k;
+      }
+      const d = Math.hypot(c.x, c.z);
+      if (d > R) { c.x *= R / d; c.z *= R / d; def.vel.x *= 0.3; def.vel.z *= 0.3; }
+      // Ratri turun kembali ke tanah.
+      if (f <= FF + JATUH) {
+        const t = (f - FF) / JATUH;
+        att.pos.y = H * (1 - t * t);
+        if (f === FF + JATUH) { att.pos.y = 0; g.emit('land', { f: att, hard: false }); }
+      }
+    }
+  }
+
   /** Satu langkah lesatan (Seribu Langkah Angin): pindah ke (x, z) menghadap `yaw`, jejak angin di belakang. */
   _dashTo(x, z, yaw) {
     const att = this.att, P = att.palette;
@@ -301,8 +398,8 @@ export class UltimateScene {
 
   _camera() {
     const f = this.frame, att = this.att, def = this.def;
-    // Nyi Kabut & Damar berpindah-pindah: kamera tetap tenang (arah awal).
-    const yaw = this.kind === 'kabutPekat' || this.kind === 'langkahAngin' ? this.yaw0 : att.yaw;
+    // Nyi Kabut, Damar, & Ratri berpindah-pindah: kamera tetap tenang (arah awal).
+    const yaw = this.kind === 'kabutPekat' || this.kind === 'langkahAngin' || this.kind === 'tapakGunung' ? this.yaw0 : att.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const rx = -fz * this.side, rz = fx * this.side;
     const c = this.cam;
@@ -330,6 +427,22 @@ export class UltimateScene {
       const a = Math.atan2(rx, rz) + 0.3 + t * 1.3, r = 6.6 - t * 1.2 - fin * 1.2;
       c.pos.set(def.pos.x + Math.sin(a) * r, 5.6 - t * 1.0 - fin * 2.6, def.pos.z + Math.cos(a) * r);
       c.look.set(def.pos.x, 0.9 + fin * 0.9, def.pos.z);
+    } else if (this.kind === 'tapakGunung' && this.hit) {
+      // Tapak Gunung: rendah di belakang-samping Ratri menatap retakan yang menjalar ke lawan; lalu dari samping,
+      // nyaris setinggi lantai, mendongak mengikuti lawan yang dilontarkan.
+      const m = this.m, FB = m.firstPulseFrame + m.pulses * m.pulseInterval;
+      const o = this.origin, mx = (o.x + def.pos.x) / 2, mz = (o.z + def.pos.z) / 2;
+      if (f < FB - 4) {
+        const t = clamp01((f - 50) / Math.max(1, FB - 54));
+        const back = 2.6 - t * 0.6, side = 1.7 + t * 0.9;
+        c.pos.set(o.x - fx * back + rx * side, 0.55 + t * 0.35, o.z - fz * back + rz * side);
+        c.look.set(def.pos.x, 0.45 + t * 0.3, def.pos.z);
+      } else {
+        const t = clamp01((f - FB + 4) / 40);
+        const d = 5.4 + t * 1.6;
+        c.pos.set(mx + rx * d - fx * 1.2, 0.4 + t * 0.3, mz + rz * d - fz * 1.2);
+        c.look.set(def.pos.x * 0.75 + mx * 0.25, 1.0 + def.pos.y * 0.85, def.pos.z * 0.75 + mz * 0.25);
+      }
     } else if (this.kind === 'hujanBintang' && f < 100) {
       const t = (f - 50) / 50;
       c.pos.set(att.pos.x - fx * 3 + rx * 2, 1.2, att.pos.z - fz * 3 + rz * 2);
@@ -350,6 +463,7 @@ export class UltimateScene {
     this.att.ultSpin = 0;
     this.att.ultJejak = false;
     this.att.larut = false;
+    if (this.kind === 'tapakGunung') { this.att.pos.y = 0; g.fx?.retakSelesai(); }
     this.att.setState('idle');
     this.att.move = null;
     g.arena.setDarken(0);

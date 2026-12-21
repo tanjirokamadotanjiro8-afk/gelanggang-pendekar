@@ -130,6 +130,7 @@ export class Fighter {
    * Senjata: kapsul sepanjang bilah (pangkal → ujung). Bila rig model punya tabel kalibrasi dari posisi tulang
    * (frame aktif awal–tengah–akhir) tabel itu dipakai; jika tidak, kapsul searah hadap di offset data.
    * Tendangan & serangan area: bola (a = b). Sapuan (jurus `sapuan`): kapsul yang berputar di depan badan.
+   * Dorong (jurus gelombang kejut `dorong`): kapsul lurus di depan telapak yang memanjang.
    */
   hitCapsule(m, a, b) {
     const hb = m.hitbox;
@@ -141,6 +142,15 @@ export class Fighter {
       const ang = THREE.MathUtils.degToRad(S.dari + (S.ke - S.dari) * p), sn = Math.sin(ang), cs = Math.cos(ang), y = hb.offset[1];
       this.localToWorld([sn * S.pangkal, y, cs * S.pangkal], a);
       this.localToWorld([sn * S.jari, y, cs * S.jari], b);
+      return hb.radius;
+    }
+    if (m.dorong) {
+      // Gelombang kejut (mis. Tapak Dorong): kapsul lurus di depan telapak dari `dari` m, ujungnya memanjang sampai
+      // `jari` m selama fase aktif — lawan di mana pun di sepanjang jalur gelombang terkena.
+      const D = m.dorong, ph = this.ph, y = hb.offset[1];
+      const p = ph ? clamp01((this.stateFrame - ph.st + 1) / Math.max(1, ph.ac)) : 1;
+      this.localToWorld([0, y, D.dari], a);
+      this.localToWorld([0, y, D.dari + (D.jari - D.dari) * p], b);
       return hb.radius;
     }
     const tab = this.rig?.hitboxTable?.[this.moveId];

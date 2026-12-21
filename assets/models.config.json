@@ -5,6 +5,7 @@
     "Berkas di characters/ & animations/ dibuat dari sumber-aset/ oleh: npm run model (scripts/siapkan-model.mjs). Klip yang disimpan = semua nama klip yang dirujuk di bawah.",
     "Bentuk klip: \"NamaKlip\" atau { klip, mulai, akhir, dampak, puncak, aktif, cermin, ulang, pas, kecepatanAsli, tendang, arahBilah }. Waktu dalam detik klip.",
     "  serangan: [mulai→dampak] dimainkan selama frame ancang-ancang, dampak tepat di frame aktif pertama, [dampak→dampak+aktif] selama frame aktif, [→akhir] selama pemulihan. 'puncak' = pose ancang-ancang yang ditahan (serangan ber-antisipasi).",
+    "  serangan dua bagian: { ancang: {…}, pukul: {…}, ganti } = klip ancang dimainkan sampai 'ganti' frame sebelum frame aktif pertama, lalu klip pukul (mis. Tapak Dorong Ratri: jongkok mengumpulkan tenaga, lalu dorongan dua telapak). Pamungkas: { ancang, pukul, penutup } = pose ancang-ancang, hantaman, dan pukulan penutup yang dipilih adegan (src/combat/ultimate.js).",
     "  cermin: true = klip dicerminkan kiri↔kanan (Sekar memegang busur di tangan kiri). pas: true = segmen direntang sepanjang durasi keadaan. tendang = kaki kanan diangkat ke arah [kanan, atas, depan] (tidak ada klip tendangan). arahBilah = tulang tangan senjata diputar kode agar bilah menunjuk ke [kanan, atas, depan] selama serangan (mis. klip pukulan sebagai tusukan keris).",
     "Warna wilayah tubuh (warnaBadan), skala tulang, kuda-kuda, dan pakaian prosedural ada di src/combat/data/characters.json; di sini hanya berkas model, rambut, dan peta klip.",
     "Senjata buatan kode dipasang pada tulang tangan menurut src/combat/data/weapons.json (tulang + pegangan). 'characters.<id>': peta klip karakter (keadaan, jurus, jarak jauh, Pamungkas) dan lemparDari (tulang tangan pelempar).",
@@ -385,6 +386,36 @@
             "ancang": { "klip": "Sword_Dash", "mulai": 0.1, "akhir": 0.25 },
             "pukul": { "klip": "Sword_Dash", "mulai": 0.3, "akhir": 0.9 },
             "penutup": { "klip": "Sword_Heavy_Combo", "mulai": 2.31, "akhir": 3.0 }
+          }
+        }
+      }
+    },
+    "ratri": {
+      "lemparDari": "hand_l",
+      "klip": {
+        "diam": "Sword_Idle",
+        "jalan": { "klip": "Walk_Loop", "kecepatanAsli": 1.3 },
+        "lari": { "klip": "Sprint_Loop", "kecepatanAsli": 7.5 },
+        "lompat": "NinjaJump_Idle_Loop",
+        "mendarat": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.3, "pas": true },
+        "kena": ["Hit_Chest", "Hit_Head"],
+        "terpental": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
+        "dipatahkan": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
+        "terlempar": { "klip": "Hit_Knockback", "mulai": 0, "akhir": 0.27 },
+        "rebah": { "klip": "Hit_Knockback", "mulai": 0.27, "akhir": 0.83 },
+        "bangun": { "klip": "LayToIdle", "mulai": 0.4, "akhir": 1.5, "pas": true },
+        "kalah": { "klip": "Fixing_Kneeling", "mulai": 0, "akhir": 0.9 },
+        "serangan": {
+          "jurus": {
+            "ancang": { "klip": "Farm_PlantSeed", "mulai": 0.22, "akhir": 0.42 },
+            "pukul": { "klip": "Push_Loop", "mulai": 0.85, "puncak": 0.85, "dampak": 0.9, "aktif": 0.1, "akhir": 1.35 },
+            "ganti": 3
+          },
+          "ranged": { "klip": "Spell_Simple_Enter", "mulai": 0.12, "dampak": 0.36, "aktif": 0.06, "akhir": 0.53 },
+          "ultimate": {
+            "ancang": { "klip": "OverhandThrow", "mulai": 0.1, "akhir": 0.3 },
+            "pukul": { "klip": "Farm_PlantSeed", "mulai": 1.12, "akhir": 1.45 },
+            "penutup": { "klip": "Push_Loop", "mulai": 0.85, "akhir": 1.0 }
           }
         }
       }
