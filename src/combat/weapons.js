@@ -4,6 +4,7 @@
 // - nilai sementara dari Panel Setel (tersimpan di perangkat ini saja) + teks "Salin Nilai".
 // Jurus, jarak jauh, dan Pamungkas tidak diatur di sini: tetap milik karakter.
 import data from './data/weapons.json';
+import chars from './data/characters.json';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -29,9 +30,10 @@ export const getDefaultWeapon = (id) => DEFAULTS[id] || DEFAULTS[WEAPON_IDS[0]];
 export const listWeapons = () => WEAPON_IDS.map((id) => live[id]);
 export const isWeapon = (id) => !!live[id];
 
-/** Senjata bawaan karakter (weapons.json → bawaan). */
+/** Senjata bawaan karakter (characters.json → senjataBawaan). */
 export function defaultWeaponFor(charId) {
-  return data.senjata.find((w) => w.bawaan === charId)?.id || WEAPON_IDS[0];
+  const id = chars.karakter.find((c) => c.id === charId)?.senjataBawaan;
+  return id && live[id] ? id : WEAPON_IDS[0];
 }
 
 export function randomWeapon(rnd = Math.random) {
@@ -122,9 +124,14 @@ export function weaponMoves(id) {
 /** Serangan milik karakter (tidak bergantung senjata). */
 export const CHARACTER_MOVES = ['jurus', 'ranged', 'ultimate'];
 
-/** Serangan efektif petarung: ringan & berat dari senjata, jurus/jarak jauh/Pamungkas dari data karakter. */
+/**
+ * Serangan efektif petarung: ringan & berat dari senjata (kecepatan dikali tempo serangan karakter,
+ * characters.json → statistik.tempo), jurus/jarak jauh/Pamungkas dari data karakter.
+ */
 export function movesFor(def, weaponId) {
-  const own = def.data.moves, out = weaponMoves(weaponId);
+  const own = def.moves || {}, out = weaponMoves(weaponId);
+  const tempo = def.stats?.tempo ?? 1;
+  if (tempo !== 1) for (const m of Object.values(out)) m.kecepatan = Math.round(m.kecepatan * tempo * 1000) / 1000;
   for (const id of CHARACTER_MOVES) if (own[id]) out[id] = own[id];
   return out;
 }

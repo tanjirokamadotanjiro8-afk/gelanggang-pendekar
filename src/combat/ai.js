@@ -24,6 +24,10 @@ export class CpuController {
   /** Mengembalikan {wx, wz, mag, pressed, blockHeld} */
   think(me, opp) {
     const r = this.rnd, p = this.p;
+    // Profil CPU per karakter (characters.json → cpu): pengali agresi & serangan jarak jauh, jurus dari jauh/dekat.
+    const prof = me.def.cpu || {};
+    const aggr = Math.min(0.95, p.aggression * (prof.agresi ?? 1));
+    const rangedP = Math.min(0.9, p.ranged * (prof.jarakJauh ?? 1));
     this.t++;
     const out = { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false };
     const dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z;
@@ -34,7 +38,8 @@ export class CpuController {
     const L1 = me.moves.light1, shooter = L1?.type === 'projectile';
     const weak = shooter ? L1.projectile.lemahDekat : L1?.lemahDekat;
     const cap = shooter ? 7 : weak ? 3.2 : 2.3;
-    const reach = Math.min(cap, reachOf(L1)), reachH = Math.min(cap, reachOf(me.moves.heavy));
+    const oppR = opp.hurtR ?? HURT_R;
+    const reach = Math.min(cap, reachOf(L1, oppR)), reachH = Math.min(cap, reachOf(me.moves.heavy, oppR));
     const near = weak ? weak.jarak + 0.25 : 0; // lebih dekat dari ini: mundur dulu (bila sempat)
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
@@ -92,12 +97,12 @@ export class CpuController {
     this.planT--;
     if (this.planT <= 0) {
       const roll = r();
-      const backOff = 0.25 + 0.45 * p.aggression; // peluang mundur ke jarak senjata saat terlalu dekat
+      const backOff = 0.25 + 0.45 * aggr; // peluang mundur ke jarak senjata saat terlalu dekat
       if (dist < near) this.plan = roll < backOff ? 'retreat' : roll < backOff + 0.2 ? 'strafe' : 'attack';
-      else if (shooter && dist <= reach) this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
-      else if (dist > 6) this.plan = roll < p.ranged ? 'ranged' : 'approach';
-      else if (dist > reach) this.plan = roll < p.aggression ? 'approach' : roll < p.aggression + 0.25 ? 'strafe' : 'wait';
-      else this.plan = roll < p.aggression ? 'attack' : roll < p.aggression + 0.2 ? 'retreat' : 'strafe';
+      else if (shooter && dist <= reach) this.plan = roll < aggr ? 'attack' : roll < aggr + 0.25 ? 'strafe' : 'wait';
+      else if (dist > 6) this.plan = roll < rangedP ? 'ranged' : 'approach';
+      else if (dist > reach) this.plan = roll < aggr ? 'approach' : roll < aggr + 0.25 ? 'strafe' : 'wait';
+      else this.plan = roll < aggr ? 'attack' : roll < aggr + 0.2 ? 'retreat' : 'strafe';
       this.planT = 15 + Math.floor(r() * 30);
       if (r() < 0.3) this.strafe *= -1;
     }
@@ -116,7 +121,7 @@ export class CpuController {
         if (near && dist > near + 0.6) this.planT = 0; // sudah di jarak senjata: rencana baru
         break;
       case 'ranged':
-        if (me.def.id === 'sekar' && me.meter >= 100 && r() < 0.5) { out.pressed.push('jurus'); this.planT = 0; }
+        if ((prof.jurusJauh ?? 0) > 0 && me.meter >= 100 && r() < prof.jurusJauh) { out.pressed.push('jurus'); this.planT = 0; }
         else if (me.cooldowns.ranged <= 0) { out.wx = -tx; out.wz = -tz; out.mag = 0.6; out.pressed.push('jurus'); this.planT = 0; }
         else { out.wx = tx; out.wz = tz; out.mag = 1; }
         break;
@@ -126,7 +131,7 @@ export class CpuController {
           const roll = r();
           if (roll < 0.62) out.pressed.push('light');
           else if (roll < 0.85) out.pressed.push(dist < reachH ? 'heavy' : 'light');
-          else if (me.meter >= 100) out.pressed.push('jurus');
+          else if (me.meter >= 100 && ((prof.jurusDekat ?? 1) >= 1 || r() < prof.jurusDekat)) out.pressed.push('jurus');
           else out.pressed.push('light');
         }
         this.planT = 20 + Math.floor(r() * 20);
@@ -138,19 +143,19 @@ export class CpuController {
   }
 }
 
-const HURT_R = 0.42; // jari-jari hurtbox petarung (Fighter.hurtbox)
+const HURT_R = 0.42; // jari-jari hurtbox bawaan (Fighter.hurtR; per karakter di characters.json → statistik.badan)
 
 /**
- * Jarak pusat-ke-pusat terjauh yang masih kena: ujung kapsul senjata + jari-jari + hurtbox + laju maju.
+ * Jarak pusat-ke-pusat terjauh yang masih kena: ujung kapsul senjata + jari-jari + hurtbox lawan + laju maju.
  * Proyektil senjata (anak sumpit): titik lepas + 85% jarak terbang.
  */
-function reachOf(m) {
+function reachOf(m, hurtR = HURT_R) {
   const pd = m?.type === 'projectile' ? m.projectile : null;
   if (pd) return (pd.depan ?? 0.7) + (pd.speed * pd.life / 60) * 0.85;
   const hb = m?.hitbox;
   if (!hb) return 2.2;
   const lunge = (m.lunge || 0) * (0.35 * m.startup + Math.min(2, m.active)) / 60;
-  return hb.offset[2] + 0.4 * (hb.panjang || 0) + hb.radius + HURT_R + lunge;
+  return hb.offset[2] + 0.4 * (hb.panjang || 0) + hb.radius + hurtR + lunge;
 }
 
 function mulberry(a) {

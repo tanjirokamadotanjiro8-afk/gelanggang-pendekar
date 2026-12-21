@@ -1,10 +1,22 @@
-// Palet resmi — HARUS sama dengan tabel di CLAUDE.md §2.
-export const PALETTES = {
-  raka:  { primary: 0x8b5a2b, secondary: 0x4f7942, accent: 0x9c9a8e, skin: 0xc68b59, hair: 0x3a2616, weapon: 0xc9b26b, glow: 0xe0a040 },
-  sekar: { primary: 0x1f4e9c, secondary: 0xc8d0da, accent: 0xeaf2ff, skin: 0xe0ac80, hair: 0x1c2340, weapon: 0x8fb3e0, glow: 0x9fd8ff },
-  bara:  { primary: 0x7a1414, secondary: 0x1a1a1a, accent: 0xff6a1a, skin: 0xb8774a, hair: 0x2a1010, weapon: 0x3a3a3a, glow: 0xff8a2a },
-  kabut: { primary: 0x8a8a92, secondary: 0x6b4f8c, accent: 0xd7cce8, skin: 0xd9b391, hair: 0x5a5068, weapon: 0xa9a9b8, glow: 0xc9b8f0 },
-};
+// Palet karakter dibaca dari src/combat/data/characters.json → palet (HARUS sama dengan tabel di CLAUDE.md §2).
+// Slot data (bahasa Indonesia) dipetakan ke kunci kode: utama→primary, kedua→secondary, aksen→accent, kulit→skin,
+// rambut→hair, senjata→weapon, ilmu→glow.
+import data from '../combat/data/characters.json';
+
+const SLOT = { utama: 'primary', kedua: 'secondary', aksen: 'accent', kulit: 'skin', rambut: 'hair', senjata: 'weapon', ilmu: 'glow' };
+/** Nama slot palet (data) → kunci palet kode; kunci kode dibiarkan. */
+export const slotKey = (s) => SLOT[s] || s;
+const hexNum = (s) => parseInt(String(s).replace('#', ''), 16);
+
+export const PALETTES = Object.fromEntries(data.karakter.map((c) => [
+  c.id, Object.fromEntries(Object.entries(c.palet).map(([k, v]) => [slotKey(k), hexNum(v)])),
+]));
+
+/** Warna dari slot palet ("utama", "kulit", …) atau heks "#rrggbb". */
+export function paletteColor(P, slot, fallback = 'accent') {
+  if (typeof slot === 'string' && slot.startsWith('#')) return hexNum(slot);
+  return P[slotKey(slot)] ?? P[slotKey(fallback)] ?? 0x888888;
+}
 
 /** Varian palet pemain 2 untuk pertandingan cermin (CLAUDE.md §2). */
 export function mirrorPalette(p) {

@@ -14,7 +14,7 @@ export class UltimateScene {
     const dist = Math.hypot(def.pos.x - att.pos.x, def.pos.z - att.pos.z);
     this.hit = dist <= this.m.range && !def.invulnerable;
     this.duration = this.hit ? this.m.duration : 80;
-    this.kind = att.def.id;
+    this.kind = this.m.jenis; // characters.json → pamungkas.jenis
     this.stars = [];
     this.origin = att.pos.clone();
     this.target = def.pos.clone();
@@ -53,7 +53,7 @@ export class UltimateScene {
     if (f < feel.antisipasi.pamungkasKumpulFrame) g.fx.gather(att, f / feel.antisipasi.pamungkasKumpulFrame);
     if (f === 45) { g.emit('ultimateRelease', { f: att }); g.camera.shake(feel.getaran.pamungkasLepas); g.camera.fovKick(feel.getaran.fovKick.pamungkas); }
 
-    if (this.kind === 'raka') {
+    if (this.kind === 'gempaLapis') {
       if (f === 45) g.fx.spikeLayer(att.pos.x, att.pos.z, 0.6, 8, 1.2);
       if (this.hit) {
         for (let i = 0; i < m.layers; i++) {
@@ -114,7 +114,7 @@ export class UltimateScene {
       const ox = fx * Math.cos(a) + rx * Math.sin(a), oz = fz * Math.cos(a) + rz * Math.sin(a);
       c.pos.set(att.pos.x + ox * 3.2, 0.9 + f * 0.004, att.pos.z + oz * 3.2);
       c.look.set(att.pos.x, 1.2, att.pos.z);
-    } else if (this.kind === 'sekar' && f < 100) {
+    } else if (this.kind === 'hujanBintang' && f < 100) {
       const t = (f - 50) / 50;
       c.pos.set(att.pos.x - fx * 3 + rx * 2, 1.2, att.pos.z - fz * 3 + rz * 2);
       c.look.set(att.pos.x + fx * 2, 1.5 + t * 10, att.pos.z + fz * 2);
@@ -122,7 +122,7 @@ export class UltimateScene {
       const mx = (att.pos.x + def.pos.x) / 2, mz = (att.pos.z + def.pos.z) / 2;
       const t = Math.min(1, (f - 50) / Math.max(1, this.duration - 50));
       const dist = 9 - t * 2;
-      const h = this.kind === 'sekar' ? 6.5 - t * 1.5 : 3.0 + t * 1.5;
+      const h = this.kind === 'hujanBintang' ? 6.5 - t * 1.5 : 3.0 + t * 1.5;
       c.pos.set(mx + rx * dist - fx * 2, h, mz + rz * dist - fz * 2);
       c.look.set(def.pos.x * 0.6 + mx * 0.4, 1.0, def.pos.z * 0.6 + mz * 0.4);
     }

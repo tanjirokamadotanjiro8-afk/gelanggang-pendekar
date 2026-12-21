@@ -107,11 +107,11 @@ export class Game {
     this.on('active', (e) => {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
-      else if (m.type === 'shield') audio.jurus(e.f.def.id);
+      else if (m.type === 'shield') audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
-    this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.id); });
-    this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.id); this.hud.flash(0.85); this.hud.showUltimate(e.name, e.f.def.name, true); });
+    this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
+    this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.unsur); this.hud.flash(0.85); this.hud.showUltimate(e.name, e.f.def.name, true); });
     this.on('ultimateEnd', () => this.hud.showUltimate('', '', false));
     this.on('quake', (e) => audio.quake(e.layer));
     this.on('starImpact', (e) => audio.star(e.last));
@@ -121,7 +121,7 @@ export class Game {
     this.on('ultimateStart', () => this.stats.ultimates++);
     this.on('cancel', () => this.stats.cancels++);
     this.on('moveStart', (e) => { if (e.id === 'jurus') this.stats.jurus++; if (e.id === 'ranged') this.stats.ranged++; });
-    this.on('anticipate', (e) => audio.charge(e.f.def.id));
+    this.on('anticipate', (e) => audio.charge(e.f.def.unsur));
     this.on('ko', (e) => {
       if (this.roundState !== 'fight' || this.koPending) return;
       this.koPending = true;
@@ -447,9 +447,9 @@ export class Game {
 
     // Tabrakan badan, rintangan, batas arena.
     const airGap = Math.abs(f1.pos.y - f2.pos.y) > 1.1;
-    if (!airGap && f1.state !== 'knockdown' && f2.state !== 'knockdown') separateCircles(f1.pos, f2.pos, 0.45, 0.45, f1.stats.weight, f2.stats.weight);
+    if (!airGap && f1.state !== 'knockdown' && f2.state !== 'knockdown') separateCircles(f1.pos, f2.pos, f1.bodyR, f2.bodyR, f1.stats.weight, f2.stats.weight);
     for (const f of [f1, f2]) {
-      pushOutOfStatic(f.pos, 0.45, this.arena.solid);
+      pushOutOfStatic(f.pos, f.bodyR, this.arena.solid);
       if (clampToArena(f.pos, this.arena.radius) && (f.state === 'knockback' || f.state === 'launch')) {
         if (Math.hypot(f.vel.x, f.vel.z) > 4) { this.camera.shake(feel.getaran.dinding); this.emit('land', { f, hard: false }); }
         f.vel.x *= 0.3; f.vel.z *= 0.3;

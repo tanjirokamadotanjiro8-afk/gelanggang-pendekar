@@ -1,9 +1,0 @@
-{
-  "_catatan": "Satuan frame = 1/60 detik. Serangan ringan & berat ditentukan SENJATA (data/weapons.json); file ini hanya statistik badan dan jurus, jarak jauh, Pamungkas milik karakter (ilmu batu — tidak bergantung senjata). kelas: ringan | berat | pamungkas — menentukan hit-stop, reaksi, getaran, jejak, dan percikan dari src/combat/data/rasa-pukulan.json.",
-  "stats": {"hp": 1000, "walk": 3.1, "run": 6.4, "jump": 7.6, "weight": 1.15},
-  "moves": {
-    "jurus":   {"name": "Perisai Cadas", "anim": "jurus", "kelas": "berat", "type": "shield", "cost": 100, "damage": 55, "startup": 10, "active": 6, "recovery": 16, "hitbox": {"offset": [0, 1.0, 0.0], "radius": 2.5}, "hitstun": 30, "blockstun": 16, "push": 7.5, "lunge": 0, "meterGain": 0, "armorFrames": 150, "armorDamageScale": 0.3, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
-    "ranged":  {"name": "Serpih Batu", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 80, "damage": 0, "startup": 12, "active": 2, "recovery": 18, "projectile": {"kind": "rock", "kelas": "ringan", "count": 1, "spread": 0, "speed": 17, "life": 50, "radius": 0.38, "height": 1.2, "damage": 42, "hitstun": 20, "blockstun": 12, "push": 2.2, "meterGain": 6}, "next": null, "cancel": [], "trail": false, "sfx": "throw"},
-    "ultimate": {"name": "Gempa Tujuh Lapis", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 250, "layers": 7, "layerDamage": 28, "finalDamage": 124, "firstLayerFrame": 80, "layerInterval": 16, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40}
-  }
-}

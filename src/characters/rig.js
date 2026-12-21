@@ -120,7 +120,7 @@ export class ProceduralRig {
       const kn = j('shin' + side, th, [0, -0.44, 0]);
       this.part(cap(0.068 * bulk, 0.3), P.secondary, kn, [0, -0.2, 0]);
       const ft = j('foot' + side, kn, [0, -0.43, 0]);
-      this.part(cap(0.055, 0.12), d.footColor ?? P.hair, ft, [0, -0.02, 0.06], [Math.PI / 2, 0, 0]);
+      this.part(cap(0.055, 0.12), P[d.footSlot] ?? P.hair, ft, [0, -0.02, 0.06], [Math.PI / 2, 0, 0]);
     }
 
     // Tambahan khas karakter (rambut, aksesori), senjata, dan titik jejak tendangan (ujung kaki kanan & betis).

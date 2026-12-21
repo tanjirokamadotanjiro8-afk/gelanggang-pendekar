@@ -91,7 +91,7 @@ export class Screens {
         cards.append(d);
       }
       const cur = ROSTER.find((c) => c.id === (picking === 1 ? p1 : p2));
-      const mv = cur.data?.moves;
+      const mv = cur.moves;
       info.innerHTML = `<b>${cur.name}</b> — ${cur.blurb}<br>Jurus: <b>${mv.jurus.name}</b> · Jarak jauh: <b>${mv.ranged.name}</b> · Pamungkas: <b>${mv.ultimate.name}</b>`;
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === diff));
       seg.style.display = (picking === 2 && mode !== 'training') ? '' : 'none';
@@ -167,7 +167,7 @@ export class Screens {
         const d = document.createElement('div');
         d.className = `wcard ${x.id === id ? 'sel' : ''}`;
         d.dataset.id = x.id;
-        d.innerHTML = `${x.bawaan === char.id ? '<span class="tag">Bawaan</span>' : ''}<div class="nm">${x.nama}</div><div class="kl">${WEAPON_CLASSES[x.kelas]?.nama || x.kelas}</div>`;
+        d.innerHTML = `${x.id === defaultWeaponFor(char.id) ? '<span class="tag">Bawaan</span>' : ''}<div class="nm">${x.nama}</div><div class="kl">${WEAPON_CLASSES[x.kelas]?.nama || x.kelas}</div>`;
         d.addEventListener('click', (e) => {
           e.stopPropagation(); this.audio.ui();
           if (x.id === id) return;

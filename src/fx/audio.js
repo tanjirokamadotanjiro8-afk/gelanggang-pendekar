@@ -222,8 +222,8 @@ export class AudioEngine {
     }
   }
 
-  /** Ancang-ancang serangan berat: tarikan napas/desir naik singkat. */
-  charge(id) {
+  /** Ancang-ancang serangan berat: tarikan napas/desir naik singkat; nada menurut unsur ilmu karakter. */
+  charge(unsur) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, c = this.ctx, v = vary(0.05);
     const src = c.createBufferSource(); src.buffer = this.noiseBuf;
@@ -233,7 +233,7 @@ export class AudioEngine {
     const g = c.createGain(); this._env(g, t, 0.07, 0.16, 0.05);
     src.connect(f).connect(g).connect(this.sfx);
     src.start(t, Math.random() * 0.5); src.stop(t + 0.2);
-    this._tone(t, { freq: (id === 'sekar' ? 660 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
+    this._tone(t, { freq: (unsur === 'bintang' ? 660 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
   }
 
   /** Tangkis: bunyi = senjata penyerang. Logam (keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik. */
@@ -326,10 +326,11 @@ export class AudioEngine {
     else { this._tone(t, { freq: 220 * vary(), type: 'triangle', gain: 0.25, dur: 0.12, slide: 2.2 }); this._noiseHit(t, { freq: 5000, q: 1, gain: 0.12, dur: 0.12 }); }
   }
 
-  jurus(id) {
+  /** Bunyi jurus menurut unsur ilmu karakter (characters.json → ilmu.unsur). */
+  jurus(unsur) {
     if (!this.ok) return;
     const t = this.ctx.currentTime;
-    if (id === 'raka') {
+    if (unsur === 'batu') {
       this._tone(t, { freq: 55, gain: 0.9, dur: 0.6, slide: 0.7 });
       this._noiseHit(t, { freq: 200, type: 'lowpass', gain: 0.7, dur: 0.5 });
     } else {
@@ -337,12 +338,12 @@ export class AudioEngine {
     }
   }
 
-  ultimate(id) {
+  ultimate(unsur) {
     if (!this.ok) return;
     const t = this.ctx.currentTime;
     this._gong(t, 0.9);
     this._tone(t, { freq: 98, type: 'sawtooth', gain: 0.08, a: 0.6, dur: 1.4, slide: 1.5 });
-    if (id === 'sekar') for (let i = 0; i < 6; i++) this._tone(t + 0.3 + i * 0.08, { freq: 1568 * Math.pow(1.122, i), gain: 0.12, dur: 0.5, dest: this.verb });
+    if (unsur === 'bintang') for (let i = 0; i < 6; i++) this._tone(t + 0.3 + i * 0.08, { freq: 1568 * Math.pow(1.122, i), gain: 0.12, dur: 0.5, dest: this.verb });
   }
 
   quake(layer) {

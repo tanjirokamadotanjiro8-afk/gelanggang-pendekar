@@ -19,7 +19,7 @@ export class Fighter {
     this.slot = slot;
     this.def = def;
     this.palette = palette;
-    this.stats = def.data.stats;
+    this.stats = def.stats; // characters.json → statistik (nyawa, jalan, lari, lompat, berat, tempo, badan)
     this.setWeapon(weapon.id, weapon.varian);
     this.maxHp = this.stats.hp;
     this.buffer = new InputBuffer(feel.bufferFrame);
@@ -80,11 +80,16 @@ export class Fighter {
     if (warna) this.lambatWarna = warna;
   }
 
-  /** Kapsul hurtbox (titik bawah, atas, jari-jari). */
+  /** Jari-jari hurtbox (characters.json → statistik.badan.jari). */
+  get hurtR() { return this.stats.hurtR ?? 0.42; }
+  /** Jari-jari badan untuk tabrakan antarpetarung & rintangan (0,45 m untuk hurtbox 0,42 m). */
+  get bodyR() { return 0.45 * this.hurtR / 0.42; }
+
+  /** Kapsul hurtbox (titik bawah, atas, jari-jari); tinggi dari statistik.badan.tinggi. */
   hurtbox(a, b) {
     a.set(this.pos.x, this.pos.y + 0.35, this.pos.z);
-    b.set(this.pos.x, this.pos.y + 1.5, this.pos.z);
-    return 0.42;
+    b.set(this.pos.x, this.pos.y + (this.stats.hurtH ?? 1.5), this.pos.z);
+    return this.hurtR;
   }
 
   /**
