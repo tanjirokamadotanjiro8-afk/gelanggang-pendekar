@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { feel } from './tuning.js';
 
 const _v = new THREE.Vector3();
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const ease = (t) => t * t * (3 - 2 * t);
 
 export class UltimateScene {
   constructor(game, att, def) {
@@ -68,6 +70,8 @@ export class UltimateScene {
           }
         }
       }
+    } else if (this.kind === 'pusaranBara') {
+      this._pusaranBara(f);
     } else {
       // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
@@ -102,6 +106,47 @@ export class UltimateScene {
     if (this.done) this.end();
   }
 
+  /**
+   * Bara: rantai api (ilmu — tampil dengan senjata apa pun; rantai berbandul ikut berputar) diputar di atas kepala,
+   * dilepas menjadi pusaran api yang bergerak ke lawan, melilit `turns` kali, lalu meledak ke atas (pukulan akhir).
+   */
+  _pusaranBara(f) {
+    const att = this.att, def = this.def, g = this.game, m = this.m;
+    att.ultSpin = f < 45 ? 5 + f * 0.25 : 17; // laju putar rantai lentur (rad/dtk)
+    this.phase = (this.phase || 0) + att.ultSpin / 60;
+    const c = this.vortex || (this.vortex = { x: att.pos.x, z: att.pos.z, k: 0 });
+    // Rantai api berputar di atas kepala; setelah dilepas tetap membara lebih redup selama pusaran hidup.
+    g.fx.fireWhirl(att, this.phase, f < 45 ? Math.min(1, 0.3 + f / 45) : 0.45);
+    if (f === 45) {
+      g.fx.ring({ x: att.pos.x, y: 0.05, z: att.pos.z }, att.palette.glow, { size: 5, life: 0.45 });
+      g.fx.add.burst({ x: att.pos.x, y: 2.2, z: att.pos.z }, g.fx.n(30), { speed: 9, color: att.palette.accent, life: 0.45, size: 0.3, drag: 2 });
+    }
+    if (f < 45) return;
+    // Pusaran bergerak dari depan Bara ke lawan; bila meleset, melaju ke depan lalu padam.
+    const fwd = { x: Math.sin(att.yaw), z: Math.cos(att.yaw) };
+    const reach = m.firstTurnFrame - 8;
+    const t = ease(clamp01((f - 45) / Math.max(1, reach - 45)));
+    const sx = att.pos.x + fwd.x * 0.9, sz = att.pos.z + fwd.z * 0.9;
+    const tx = this.hit ? def.pos.x : sx + fwd.x * 4, tz = this.hit ? def.pos.z : sz + fwd.z * 4;
+    c.x = sx + (tx - sx) * t; c.z = sz + (tz - sz) * t;
+    const lastF = m.firstTurnFrame + (m.turns - 1) * m.turnInterval;
+    c.k = this.hit ? Math.min(1, 0.45 + (f - 45) / 40) * (f > lastF ? Math.max(0, 1 - (f - lastF) / 25) : 1)
+      : Math.max(0, 1 - (f - 45) / 50);
+    if (c.k > 0.02) g.fx.vortex(c.x, c.z, c.k, att, this.phase);
+    if (!this.hit) return;
+    for (let i = 0; i < m.turns; i++) {
+      if (f !== m.firstTurnFrame + i * m.turnInterval) continue;
+      const last = i === m.turns - 1;
+      const p = new THREE.Vector3(def.pos.x, def.pos.y + 1.0, def.pos.z);
+      g.fx.ring({ x: c.x, y: 0.05, z: c.z }, i % 2 ? att.palette.accent : att.palette.glow, { size: last ? 6 : 2.6, life: last ? 0.5 : 0.3 });
+      g.emit('vortexTurn', { i, last });
+      if (last) {
+        g.fx.firePillar(c.x, c.z, att);
+        this._strike(m.turnDamage + m.finalDamage, true, p);
+      } else this._strike(m.turnDamage, false, p);
+    }
+  }
+
   _camera() {
     const f = this.frame, att = this.att, def = this.def;
     const yaw = att.yaw;
@@ -114,6 +159,11 @@ export class UltimateScene {
       const ox = fx * Math.cos(a) + rx * Math.sin(a), oz = fz * Math.cos(a) + rz * Math.sin(a);
       c.pos.set(att.pos.x + ox * 3.2, 0.9 + f * 0.004, att.pos.z + oz * 3.2);
       c.look.set(att.pos.x, 1.2, att.pos.z);
+    } else if (this.kind === 'pusaranBara' && f < 110 && this.vortex) {
+      // Dari belakang-samping Bara, rendah, menatap pusaran yang tumbuh dan bergerak.
+      const t = (f - 50) / 60, v = this.vortex;
+      c.pos.set(att.pos.x - fx * 3.4 + rx * 2.4, 1.0 + t * 0.6, att.pos.z - fz * 3.4 + rz * 2.4);
+      c.look.set(v.x, 1.5 + t * 1.2, v.z);
     } else if (this.kind === 'hujanBintang' && f < 100) {
       const t = (f - 50) / 50;
       c.pos.set(att.pos.x - fx * 3 + rx * 2, 1.2, att.pos.z - fz * 3 + rz * 2);
@@ -122,7 +172,7 @@ export class UltimateScene {
       const mx = (att.pos.x + def.pos.x) / 2, mz = (att.pos.z + def.pos.z) / 2;
       const t = Math.min(1, (f - 50) / Math.max(1, this.duration - 50));
       const dist = 9 - t * 2;
-      const h = this.kind === 'hujanBintang' ? 6.5 - t * 1.5 : 3.0 + t * 1.5;
+      const h = this.kind === 'hujanBintang' ? 6.5 - t * 1.5 : this.kind === 'pusaranBara' ? 3.6 + t * 1.6 : 3.0 + t * 1.5;
       c.pos.set(mx + rx * dist - fx * 2, h, mz + rz * dist - fz * 2);
       c.look.set(def.pos.x * 0.6 + mx * 0.4, 1.0, def.pos.z * 0.6 + mz * 0.4);
     }
@@ -131,6 +181,7 @@ export class UltimateScene {
   end() {
     const g = this.game;
     this.att.ultPose = null;
+    this.att.ultSpin = 0;
     this.att.setState('idle');
     this.att.move = null;
     g.arena.setDarken(0);

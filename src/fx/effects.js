@@ -6,6 +6,8 @@ import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
 import { feel } from '../combat/tuning.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sh = new THREE.Vector3();
+const EMBER = 0xffd27a, DEEP = 0xc8281e; // bara kuning & merah tua (ilmu api)
 
 /** Warna jejak senjata (weapons.json → warnaJejak): heks, atau "ilmu" = warna cahaya ilmu karakter (CLAUDE.md §2). */
 export function trailColor(f) {
@@ -110,7 +112,8 @@ export class Effects {
       const kick = e.move?.tendang && rig.footTip;
       const obj = kick ? rig.footTip : rig.weaponTip;
       if (!obj) return;
-      obj.getWorldPosition(_t);
+      const flex = !kick && rig.weaponGroup?.userData.flex;
+      if (flex?.ready) flex.trailPoints(_t, _b); else obj.getWorldPosition(_t);
       this.add.emit({ pos: _t, life: 0.22, size: 1.0, endSize: 0.05, color: 0xffffff });
       this.add.emit({ pos: _t, life: 0.3, size: 0.6, endSize: 0.1, color: f.palette.glow });
       this.ring(_t, f.palette.glow, { size: feel.antisipasi.kilauCincin, flat: false, life: 0.14 });
@@ -139,6 +142,12 @@ export class Effects {
     g.on('shieldBlock', (e) => this.dust.burst(e.pos, this.n(10), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 }));
     g.on('projectileEnd', (e) => {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
+      else if (e.kind === 'ember') {
+        // Bola bara pecah: percik api + asap tipis.
+        this.add.burst(e.pos, this.n(14), { speed: 4.5, color: e.color ?? 0xff8a2a, life: 0.35, size: 0.22, drag: 3 });
+        this.add.burst(e.pos, this.n(6), { speed: 2.5, color: EMBER, life: 0.5, size: 0.12, gravity: 4 });
+        this.dust.emit({ pos: e.pos, vel: { x: 0, y: 1.2, z: 0 }, life: 0.7, size: 0.4, endSize: 0.9, color: 0x3a2a24, alpha: 0.4, drag: 1 });
+      }
       else this.add.burst(e.pos, this.n(8), { speed: 3.5, color: e.color ?? 0xffffff, life: 0.28, size: 0.16 }); // panah cahaya pecah
     });
     g.on('clash', (e) => { this.add.burst(e.pos, this.n(20), { speed: 6, color: 0xffe0a0, life: 0.3, size: 0.2 }); });
@@ -154,6 +163,12 @@ export class Effects {
     });
     g.on('active', (e) => {
       const f = e.f;
+      if (e.move.sapuan && f.rig?.j?.handR) {
+        // Cambuk Bara dilepas: kilat api di tangan.
+        f.rig.j.handR.getWorldPosition(_t);
+        this.add.emit({ pos: _t, life: 0.16, size: 1.2, endSize: 0.1, color: 0xffffff, alpha: 0.85 });
+        this.ring(_t, f.palette.glow, { size: 1.6, flat: false, life: 0.2 });
+      }
       if (e.move.type === 'shield') {
         const p = f.pos;
         this.ring(p, 0xe0a040, { size: 5.2, life: 0.4 });
@@ -183,7 +198,10 @@ export class Effects {
       const tipObj = kick ? rig.footTip : rig.weaponTip;
       const baseObj = kick ? rig.footBase : rig.weaponBase;
       if (tr && tipObj && baseObj) {
-        tipObj.getWorldPosition(_t); baseObj.getWorldPosition(_b);
+        // Senjata lentur (rantai): jejak mengikuti ujung & pertengahan rantai yang disimulasikan.
+        const flex = !kick && rig.weaponGroup?.userData.flex;
+        if (flex?.ready) flex.trailPoints(_t, _b);
+        else { tipObj.getWorldPosition(_t); baseObj.getWorldPosition(_b); }
         // Tebasan Lebar (khusus senjata, mis. mandau): ujung jejak diperpanjang searah bilah sebesar tambahan
         // jari-jari hitbox, agar area kena yang lebih luas terlihat.
         const lebar = !kick && f.state === 'attack' ? f.move?.lebar : 0;
@@ -193,6 +211,8 @@ export class Effects {
         }
         tr.update(_t, _b, active);
       }
+      // Cambuk Bara (jurus sapuan): bara berkumpul di tangan, lalu rantai api menyapu busur di depan badan.
+      if (f.state === 'attack' && f.move?.sapuan && f.ph) this._sweep(f);
       // Diperlambat anak sumpit: bintik pucat (warna jejak sumpit) turun pelan di sekitar badan.
       if (f.lambat > 0 && Math.random() < 0.4 * (this.quality + 1) / 3) {
         const a = Math.random() * Math.PI * 2;
@@ -248,6 +268,76 @@ export class Effects {
 
     this.add.update(dt);
     this.dust.update(dt);
+  }
+
+  /** Cambuk Bara: rantai api dari tangan kanan ke ujung kapsul sapuan (melengkung sedikit), bara berjatuhan di belakangnya. */
+  _sweep(f) {
+    const fr = f.stateFrame, { st, ac } = f.ph, P = f.palette;
+    const hand = f.rig?.j?.handR;
+    if (hand) hand.getWorldPosition(_sh); else f.localToWorld([-0.3, 1.1, 0.4], _sh);
+    if (fr < st) {
+      if (Math.random() < 0.8) this.add.emit({ pos: _sh, vel: { x: (Math.random() - 0.5) * 1.5, y: 0.8 + Math.random(), z: (Math.random() - 0.5) * 1.5 }, life: 0.25, size: 0.2, endSize: 0.04, color: Math.random() < 0.5 ? P.glow : EMBER });
+      return;
+    }
+    if (fr > st + ac + 2) return;
+    f.hitCapsule(f.move, _sa, _sb);
+    const n = this.n(12);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, sag = Math.sin(t * Math.PI) * 0.25;
+      const x = _sh.x + (_sb.x - _sh.x) * t, z = _sh.z + (_sb.z - _sh.z) * t, y = _sh.y + (_sb.y - _sh.y) * t - sag;
+      const col = i % 3 === 0 ? EMBER : i % 3 === 1 ? P.glow : P.accent;
+      this.add.emit({ pos: { x, y, z }, life: 0.12 + Math.random() * 0.08, size: 0.34 - t * 0.12, endSize: 0.06, color: col });
+      if (Math.random() < 0.25) this.add.emit({ pos: { x, y, z }, vel: { x: (Math.random() - 0.5) * 2, y: 1 + Math.random() * 1.5, z: (Math.random() - 0.5) * 2 }, life: 0.45, size: 0.12, endSize: 0.02, color: EMBER, drag: 1 });
+    }
+    this.add.emit({ pos: _sb, life: 0.18, size: 0.7, endSize: 0.1, color: P.glow });
+  }
+
+  /**
+   * Rantai api (ilmu) berputar di atas kepala pendekar. Bila senjatanya rantai lentur, bara menempel di titik-titik
+   * rantai yang sedang berputar; senjata lain: lengkung titik bara mengelilingi pusat di atas kepala.
+   */
+  fireWhirl(f, phase, k = 1) {
+    const P = f.palette, flex = f.rig?.weaponGroup?.userData.flex;
+    if (flex?.ready) {
+      const pts = flex.x, m = pts.length - 1;
+      for (let i = 2; i <= m; i += 2) {
+        const t = i / m, col = i === m ? EMBER : (i >> 1) % 2 ? P.glow : P.accent;
+        this.add.emit({ pos: pts[i], life: 0.1, size: (0.16 + 0.2 * t) * (0.5 + 0.5 * k), endSize: 0.04, color: col });
+      }
+      if (Math.random() < 0.5 * k) this.add.emit({ pos: pts[m], vel: { x: (Math.random() - 0.5) * 2, y: 1.2 + Math.random(), z: (Math.random() - 0.5) * 2 }, life: 0.4, size: 0.12, endSize: 0.02, color: EMBER, drag: 1 });
+      return;
+    }
+    const cx = f.pos.x, cz = f.pos.z, cy = f.pos.y + 2.35;
+    const n = this.n(10);
+    for (let i = 0; i < n; i++) {
+      const a = phase - i * 0.22, r = (0.25 + (i / n) * 1.05) * k;
+      const col = i === 0 ? EMBER : i % 2 ? P.glow : P.accent;
+      this.add.emit({ pos: { x: cx + Math.cos(a) * r, y: cy - i * 0.02, z: cz + Math.sin(a) * r }, life: 0.1, size: 0.3 * (1 - i / n * 0.5), endSize: 0.05, color: col });
+    }
+  }
+
+  /** Pusaran api di titik (x, z): bara naik berpilin, asap gelap; k = kekuatan 0–1. */
+  vortex(x, z, k, f, phase) {
+    const P = f.palette, n = this.n(9 * k);
+    for (let i = 0; i < n; i++) {
+      const h = Math.random() * 3.6, a = phase * 1.5 + Math.random() * Math.PI * 2;
+      const r = (0.45 + h * 0.2 + Math.random() * 0.15) * (0.6 + 0.4 * k);
+      const sp = 4 + h * 1.2;
+      const col = [P.glow, P.accent, EMBER, DEEP][i % 4];
+      this.add.emit({ pos: { x: x + Math.cos(a) * r, y: 0.1 + h, z: z + Math.sin(a) * r }, vel: { x: -Math.sin(a) * sp, y: 2.5 + Math.random() * 2, z: Math.cos(a) * sp }, life: 0.3 + Math.random() * 0.2, size: 0.32 + h * 0.05, endSize: 0.05, color: col, drag: 2 });
+    }
+    if (Math.random() < 0.35 * k) this.dust.emit({ pos: { x: x + (Math.random() - 0.5) * 1.4, y: 0.2, z: z + (Math.random() - 0.5) * 1.4 }, vel: { x: 0, y: 2.2, z: 0 }, life: 1.0, size: 0.5, endSize: 1.4, color: 0x2a1a14, alpha: 0.4, drag: 0.5 });
+  }
+
+  /** Pukulan akhir Pusaran Bara: tiang api menyembur ke atas. */
+  firePillar(x, z, f) {
+    const P = f.palette;
+    for (let i = 0, n = this.n(40); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.7;
+      this.add.emit({ pos: { x: x + Math.cos(a) * r, y: 0.2 + Math.random() * 0.5, z: z + Math.sin(a) * r }, vel: { x: Math.cos(a) * 2, y: 9 + Math.random() * 7, z: Math.sin(a) * 2 }, life: 0.5 + Math.random() * 0.3, size: 0.5, endSize: 0.08, color: [P.glow, P.accent, EMBER][i % 3], drag: 1.5 });
+    }
+    this.add.emit({ pos: { x, y: 1.4, z }, life: 0.3, size: 3.2, endSize: 0.5, color: 0xffffff, alpha: 0.85 });
+    this.dust.burst({ x, y: 0.3, z }, this.n(10), { speed: 3, spread: 1.6, up: 2, color: 0x2a1a14, life: 1.1, size: 0.6, endSize: 1.6, drag: 1.5, alpha: 0.45 });
   }
 
   /** Antisipasi Pamungkas: tenaga berkumpul ke dada pendekar (t = 0→1). */

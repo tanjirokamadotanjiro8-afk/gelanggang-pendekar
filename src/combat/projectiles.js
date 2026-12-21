@@ -1,4 +1,5 @@
-// Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), anak sumpit (senjata Sumpit).
+// Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
+// anak sumpit (senjata Sumpit).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
@@ -13,7 +14,7 @@ export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -23,6 +24,9 @@ export class ProjectileManager {
       dart: new THREE.CylinderGeometry(0.009, 0.004, 0.34, 5),
       dartTip: new THREE.ConeGeometry(0.009, 0.05, 5),
       dartTail: new THREE.CylinderGeometry(0.008, 0.034, 0.07, 8),
+      // Bola bara (Lontar Bara): inti terang + selubung api.
+      emberCore: new THREE.IcosahedronGeometry(0.17, 1),
+      emberHalo: new THREE.IcosahedronGeometry(0.3, 0),
     };
   }
 
@@ -46,6 +50,14 @@ export class ProjectileManager {
         tail.rotation.x = -Math.PI / 2; tail.position.z = -0.17;
         m.add(body, tip, tail);
         m.userData.dart = [body.material, tail.material];
+      } else if (kind === 'ember') {
+        const core = new THREE.Mesh(this.geos.emberCore, this._light(0xfff0c0, 0.95));
+        const halo = new THREE.Mesh(this.geos.emberHalo, this._light(0xffffff, 0.6));
+        const outer = new THREE.Mesh(this.geos.emberHalo, this._light(0xffffff, 0.3));
+        outer.scale.setScalar(1.45);
+        m.add(core, halo, outer);
+        m.userData.tint = [halo.material, outer.material];
+        m.userData.spin = [halo, outer];
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -177,6 +189,18 @@ export class ProjectileManager {
     for (const p of this.list) {
       p.mesh.position.copy(p.pos);
       if (p.kind === 'rock') { p.spin += dt * 14; p.mesh.rotation.x = p.spin; }
+      else if (p.kind === 'ember') {
+        // Bola bara: selubung berputar & berdenyut, lidah api dan bara kecil tertinggal di belakang.
+        p.spin += dt * 9;
+        const [h, o] = p.mesh.userData.spin;
+        h.rotation.set(p.spin, p.spin * 0.7, 0); o.rotation.set(-p.spin * 0.6, p.spin, 0);
+        o.scale.setScalar(1.35 + Math.sin(p.spin * 2.3) * 0.12);
+        if (fx) {
+          const P = p.owner.palette;
+          fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 1.2 - p.dir.x * 2, y: 0.6 + Math.random(), z: (Math.random() - 0.5) * 1.2 - p.dir.z * 2 }, life: 0.3, size: 0.42, endSize: 0.06, color: Math.random() < 0.5 ? P.glow : P.accent, drag: 2 });
+          if (Math.random() < 0.5) fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 2, y: Math.random() * 1.5, z: (Math.random() - 0.5) * 2 }, life: 0.5, size: 0.1, endSize: 0.02, color: 0xffd27a, drag: 1 });
+        }
+      }
       else if (p.kind === 'dart') {
         // Jejak tipis anak sumpit (warna jejak senjata), tidak semerah cahaya ilmu.
         if (fx && Math.random() < 0.7) fx.add.emit({ pos: p.pos, life: 0.16, size: 0.07, endSize: 0.01, color: weaponColor(p.data.warna?.jejak ?? 0xe3ebc8), alpha: 0.7 });

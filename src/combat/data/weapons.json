@@ -1,5 +1,5 @@
 {
-  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/characters.json; senjata bawaan karakter = senjataBawaan di file itu). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). khusus (properti khusus, berlaku untuk serangan di khusus.serangan): seranganBalik (bonus bila lawan sedang menyerang), jatuhkan (naik = laju lontaran), pecahTangkis (frame lawan terbuka), tebasanLebar (lebar = pengali jari-jari hitbox), sisiBelakang (bonus bila mengenai lebih dari 'sudut' derajat dari arah hadap lawan), balasTepis (bonus untuk serangan pertama yang kena dalam 'jendela' frame setelah Tepis berhasil), tarik (serangan berat yang kena menarik lawan sampai 'jarak' meter dari penyerang; hanya sebagai pembuka, bukan di tengah kombo), lemahDekat (kerusakan dikali 'kali' bila jarak kedua petarung kurang dari 'jarak' meter), anakSumpit (anak sumpit yang kena memperlambat gerak lawan: laju dikali 'lambat' selama 'frame'; lemah di jarak dekat seperti lemahDekat). type: projectile = serangan menembakkan proyektil (projectile: kind, speed m/dtk, life frame, radius, height, depan = jarak titik lepas di depan badan); kerusakan & reaksi proyektil diambil dari serangan itu. Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup. tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata ([min, maks] atau [min, maks, \"log\"] untuk skala logaritmik). Keseimbangan: tidak boleh ada senjata yang unggul di ketiga statistik (jangkauan, kecepatan, kekuatan) atas senjata lain — diperiksa scripts/e2e.mjs.",
+  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/characters.json; senjata bawaan karakter = senjataBawaan di file itu). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). khusus (properti khusus, berlaku untuk serangan di khusus.serangan): seranganBalik (bonus bila lawan sedang menyerang), jatuhkan (naik = laju lontaran), pecahTangkis (frame lawan terbuka), tebasanLebar (lebar = pengali jari-jari hitbox), putaran (serangan berat memutar senjata di sekeliling badan: hitbox menjadi bola di sekitar badan dengan jari-jari jangkauan × jari, kena dari segala arah), sisiBelakang (bonus bila mengenai lebih dari 'sudut' derajat dari arah hadap lawan), balasTepis (bonus untuk serangan pertama yang kena dalam 'jendela' frame setelah Tepis berhasil), tarik (serangan berat yang kena menarik lawan sampai 'jarak' meter dari penyerang; hanya sebagai pembuka, bukan di tengah kombo), lemahDekat (kerusakan dikali 'kali' bila jarak kedua petarung kurang dari 'jarak' meter), anakSumpit (anak sumpit yang kena memperlambat gerak lawan: laju dikali 'lambat' selama 'frame'; lemah di jarak dekat seperti lemahDekat). type: projectile = serangan menembakkan proyektil (projectile: kind, speed m/dtk, life frame, radius, height, depan = jarak titik lepas di depan badan); kerusakan & reaksi proyektil diambil dari serangan itu. Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup | rantai. asal \"Rekaan\" = senjata bawaan rekaan untuk permainan (bukan senjata tradisional tertentu). tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata ([min, maks] atau [min, maks, \"log\"] untuk skala logaritmik). Keseimbangan: tidak boleh ada senjata yang unggul di ketiga statistik (jangkauan, kecepatan, kekuatan) atas senjata lain — diperiksa scripts/e2e.mjs.",
   "bar": {
     "jangkauan": [0.15, 2.0, "log"],
     "kecepatan": [1.5, 4.4],
@@ -114,6 +114,16 @@
         "air": {"name": "Tombak Menukik", "anim": "air", "kelas": "ringan", "damage": 44, "startup": 7, "active": 5, "recovery": 11, "hitbox": {"offset": [0, 0.5, 1.3], "radius": 0.34}, "hitstun": 22, "blockstun": 12, "push": 3.0, "lunge": 0, "meterGain": 7, "next": null, "cancel": [], "trail": true}
       }
     },
+    "rantai": {
+      "nama": "Rantai",
+      "serangan": {
+        "light1": {"name": "Sabet Rantai", "anim": "light1", "kelas": "ringan", "damage": 38, "startup": 8, "active": 4, "recovery": 17, "hitbox": {"offset": [-0.1, 1.15, 1.2], "radius": 0.32}, "hitstun": 20, "blockstun": 12, "push": 1.6, "lunge": 2.0, "meterGain": 7, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Sabet Balik", "anim": "light2", "kelas": "ringan", "damage": 38, "startup": 8, "active": 4, "recovery": 17, "hitbox": {"offset": [0.1, 1.15, 1.2], "radius": 0.32}, "hitstun": 20, "blockstun": 12, "push": 1.8, "lunge": 2.0, "meterGain": 7, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Hantam Bandul", "anim": "light3", "kelas": "ringan", "damage": 56, "startup": 11, "active": 5, "recovery": 19, "hitbox": {"offset": [0, 0.8, 1.3], "radius": 0.42}, "hitstun": 27, "blockstun": 15, "push": 5.0, "lunge": 2.4, "meterGain": 10, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
+        "heavy": {"name": "Ayunan Putar", "anim": "heavy", "kelas": "berat", "damage": 94, "startup": 16, "active": 12, "recovery": 22, "hitbox": {"offset": [0, 1.0, 1.2], "radius": 0.45}, "hitstun": 32, "blockstun": 18, "push": 6.5, "lunge": 0.8, "meterGain": 14, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Bandul Jatuh", "anim": "air", "kelas": "ringan", "damage": 46, "startup": 7, "active": 6, "recovery": 12, "hitbox": {"offset": [0, 0.6, 0.95], "radius": 0.42}, "hitstun": 24, "blockstun": 12, "push": 3.4, "lunge": 0, "meterGain": 8, "next": null, "cancel": [], "trail": true}
+      }
+    },
     "tiup": {
       "nama": "Tiup",
       "serangan": {
@@ -158,6 +168,27 @@
       "peganganPlaceholder": {"posisi": [0, 0, 0], "rotasi": [0, 0, 0]},
       "warnaJejak": "ilmu",
       "bunyi": "kayu"
+    },
+    {
+      "id": "rantai-berbandul",
+      "nama": "Rantai Berbandul",
+      "asal": "Rekaan",
+      "info": "Rantai besi dengan bandul pemberat di ujungnya, diayun memutar lalu dilecutkan. Senjata bawaan Bara Geni ini rekaan untuk permainan, bukan senjata tradisional daerah tertentu.",
+      "kelas": "rantai",
+      "jangkauan": 1.25,
+      "kecepatan": 1.0,
+      "kerusakan": 1.0,
+      "khusus": {"jenis": "putaran", "nama": "Ayunan Putar", "jari": 1.2, "serangan": ["heavy"], "teks": "Serangan berat memutar rantai di sekeliling badan: kena dari segala arah sejauh ±1,5 m"},
+      "model": {
+        "bentuk": "rantai", "pangkal": 0.12, "mata": 16, "jariMata": 0.019, "tebalMata": 0.0062, "bandul": 0.072,
+        "warna": {"rantai": "#3A3A3A", "bandul": "#3A3A3A", "gagang": "#5A3A24", "cincin": "#6A6A6A"},
+        "garisTepi": 0.5
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0]},
+      "peganganPlaceholder": {"posisi": [0, 0, 0], "rotasi": [0, 0, 0]},
+      "warnaJejak": "ilmu",
+      "bunyi": "rantai"
     },
     {
       "id": "keris",

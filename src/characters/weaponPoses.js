@@ -62,6 +62,33 @@ const CLASS_POSES = {
       },
     },
   },
+  // Rantai (Rantai Berbandul): sabetan kanan→kiri & balik, hantaman bandul dari atas; Ayunan Putar = lengan terentang
+  // ke samping (badan diputar 360° oleh rig, rantai lentur lurus saat menyerang).
+  rantai: {
+    siaga: { uArmR: [-0.35, 0, -0.35], lArmR: [-0.5, 0, 0], handR: [0, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.8, uArmR: [-0.4, 0, -1.3], lArmR: [-0.3, 0, 0], handR: [0, 0, 0.5] },
+        strike: { twist: -0.6, uArmR: [-1.5, 0, 0.6], lArmR: [-0.1, 0, 0], handR: [0, 0, -0.6], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.7, uArmR: [-1.4, 0, 0.7], lArmR: [-0.3, 0, 0] },
+        strike: { twist: 0.7, uArmR: [-1.4, 0, -1.2], lArmR: [-0.1, 0, 0], handR: [0, 0, 0.5], thighL: [-0.5, 0, 0.1], shinL: [0.4, 0, 0] },
+      },
+      light3: {
+        windup: { lean: -0.25, uArmR: [-3.0, 0, -0.2], lArmR: [-0.5, 0, 0] },
+        strike: { y: -0.2, lean: 0.35, uArmR: [-1.2, 0, -0.1], lArmR: [-0.1, 0, 0], handR: [-0.6, 0, 0], thighL: [-0.9, 0, 0.1], shinL: [0.8, 0, 0] },
+      },
+      heavy: {
+        windup: { twist: 0.9, y: -0.05, uArmR: [-0.6, 0, -1.5], lArmR: [-0.2, 0, 0], handR: [0, 0, 0] },
+        strike: { twist: 0, y: -0.15, uArmR: [-0.2, 0, -1.55], lArmR: [0, 0, 0], handR: [0, 0, 0], uArmL: [-0.2, 0, 1.2], thighL: [-0.5, 0, 0.3], shinL: [0.6, 0, 0], thighR: [-0.3, 0, -0.3], shinR: [0.5, 0, 0] },
+      },
+      air: {
+        windup: { uArmR: [-2.8, 0, -0.2], lArmR: [-0.5, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0], thighR: [-1.2, 0, 0], shinR: [0.2, 0, 0] },
+      },
+    },
+  },
   // Belati (Keris): empat tusukan cepat lurus ke depan, tusukan terjang untuk serangan berat.
   belati: {
     siaga: { uArmR: [-0.7, 0, -0.2], lArmR: [-1.25, 0, 0], handR: [-0.45, 0, 0] },

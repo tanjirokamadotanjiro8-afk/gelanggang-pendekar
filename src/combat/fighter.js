@@ -58,6 +58,7 @@ export class Fighter {
     this.speedXZ = 0;
     this.airAttackUsed = false;
     this.ultPose = null;
+    this.ultSpin = 0;       // laju putar senjata lentur saat Pamungkas (Pusaran Bara), rad/dtk
     this.buffer.clear();
   }
 
@@ -112,10 +113,20 @@ export class Fighter {
    * Kapsul hitbox serangan jarak dekat: titik a, b (dunia) diisi, jari-jari dikembalikan.
    * Senjata: kapsul sepanjang bilah (pangkal → ujung). Bila rig model punya tabel kalibrasi dari posisi tulang
    * (frame aktif awal–tengah–akhir) tabel itu dipakai; jika tidak, kapsul searah hadap di offset data.
-   * Tendangan & serangan area: bola (a = b).
+   * Tendangan & serangan area: bola (a = b). Sapuan (jurus `sapuan`): kapsul yang berputar di depan badan.
    */
   hitCapsule(m, a, b) {
     const hb = m.hitbox;
+    if (m.sapuan) {
+      // Sapuan busur (mis. Cambuk Bara): kapsul dari `pangkal` m ke `jari` m di depan badan, memutar dari `dari`° ke `ke`°
+      // (kanan positif) selama fase aktif.
+      const S = m.sapuan, ph = this.ph;
+      const p = ph ? clamp01((this.stateFrame - ph.st) / Math.max(1, ph.ac - 1)) : 0;
+      const ang = THREE.MathUtils.degToRad(S.dari + (S.ke - S.dari) * p), sn = Math.sin(ang), cs = Math.cos(ang), y = hb.offset[1];
+      this.localToWorld([sn * S.pangkal, y, cs * S.pangkal], a);
+      this.localToWorld([sn * S.jari, y, cs * S.jari], b);
+      return hb.radius;
+    }
     const tab = this.rig?.hitboxTable?.[this.moveId];
     if (tab && this.ph && tab.length === 3) {
       const p = clamp01((this.stateFrame - this.ph.st) / Math.max(1, this.ph.ac - 1)) * 2;

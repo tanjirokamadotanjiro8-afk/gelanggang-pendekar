@@ -11,11 +11,12 @@ import { ProceduralRig, mountWeapon, unmountWeapon } from './rig.js';
 import { computePose } from './animator.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { feel, phaseFrames } from '../combat/tuning.js';
-import { getWeapon, defaultWeaponFor, movesFor } from '../combat/weapons.js';
+import { getWeapon, defaultWeaponFor, movesFor, CHARACTER_MOVES } from '../combat/weapons.js';
 import common from '../combat/data/common.json';
 import { ROSTER } from './roster.js';
 import { paletteColor } from './palette.js';
 import { buildPakaian, applyBoneScale } from './pakaian.js';
+import { flexState, spinAngle } from './weaponModels.js';
 
 const BASE = import.meta.env.BASE_URL;
 let config = { characters: {}, sounds: {} };
@@ -127,6 +128,9 @@ class PlaceholderRig extends ProceduralRig {
       this.j.chest.rotation.x += b * 0.6;
       this.j.head.rotation.x -= (c + b) * 0.85;
     }
+    const spin = spinAngle(f);
+    if (spin) this.body.rotation.y += spin;
+    this.weaponGroup?.userData.flex?.update(dt, flexState(f));
   }
 }
 
@@ -490,11 +494,16 @@ class GltfRig {
         act.setEffectiveTimeScale(ts);
       }
     }
+    // Ayunan Putar (senjata ber-`putaran`, mis. rantai berbandul): seluruh badan berputar 360° di sumbu tegak.
+    const spin = spinAngle(f, f.stateFrame + Math.min(0.999, this.subT * 60));
+    if (spin !== this.body.rotation.y) { this.body.rotation.y = spin; this.root.updateMatrixWorld(true); }
     // Mixer hanya menulis nilai yang berubah; pulihkan dulu penyesuaian frame lalu agar tidak menumpuk.
     this._restore();
     this.mixer.update(dt);
     this.stanceW = easeTo(this.stanceW, stanceTarget(f), dt);
     this._post(spec, f);
+    // Senjata lentur (rantai): menjuntai, lurus saat menyerang, berputar saat Pamungkas.
+    this.weaponGroup?.userData.flex?.update(dt, flexState(f));
 
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt * 6);
@@ -737,6 +746,7 @@ class GltfRig {
       const local = (p) => [-p.x, p.y, p.z]; // [kanan, atas, depan] — petarung menghadap +Z, kanan = −X
       const r3 = (x) => +x.toFixed(3);
       for (const [id, m] of Object.entries(this.moves)) {
+        if (CHARACTER_MOVES.includes(id)) continue; // jurus/jarak jauh/Pamungkas = ilmu: hitbox dari data, bukan bilah
         const spec = this._spec('serangan', id);
         if (!m.hitbox || !spec || spec._key || spec.dampak == null || !clipLib.has(spec.klip)) continue;
         const o = m.hitbox.offset;

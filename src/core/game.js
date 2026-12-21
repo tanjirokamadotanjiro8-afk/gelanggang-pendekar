@@ -108,7 +108,7 @@ export class Game {
     this.on('active', (e) => {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
-      else if (m.type === 'shield') audio.jurus(e.f.def.unsur);
+      else if (m.type === 'shield' || m.type === 'sapuan') audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
@@ -116,6 +116,7 @@ export class Game {
     this.on('ultimateEnd', () => this.hud.showUltimate('', '', false));
     this.on('quake', (e) => audio.quake(e.layer));
     this.on('starImpact', (e) => audio.star(e.last));
+    this.on('vortexTurn', (e) => audio.flame(e.i, e.last));
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);

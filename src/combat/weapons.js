@@ -77,7 +77,8 @@ export function bladeLength(w) {
  * Serangan ringan & berat efektif senjata: frame dari kelas (dibagi `kecepatan` di phaseFrames),
  * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut:
  * seranganBalik / jatuhkan / pecahTangkis / sisiBelakang / balasTepis / tarik / lemahDekat dibaca sistem pertarungan;
- * tebasanLebar melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`.
+ * tebasanLebar melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`; putaran mengganti hitbox dengan bola
+ * di sekitar badan (rig memutar badan 360° selama fase aktif).
  * Serangan proyektil (type: projectile, mis. anak sumpit): data kena (kerusakan, reaksi, Tenaga, bunyi) disalin ke
  * `projectile`, ditambah warna anak sumpit dari model; anakSumpit menempelkan `perlambat` & `lemahDekat` ke proyektil.
  */
@@ -110,6 +111,12 @@ export function weaponMoves(id) {
       else if (k.jenis === 'balasTepis') m.balasTepis = { bonus: k.bonus, jendela: k.jendela };
       else if (k.jenis === 'tarik') m.tarik = { jarak: k.jarak };
       else if (k.jenis === 'lemahDekat') m.lemahDekat = { jarak: k.jarak, kali: k.kali };
+      else if (k.jenis === 'putaran') {
+        // Ayunan Putar (Rantai Berbandul): senjata diputar di sekeliling badan — hitbox bola di sekitar badan
+        // (jari-jari = jangkauan × jari), kena dari segala arah; tidak dikalibrasi dari tulang.
+        m.putaran = true;
+        m.hitbox = { offset: [0, base.hitbox.offset[1], 0], radius: Math.round(w.jangkauan * k.jari * 1000) / 1000 };
+      }
       else if (k.jenis === 'anakSumpit') {
         const h = m.type === 'projectile' ? m.projectile : m;
         if (m.type === 'projectile') h.perlambat = { kali: k.lambat, frame: k.frame };
@@ -187,6 +194,7 @@ export function weaponSliders(id) {
     list.push({ key: 'khusus.jendela', label: 'Waktu balas tepis', min: 15, max: 90, step: 5, unit: 'frame' });
   }
   if (k?.jenis === 'tarik') list.push({ key: 'khusus.jarak', label: 'Jarak akhir tarikan', min: 0.9, max: 1.6, step: 0.05, unit: 'm' });
+  if (k?.jenis === 'putaran') list.push({ key: 'khusus.jari', label: 'Jari-jari putaran', min: 0.8, max: 1.6, step: 0.05, unit: '×' });
   if (k?.jenis === 'anakSumpit') {
     list.push({ key: 'khusus.lambat', label: 'Laju saat lambat', min: 0.3, max: 0.9, step: 0.05, unit: '%' });
     list.push({ key: 'khusus.frame', label: 'Lama lambat', min: 30, max: 180, step: 10, unit: 'frame' });

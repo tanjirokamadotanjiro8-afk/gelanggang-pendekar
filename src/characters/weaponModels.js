@@ -340,6 +340,180 @@ function ukiranTexture(M, kind) {
 }
 
 // ---------------------------------------------------------------------------
+// Rantai lentur (visual saja)
+
+const _cv = new THREE.Vector3(), _cd = new THREE.Vector3(), _co = new THREE.Vector3(), _cu = new THREE.Vector3(), _cq = new THREE.Quaternion();
+const _cm = new THREE.Matrix4(), _ci = new THREE.Matrix4(), _cs = new THREE.Vector3(1, 1, 1);
+const Y_UP = new THREE.Vector3(0, 1, 0);
+const _cr90 = new THREE.Quaternion().setFromAxisAngle(Y_UP, PI / 2);
+const clampDt = (dt) => Math.min(1 / 30, Math.max(0, dt));
+
+/**
+ * Rantai lentur: titik sambung rantai disimulasikan (Verlet + ikuti-pemimpin) di ruang dunia, tergantung dari ujung
+ * gagang. update(dt, { k, tip, pusat, putar }): k = bobot arah paksa (0 = menjuntai oleh gravitasi);
+ * tip = titik dunia yang dituju rantai (ujung kapsul hitbox serangan) → rantai melecut lurus ke arahnya;
+ * pusat = pusat badan → rantai terentang keluar mendatar (serangan memutar); putar = laju putar (rad/dtk) → rantai
+ * berputar mendatar mengelilingi ujung gagang (Pamungkas). Tanpa tip/pusat/putar: lurus sepanjang sumbu senjata.
+ * Hanya tampilan: penanda weaponTip/weaponBase tetap kaku (hitbox dikalibrasi dari pose kaku); jejak memakai
+ * titik rantai (trailPoints).
+ */
+export class ChainFlex {
+  constructor(group, links, bandul, { top, n, seg, ujung = 0 }) {
+    this.group = group; this.links = links; this.bandul = bandul;
+    this.top = top; this.n = n; this.seg = seg; this.ujung = ujung || seg;
+    // Titik 0..n = sambungan mata (0 = ujung gagang), n+1 = ujung bandul. Mula-mula dalam ruang lokal kelompok
+    // senjata (pose kanonik lurus ke −Y, untuk pratinjau).
+    this.x = Array.from({ length: n + 2 }, (_, i) => new THREE.Vector3(0, -this._off(i), 0));
+    this.xp = this.x.map((v) => v.clone());
+    this.d = this.x.map(() => new THREE.Vector3());
+    this.a = new THREE.Vector3();
+    this.phase = 0;
+    this.ready = false;
+    bandul.matrixAutoUpdate = false;
+    this._write(true, 1);
+  }
+
+  /** Jarak titik i dari genggaman sepanjang sumbu senjata (pose kaku). */
+  _off(i) { return this.top + Math.min(i, this.n) * this.seg + (i > this.n ? this.ujung : 0); }
+
+  /** Posisi kaku titik i (dunia). */
+  _rigid(i, out) { return out.set(0, -this._off(i), 0).applyMatrix4(this.group.matrixWorld); }
+
+  update(dt, { k = 0, putar = 0, tip = null, pusat = null } = {}) {
+    this.group.updateWorldMatrix(true, false);
+    const x = this.x, xp = this.xp, d = this.d, n = this.n, m = n + 1;
+    const a0 = this._rigid(0, _co);
+    const sc = (this._rigid(1, _cd).distanceTo(a0) || this.seg) / this.seg; // skala dunia kelompok senjata
+    const L = this.seg * sc, Lb = this.ujung * sc;
+    if (!this.ready || this.a.distanceToSquared(a0) > 16) {
+      // Mulai (atau pindah jauh): rantai menjuntai lurus ke bawah dari gagang.
+      for (let i = 0; i <= m; i++) { x[i].set(a0.x, a0.y - (this._off(i) - this.top) * sc, a0.z); xp[i].copy(x[i]); }
+      this.a.copy(a0); this.ready = true;
+    } else if (this.a.distanceToSquared(a0) > 0.25) {
+      // Gagang meloncat (mis. posisi awal ronde): geser seluruh rantai tanpa menambah kecepatan.
+      _cv.subVectors(a0, this.a);
+      for (let i = 0; i <= m; i++) { x[i].add(_cv); xp[i].add(_cv); }
+      this.a.copy(a0);
+    }
+    const h = clampDt(dt);
+    if (h > 0) {
+      const S = h > 1 / 50 ? 2 : 1, hs = h / S;
+      const damp = Math.pow(0.08, hs), gy = -9.8 * hs * hs, vmax = 18 * hs;
+      for (let s = 1; s <= S; s++) {
+        x[0].lerpVectors(this.a, a0, s / S);
+        for (let i = 1; i <= m; i++) { // Verlet + redaman + batas laju
+          const p = x[i], q = xp[i];
+          _cv.subVectors(p, q).multiplyScalar(damp);
+          const v2 = _cv.lengthSq();
+          if (v2 > vmax * vmax) _cv.multiplyScalar(vmax / Math.sqrt(v2));
+          q.copy(p);
+          p.add(_cv); p.y += gy;
+        }
+        // Ikuti-pemimpin: panjang tiap mata tetap; lantai ikut dalam lintasan yang sama (tidak menembus tanah).
+        // Koreksi ini hampir tidak menambah laju (xp ikut digeser 85%; titik di lantai 100%, bergesek), jadi
+        // tarikan tangan & lantai tidak memompa energi: rantai menjuntai tenang, hanya sedikit berayun.
+        for (let i = 1; i <= m; i++) {
+          const l = i > n ? Lb : L, lo = i >= n ? 0.07 : 0.025;
+          _cd.subVectors(x[i], x[i - 1]);
+          const dl = _cd.length() || 1;
+          _cv.copy(x[i - 1]).addScaledVector(_cd, l / dl);
+          const lantai = _cv.y < lo;
+          if (lantai) _cv.y = lo;
+          xp[i].addScaledVector(d[i].subVectors(_cv, x[i]), lantai ? 1 : 0.85);
+          x[i].copy(_cv);
+          if (lantai) { // diam di tanah: laju tegak hilang, laju mendatar bergesek
+            xp[i].y = x[i].y;
+            xp[i].x += (x[i].x - xp[i].x) * 0.35; xp[i].z += (x[i].z - xp[i].z) * 0.35;
+          }
+        }
+      }
+    }
+    x[0].copy(a0); xp[0].copy(a0); this.a.copy(a0);
+    if (putar) this.phase += putar * h;
+    if (k > 0.001) {
+      let dir = null;
+      if (tip) dir = _cu.subVectors(tip, a0);
+      else if (pusat) dir = _cu.set(a0.x - pusat.x, 0, a0.z - pusat.z).normalize().setY(-0.12);
+      if (dir && dir.lengthSq() > 1e-6) dir.normalize(); else dir = null;
+      for (let i = 1; i <= m; i++) {
+        let t;
+        if (putar) {
+          // Pusaran: mendatar mengelilingi ujung gagang, ujung rantai sedikit tertinggal & turun.
+          const th = this.phase - 0.035 * i, r = (this._off(i) - this.top) * sc;
+          t = _cd.set(a0.x + Math.cos(th) * r, a0.y - 0.02 * i, a0.z + Math.sin(th) * r);
+        } else if (dir) t = _cd.copy(a0).addScaledVector(dir, (this._off(i) - this.top) * sc);
+        else t = this._rigid(i, _cd);
+        x[i].lerp(t, k);
+      }
+    }
+    this._write(false, sc);
+  }
+
+  /** Titik jejak (dunia): ujung bandul & pertengahan rantai. */
+  trailPoints(tipOut, baseOut) {
+    tipOut.copy(this.x[this.n + 1]);
+    baseOut.copy(this.x[Math.ceil(this.n / 2)]);
+  }
+
+  /** Matriks mata rantai & bandul (ruang lokal kelompok senjata). local = titik sudah dalam ruang lokal. */
+  _write(local, sc) {
+    const n = this.n, x = this.x;
+    if (!local) _ci.copy(this.group.matrixWorld).invert();
+    _cs.setScalar(sc);
+    for (let j = 0; j <= n; j++) {
+      _cd.subVectors(x[j], x[j + 1]); // ke arah pangkal (mata simetris; bandul: leher di atas)
+      const l = _cd.length();
+      if (l > 1e-6) _cd.divideScalar(l); else _cd.set(0, 1, 0);
+      _cq.setFromUnitVectors(Y_UP, _cd);
+      if (j === n) _cm.compose(x[n], _cq, _cs);
+      else {
+        if (j % 2) _cq.multiply(_cr90); // mata berselang tegak lurus
+        _cm.compose(_cv.addVectors(x[j], x[j + 1]).multiplyScalar(0.5), _cq, _cs);
+      }
+      if (!local) _cm.premultiply(_ci);
+      if (j === n) this.bandul.matrix.copy(_cm);
+      else this.links.setMatrixAt(j, _cm);
+    }
+    this.bandul.matrixWorldNeedsUpdate = true;
+    this.links.instanceMatrix.needsUpdate = true;
+  }
+}
+
+const _fa = new THREE.Vector3(), _fb = new THREE.Vector3();
+
+/**
+ * Arah paksa rantai lentur menurut keadaan petarung (dipakai rig model & placeholder): selama ancang-ancang rantai
+ * terayun bebas, 5 frame terakhir melecut ke ujung kapsul hitbox; aktif = lurus ke sana (serangan memutar: terentang
+ * keluar dari badan); pulih = dilepas perlahan. Pamungkas berputar: pusaran mendatar.
+ */
+export function flexState(f) {
+  if (!f) return { k: 0 };
+  if (f.state === 'ultimate' && f.ultSpin) return { k: 1, putar: f.ultSpin };
+  const m = f.move;
+  if (f.state === 'attack' && f.ph && m?.hitbox && m.type !== 'projectile') {
+    const { st, ac, rc } = f.ph, fr = f.stateFrame;
+    const k = fr < st ? smooth(0, 1, (fr + 5 - st) / 5) : fr < st + ac ? 1 : 1 - clamp01((fr - st - ac) / Math.max(1, rc * 0.5));
+    if (k <= 0.001) return { k: 0 };
+    if (m.putaran) return { k, pusat: f.pos };
+    if (typeof f.hitCapsule === 'function') { f.hitCapsule(m, _fa, _fb); return { k, tip: _fb }; }
+    return { k };
+  }
+  return { k: 0 };
+}
+
+/**
+ * Putaran badan (rad, sumbu tegak) untuk serangan `putaran` (Ayunan Putar rantai berbandul): ancang-ancang memutar
+ * balik sedikit, lalu satu putaran penuh selama fase aktif. fr = frame keadaan (boleh pecahan).
+ */
+export function spinAngle(f, fr = f?.stateFrame) {
+  if (f?.state !== 'attack' || !f.move?.putaran || !f.ph) return 0;
+  const { st, ac } = f.ph, back = 0.7;
+  if (fr < st) return -back * smooth(0, 1, (fr + 1) / st);
+  if (fr < st + ac) return -back + (2 * PI + back) * smooth(0, 1, (fr - st + 1) / ac);
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
 
 const BUILDERS = {
   /** Tongkat bambu (senjata bawaan Raka): digenggam di sepertiga, ujung panjang searah −Y. */
@@ -838,6 +1012,42 @@ const BUILDERS = {
 
     ctx.marker('base', [0, -M.pangkal, 0]);
     ctx.marker('tip', [0, -J, C(Lm)]);
+  },
+
+  /**
+   * Rantai berbandul (senjata bawaan rekaan Bara Geni): gagang kayu pendek bercincin besi, rantai mata-mata besi
+   * (InstancedMesh, ±14 mata), dan bandul pemberat bulat lonjong di ujung. Rantainya lentur (ChainFlex): menjuntai saat
+   * diam, lurus sepanjang sumbu senjata saat menyerang, berputar mendatar saat Pamungkas. Penanda tetap kaku (hitbox).
+   */
+  rantai(ctx) {
+    const { w, M } = ctx;
+    const J = w.jangkauan, P0 = M.pangkal;
+    const Rb = M.bandul, Lb = 2.25 * Rb;                // bandul: jari-jari & panjang
+    const n = M.mata, seg = Math.max(0.03, (J - P0 - Lb) / n);
+    const R = M.jariMata, tube = M.tebalMata;
+    // Gagang kayu (genggaman di titik asal) + cincin besi tempat rantai terkait.
+    ctx.mesh(new THREE.CylinderGeometry(0.019, 0.022, 0.17, 8), { color: ctx.col('gagang') }, { pos: [0, -0.015, 0], outline: 0.6 });
+    ctx.mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.022, 8), { color: ctx.col('cincin') }, { pos: [0, 0.075, 0], outline: 0.5 });
+    ctx.mesh(new THREE.TorusGeometry(0.02, 0.006, 4, 8), { color: ctx.col('cincin') }, { pos: [0, -P0 + 0.012, 0], rot: [0, PI / 2, 0], outline: 0.5 });
+    // Mata rantai: torus dipanjangkan sepanjang Y; jarak antarpusat = panjang dalam mata (saling mengait).
+    const link = new THREE.TorusGeometry(R, tube, 3, 6);
+    link.scale(1, (seg / 2 + tube) / R, 1);
+    const mat = makeToon({ color: ctx.col('rantai'), fog: false }, { rim: true });
+    ctx.materials.push(mat);
+    const links = new THREE.InstancedMesh(link, mat, n);
+    const ol = new THREE.InstancedMesh(smoothNormalGeometry(link), outlineMat(ctx.ol, false), n);
+    ol.instanceMatrix = links.instanceMatrix; // matriks bersama: garis tepi selalu ikut
+    links.frustumCulled = ol.frustumCulled = false;
+    ol.raycast = () => {};
+    ctx.group.add(links, ol);
+    ctx.tris += triCount(link) * n;
+    // Bandul: lonjong membulat, leher kecil di atas (terkait mata terakhir), digantung di titik asal kelompoknya.
+    const prof = [[0.001, 0], [0.011, -0.004], [0.013, -0.016], [Rb * 0.55, -0.32 * Lb], [Rb * 0.92, -0.5 * Lb], [Rb, -0.62 * Lb],
+      [Rb * 0.9, -0.8 * Lb], [Rb * 0.55, -0.95 * Lb], [0.001, -Lb]];
+    const bandul = ctx.mesh(latheGeometry(prof, 8), { color: ctx.col('bandul') }, { outline: ctx.ol });
+    ctx.marker('base', [0, -P0, 0]);
+    ctx.marker('tip', [0, -J, 0]);
+    ctx.group.userData.flex = new ChainFlex(ctx.group, links, bandul, { top: P0, n, seg, ujung: Lb });
   },
 
   /**
