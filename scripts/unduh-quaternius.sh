@@ -58,7 +58,7 @@ for f in Superhero_Male_FullBody.gltf Superhero_Male_FullBody.bin Superhero_Fema
   cp "$(pick "$TMP/x/ubc" "$f")" "$OUT/ubc/"
 done
 cp "$(pick "$TMP/x/ubc" 'License*.txt')" "$OUT/ubc/"
-for h in Hair_SimpleParted Hair_Long Hair_Buns Hair_Buzzed; do
+for h in Hair_Long Hair_Buzzed Hair_BuzzedFemale; do
   src=$(find "$TMP/x/ubc" -path '*Rigged to Head Bone*' -name "$h.gltf" | head -1)
   cp "$src" "${src%.gltf}.bin" "$OUT/ubc/rambut/"
 done

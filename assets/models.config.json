@@ -1,43 +1,34 @@
 {
   "_catatan": [
-    "Konfigurasi model karakter. 'url' = berkas .glb di assets/ (null → karakter placeholder prosedural).",
+    "Konfigurasi model karakter. Badan tiap karakter = salah satu 'modelDasar' (pria | wanita, dipilih di src/combat/data/characters.json → modelDasar) + rambut dari 'rambut' (mesh di ruang tulang Head). Bila berkas tidak ada → karakter placeholder prosedural.",
     "Semua model WAJIB memakai rig yang sama (rig humanoid Quaternius Universal, 65 tulang: root, pelvis, spine_01-03, neck_01, Head, clavicle/upperarm/lowerarm/hand_l|r, thigh/calf/foot/ball_l|r, jari). Lihat CLAUDE.md §6.",
     "Berkas di characters/ & animations/ dibuat dari sumber-aset/ oleh: npm run model (scripts/siapkan-model.mjs). Klip yang disimpan = semua nama klip yang dirujuk di bawah.",
     "Bentuk klip: \"NamaKlip\" atau { klip, mulai, akhir, dampak, puncak, aktif, cermin, ulang, pas, kecepatanAsli, tendang, arahBilah }. Waktu dalam detik klip.",
     "  serangan: [mulai→dampak] dimainkan selama frame ancang-ancang, dampak tepat di frame aktif pertama, [dampak→dampak+aktif] selama frame aktif, [→akhir] selama pemulihan. 'puncak' = pose ancang-ancang yang ditahan (serangan ber-antisipasi).",
     "  cermin: true = klip dicerminkan kiri↔kanan (Sekar memegang busur di tangan kiri). pas: true = segmen direntang sepanjang durasi keadaan. tendang = kaki kanan diangkat ke arah [kanan, atas, depan] (tidak ada klip tendangan). arahBilah = tulang tangan senjata diputar kode agar bilah menunjuk ke [kanan, atas, depan] selama serangan (mis. klip pukulan sebagai tusukan keris).",
-    "'warna' memetakan wilayah tubuh ke slot palet (CLAUDE.md §2): skin, primary, secondary, accent, hair, weapon, glow.",
-    "Senjata buatan kode dipasang pada tulang tangan menurut src/combat/data/weapons.json (tulang + pegangan). 'hiasan' dipasang pada pose ikat (posisi dunia, meter).",
+    "Warna wilayah tubuh (warnaBadan), skala tulang, kuda-kuda, dan pakaian prosedural ada di src/combat/data/characters.json; di sini hanya berkas model, rambut, dan peta klip.",
+    "Senjata buatan kode dipasang pada tulang tangan menurut src/combat/data/weapons.json (tulang + pegangan). 'characters.<id>': peta klip karakter (keadaan, jurus, jarak jauh, Pamungkas) dan lemparDari (tulang tangan pelempar).",
     "'kelasSenjata': klip per KELAS senjata (weapons.json → kelas): diam, tangkis, tangkisKena, menang, dan serangan ringan & berat (light1..lightN, heavy, air). Klip kelas dipakai lebih dulu; klip karakter = keadaan lain (jalan, kena, …), jurus, jarak jauh, Pamungkas, dan cadangan.",
     "'hitbox': kapsul serangan senjata mengikuti weaponBase → weaponTip pada frame aktif (awal–tengah–akhir), digeser bila titik 'titikSenjata' (60%) lebih dari 'batasGeser' meter dari offset di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data."
   ],
   "tulang": {
-    "tanganKanan": "hand_r",
-    "tanganKiri": "hand_l",
-    "kepala": "Head",
-    "dada": "spine_03",
-    "panggul": "pelvis",
-    "pahaKanan": "thigh_r",
-    "betisKanan": "calf_r",
-    "kakiKanan": "foot_r",
-    "ujungKakiKanan": "ball_leaf_r",
-    "lenganAtasKiri": "upperarm_l",
-    "lenganAtasKanan": "upperarm_r"
+    "tanganKanan": "hand_r", "tanganKiri": "hand_l", "kepala": "Head", "dada": "spine_03", "panggul": "pelvis",
+    "pahaKanan": "thigh_r", "betisKanan": "calf_r", "kakiKanan": "foot_r", "ujungKakiKanan": "ball_leaf_r",
+    "lenganAtasKiri": "upperarm_l", "lenganAtasKanan": "upperarm_r"
   },
   "wilayah": ["kepala", "badan", "lengan", "lenganBawah", "gelang", "tangan", "sabuk", "panggul", "rok", "paha", "betis", "kaki", "kerah", "alis", "rambut"],
   "animasi": [{ "url": "animations/ual1.glb", "sumber": "ual1/UAL1_Standard.glb" }, { "url": "animations/ual2.glb", "sumber": "ual2/UAL2_Standard.glb" }],
+  "modelDasar": {
+    "pria": { "url": "characters/pria.glb", "sumber": "ubc/Superhero_Male_FullBody.gltf" },
+    "wanita": { "url": "characters/wanita.glb", "sumber": "ubc/Superhero_Female_FullBody.gltf" }
+  },
+  "rambut": {
+    "url": "characters/rambut.glb",
+    "sumber": { "cepak": "ubc/rambut/Hair_Buzzed.gltf", "cepakWanita": "ubc/rambut/Hair_BuzzedFemale.gltf", "panjang": "ubc/rambut/Hair_Long.gltf" }
+  },
   "transisi": {
-    "bawaan": 0.14,
-    "serangan": 0.06,
-    "kena": 0.04,
-    "lompat": 0.1,
-    "mendarat": 0.05,
-    "tangkis": 0.08,
-    "terlempar": 0.06,
-    "rebah": 0.1,
-    "bangun": 0.08,
-    "menang": 0.3,
-    "kalah": 0.3
+    "bawaan": 0.14, "serangan": 0.06, "kena": 0.04, "lompat": 0.1, "mendarat": 0.05, "tangkis": 0.08, "terlempar": 0.06,
+    "rebah": 0.1, "bangun": 0.08, "menang": 0.3, "kalah": 0.3
   },
   "hitbox": { "dariTulang": true, "batasGeser": 0.35, "titikSenjata": 0.6 },
   "kelasSenjata": {
@@ -219,7 +210,16 @@
         "serangan": {
           "light1": { "klip": "Pistol_Shoot", "mulai": 0, "dampak": 0.1, "akhir": 0.5, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
           "light2": { "klip": "Pistol_Shoot", "mulai": 0, "dampak": 0.1, "akhir": 0.5, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
-          "heavy": { "klip": "Pistol_Shoot", "mulai": 0, "puncak": 0.05, "dampak": 0.1, "aktif": 0.03, "akhir": 0.6, "arahBilah": [0, 0.02, 1], "mulut": { "depan": 0.12, "kiri": 0.3 } },
+          "heavy": {
+            "klip": "Pistol_Shoot",
+            "mulai": 0,
+            "puncak": 0.05,
+            "dampak": 0.1,
+            "aktif": 0.03,
+            "akhir": 0.6,
+            "arahBilah": [0, 0.02, 1],
+            "mulut": { "depan": 0.12, "kiri": 0.3 }
+          },
           "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } }
         }
       }
@@ -227,20 +227,7 @@
   },
   "characters": {
     "raka": {
-      "url": "characters/raka.glb",
-      "sumber": { "badan": "ubc/Superhero_Male_FullBody.gltf", "rambut": "ubc/rambut/Hair_SimpleParted.gltf" },
-      "scale": 1.0,
       "lemparDari": "hand_r",
-      "warna": {
-        "kepala": "skin", "badan": "primary", "lengan": "primary", "lenganBawah": "skin", "gelang": "accent", "tangan": "skin",
-        "sabuk": "accent", "panggul": "secondary", "rok": "secondary", "paha": "secondary", "betis": "secondary", "kaki": "hair",
-        "kerah": "secondary", "alis": "hair", "rambut": "hair"
-      },
-      "hiasan": [
-        { "bentuk": "bola", "ukuran": 0.07, "warna": "hair", "tulang": "Head", "posisi": [0, 1.86, -0.07] },
-        { "bentuk": "oktahedron", "ukuran": 0.05, "warna": "glow", "tulang": "spine_03", "posisi": [0, 1.33, 0.15] },
-        { "bentuk": "dodekahedron", "ukuran": 0.085, "warna": "accent", "tulang": "upperarm_l", "posisi": [0.2, 1.47, -0.03] }
-      ],
       "klip": {
         "diam": "Sword_Idle",
         "jalan": { "klip": "Walk_Loop", "kecepatanAsli": 1.3 },
@@ -262,20 +249,7 @@
       }
     },
     "sekar": {
-      "url": "characters/sekar.glb",
-      "sumber": { "badan": "ubc/Superhero_Female_FullBody.gltf", "rambut": "ubc/rambut/Hair_Long.gltf" },
-      "scale": 1.0,
       "lemparDari": "hand_l",
-      "warna": {
-        "kepala": "skin", "badan": "primary", "lengan": "primary", "lenganBawah": "skin", "gelang": "accent", "tangan": "skin",
-        "sabuk": "secondary", "panggul": "primary", "rok": "primary", "paha": "secondary", "betis": "secondary", "kaki": "primary",
-        "kerah": "secondary", "alis": "hair", "rambut": "hair"
-      },
-      "hiasan": [
-        { "bentuk": "oktahedron", "ukuran": 0.045, "warna": "accent", "tulang": "Head", "posisi": [-0.1, 1.74, -0.06] },
-        { "bentuk": "kubah", "ukuran": 0.085, "warna": "secondary", "tulang": "upperarm_l", "posisi": [0.17, 1.43, -0.03] },
-        { "bentuk": "kubah", "ukuran": 0.085, "warna": "secondary", "tulang": "upperarm_r", "posisi": [-0.17, 1.43, -0.03] }
-      ],
       "klip": {
         "diam": { "klip": "Sword_Idle", "cermin": true },
         "jalan": { "klip": "Walk_Loop", "kecepatanAsli": 1.3 },

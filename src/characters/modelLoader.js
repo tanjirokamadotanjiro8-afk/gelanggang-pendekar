@@ -1,6 +1,8 @@
-// Pemuat model: membaca assets/models.config.json, memuat model karakter (assets/characters/*.glb)
-// dan pustaka animasi (assets/animations/*.glb) yang memakai rig yang sama (CLAUDE.md §6).
-// Bila berkas model/animasi tidak ada atau gagal dimuat, rig placeholder prosedural dipakai.
+// Pemuat model: membaca assets/models.config.json, memuat model dasar (pria/wanita, assets/characters/*.glb),
+// rambut (rambut.glb, anak tulang Head) dan pustaka animasi (assets/animations/*.glb) yang memakai rig yang sama
+// (CLAUDE.md §6). Tampilan tiap karakter dibuat lewat kode dari characters.json → modelDasar, skalaTulang,
+// warnaBadan, pakaian (src/characters/pakaian.js). Bila berkas model/animasi tidak ada atau gagal dimuat,
+// rig placeholder prosedural dipakai.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -11,16 +13,20 @@ import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { feel, phaseFrames } from '../combat/tuning.js';
 import { getWeapon, defaultWeaponFor, movesFor } from '../combat/weapons.js';
 import common from '../combat/data/common.json';
+import { ROSTER } from './roster.js';
+import { paletteColor } from './palette.js';
+import { buildPakaian, applyBoneScale } from './pakaian.js';
 
 const BASE = import.meta.env.BASE_URL;
 let config = { characters: {}, sounds: {} };
-const gltfCache = new Map();   // id karakter → gltf
+const baseCache = new Map();   // model dasar (pria/wanita) → gltf
+const hairLib = new Map();     // nama rambut (cepak, panjang, …) → Mesh di ruang lokal tulang Head
 const clipLib = new Map();     // nama klip → AnimationClip
 const mirrorCache = new Map(); // nama klip → klip cermin
 const calibCache = new Map();  // karakter|senjata|jangkauan|kecepatan → { pelvisScale, hitbox }
 
 /** Ringkasan untuk laporan/uji: karakter yang memakai model, klip yang dimuat, klip yang kurang. */
-export const modelInfo = { karakter: {}, klip: [], kurang: [] };
+export const modelInfo = { karakter: {}, modelDasar: [], rambut: [], klip: [], kurang: [] };
 
 export async function loadModelConfig() {
   try {
@@ -37,19 +43,24 @@ export async function loadModelConfig() {
       console.warn(`[model] Animasi ${a.url} tidak dimuat.`, e);
     }));
   }
-  for (const [id, c] of Object.entries(config.characters || {})) {
-    if (!c || !c.url) continue;
-    jobs.push(loader.loadAsync(`${BASE}${c.url}`).then((g) => gltfCache.set(id, g)).catch((e) => {
-      console.warn(`[model] Gagal memuat ${c.url} untuk ${id}; memakai placeholder.`, e);
+  for (const [id, c] of Object.entries(config.modelDasar || {})) {
+    if (!c?.url) continue;
+    jobs.push(loader.loadAsync(`${BASE}${c.url}`).then((g) => baseCache.set(id, g)).catch((e) => {
+      console.warn(`[model] Gagal memuat model dasar ${c.url}; karakter berbadan ${id} memakai placeholder.`, e);
     }));
+  }
+  if (config.rambut?.url) {
+    jobs.push(loader.loadAsync(`${BASE}${config.rambut.url}`).then((g) => {
+      g.scene.traverse((o) => { if (o.isMesh && o.parent) hairLib.set(o.name || o.parent.name, o); });
+    }).catch((e) => console.warn(`[model] Rambut ${config.rambut.url} tidak dimuat.`, e)));
   }
   await Promise.all(jobs);
   modelInfo.klip = [...clipLib.keys()].sort();
+  modelInfo.modelDasar = [...baseCache.keys()];
+  modelInfo.rambut = [...hairLib.keys()];
   const kurang = new Set();
-  for (const [id, c] of Object.entries(config.characters || {})) {
-    for (const n of clipNames(c.klip)) if (!clipLib.has(n)) kurang.add(n);
-    modelInfo.karakter[id] = usable(id) ? 'model' : 'placeholder';
-  }
+  for (const c of Object.values(config.characters || {})) for (const n of clipNames(c.klip)) if (!clipLib.has(n)) kurang.add(n);
+  for (const def of ROSTER) modelInfo.karakter[def.id] = usable(def) ? 'model' : 'placeholder';
   for (const k of Object.values(config.kelasSenjata || {})) for (const n of clipNames(k.klip)) if (!clipLib.has(n)) kurang.add(n);
   modelInfo.kurang = [...kurang];
   if (kurang.size) console.warn('[model] Klip tidak ditemukan (dipakai klip cadangan):', [...kurang].join(', '));
@@ -67,10 +78,10 @@ function clipNames(v, out = new Set()) {
   return out;
 }
 
-/** Model dipakai hanya bila berkasnya termuat dan klip 'diam' tersedia. */
-function usable(id) {
-  const c = config.characters?.[id];
-  if (!c || !gltfCache.has(id)) return false;
+/** Model dipakai hanya bila model dasarnya termuat, karakter punya peta klip di config, dan klip 'diam' tersedia. */
+function usable(def) {
+  const c = config.characters?.[def.id];
+  if (!c || !baseCache.has(def.look?.modelDasar?.badan)) return false;
   const idle = norm(c.klip?.diam);
   return !!(idle && clipLib.has(idle.klip));
 }
@@ -80,8 +91,8 @@ function usable(id) {
  * opts.weapon = entri weapons.json (bawaan karakter bila kosong), opts.variant = varian senjata (mis. luk keris).
  */
 export function createRig(def, palette, opts = {}) {
-  if (usable(def.id)) {
-    try { return new GltfRig(def, palette, gltfCache.get(def.id), config.characters[def.id], opts); } catch (e) {
+  if (usable(def)) {
+    try { return new GltfRig(def, palette, baseCache.get(def.look.modelDasar.badan), config.characters[def.id], opts); } catch (e) {
       console.warn(`[model] Rig model ${def.id} gagal dibuat; memakai placeholder.`, e);
       modelInfo.karakter[def.id] = 'placeholder';
     }
@@ -93,11 +104,6 @@ class PlaceholderRig extends ProceduralRig {
   updateFromFighter(dt, f) {
     const { pose, sharp } = computePose(f, this.poseSet, this.time);
     this.update(dt, pose, sharp);
-    // Kuncir rambut Sekar bergoyang (pegas sederhana).
-    if (this.tail) {
-      const sway = Math.sin(this.time * 6) * 0.12 + (f.speedXZ || 0) * 0.06;
-      this.tail.forEach((seg, i) => { seg.rotation.x = 0.25 + sway * (i + 1) * 0.5; });
-    }
   }
 }
 
@@ -208,14 +214,30 @@ class GltfRig {
     this.body = new THREE.Group();
     this.root.add(this.body);
     const model = skeletonClone(gltf.scene);
-    model.scale.setScalar(cfg.scale ?? 1);
     this.body.add(model);
     this.model = model;
     this.bones = {};
     model.traverse((o) => { if (o.isBone) this.bones[o.name] = o; });
+    // Badan: mesh berkulit terbesar = kerangka acuan pakaian; mata & alis tidak diukur.
+    this.bodyMeshes = [];
+    model.traverse((o) => {
+      if (o.isSkinnedMesh && (o.material?.name || '').toLowerCase() !== 'mata' && !/brow/i.test(o.name)) this.bodyMeshes.push(o);
+    });
+    this.skeleton = this.bodyMeshes.reduce((a, o) => (!a || o.geometry.attributes.position.count > a.n ? { s: o.skeleton, n: o.geometry.attributes.position.count } : a), null)?.s;
+    // Rambut (characters.json → modelDasar.rambut) menempel pada tulang Head.
+    const hair = hairLib.get(def.look.modelDasar.rambut);
+    if (hair && this.bones.Head) {
+      this.hairMesh = new THREE.Mesh(hair.geometry, hair.material);
+      this.hairMesh.name = `rambut:${def.look.modelDasar.rambut}`;
+      this.bones.Head.add(this.hairMesh);
+    }
     this._materials(model);
+    // Pakaian prosedural (characters.json → pakaian) pada kerangka badan yang sama.
+    this.pakaian = buildPakaian(this, palette);
+    // Skala tulang (proporsi × skalaTulang): tinggi, badan, bahu, lengan, kaki, kepala; senjata diberi skala balik.
+    applyBoneScale(this, def.look.skala);
     this.mixer = new THREE.AnimationMixer(model);
-    this.root.updateMatrixWorld(true); // pose ikat: dasar untuk soket & hiasan
+    this.root.updateMatrixWorld(true); // pose ikat: dasar untuk soket
 
     // Senjata buatan kode (weapons.json) dipasang pada tulang tangan dengan soket `tulang` + `pegangan`.
     const T = config.tulang || {};
@@ -231,7 +253,6 @@ class GltfRig {
     this.footTip = bone(T.ujungKakiKanan, 'ball_leaf_r');
     this.footBase = bone(T.betisKanan, 'calf_r');
     this.throwHand = bone(cfg.lemparDari || T.tanganKiri, 'hand_l');
-    this._decorations(cfg.hiasan || [], palette);
 
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
@@ -278,8 +299,7 @@ class GltfRig {
 
   /** Ganti senjata (layar/Panel Setel): model lama dilepas, klip kelas & kalibrasi hitbox diperbarui. */
   setWeapon(weapon, variant = this.weaponVariant) {
-    for (const [target, value] of this._saved) target.copy(value);
-    this._saved.length = 0;
+    this._restore();
     unmountWeapon(this);
     this.weapon = weapon;
     this.weaponVariant = variant;
@@ -288,13 +308,18 @@ class GltfRig {
     this._loadCalibration();
   }
 
-  // ---------- material: toon + garis tepi, warna dari palet per wilayah tubuh ----------
+  /** Pulihkan nilai tulang sebelum penyesuaian pasca-mixer (urutan terbalik: nilai yang disimpan dua kali kembali ke asal). */
+  _restore() {
+    for (let i = this._saved.length - 1; i >= 0; i--) this._saved[i][0].copy(this._saved[i][1]);
+    this._saved.length = 0;
+  }
+
+  // ---------- material: toon + garis tepi, warna dari palet per wilayah tubuh (characters.json → warnaBadan) ----------
   _materials(model) {
     const W = config.wilayah || [];
     const N = 16, data = new Uint8Array(N * 4);
     W.forEach((name, i) => {
-      const slot = this.cfg.warna?.[name] || 'skin';
-      const s = this.palette[slot] ?? this.palette.skin;
+      const s = paletteColor(this.palette, this.def.look.warnaBadan?.[name] || 'kulit', 'kulit');
       data.set([(s >> 16) & 255, (s >> 8) & 255, s & 255, 255], i * 4);
     });
     const tex = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
@@ -336,23 +361,6 @@ class GltfRig {
     mesh.position.set(...pos); mesh.rotation.set(...rot);
     if (outline) mesh.add(new THREE.Mesh(smoothNormalGeometry(geo), outlineMat(outline, false)));
     parent.add(mesh); return mesh;
-  }
-
-  /** Hiasan buatan kode, dipasang pada pose ikat: posisi dunia → ruang lokal tulang. */
-  _decorations(list, P) {
-    const geo = {
-      bola: (s) => new THREE.SphereGeometry(s, 12, 10),
-      oktahedron: (s) => new THREE.OctahedronGeometry(s),
-      dodekahedron: (s) => new THREE.DodecahedronGeometry(s),
-      kubah: (s) => new THREE.SphereGeometry(s, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    };
-    for (const h of list) {
-      const b = this.bones[h.tulang];
-      if (!b || !geo[h.bentuk]) continue;
-      const mesh = this.part(geo[h.bentuk](h.ukuran ?? 0.05), P[h.warna] ?? P.accent, b, [0, 0, 0], [0, 0, 0], 0.6);
-      b.worldToLocal(mesh.position.set(...h.posisi));
-      mesh.quaternion.copy(b.getWorldQuaternion(_q).invert()); // tegak menurut dunia pada pose ikat
-    }
   }
 
   flash(s = 1) { this.flashT = Math.max(this.flashT, s); }
@@ -459,8 +467,7 @@ class GltfRig {
       }
     }
     // Mixer hanya menulis nilai yang berubah; pulihkan dulu penyesuaian frame lalu agar tidak menumpuk.
-    for (const [target, value] of this._saved) target.copy(value);
-    this._saved.length = 0;
+    this._restore();
     this.mixer.update(dt);
     this._post(spec, f);
 

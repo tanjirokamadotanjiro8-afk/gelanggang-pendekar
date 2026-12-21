@@ -5,6 +5,8 @@ import { smoothNormalGeometry, outlineMat, makeToon } from '../fx/toon.js';
 import { createWeaponModel } from './weaponModels.js';
 import { buildPoseSet } from './weaponPoses.js';
 import { getWeapon, defaultWeaponFor } from '../combat/weapons.js';
+import { paletteColor } from './palette.js';
+import { placeholderHair, buildPlaceholderPakaian, applyPlaceholderScale } from './pakaian.js';
 
 const JOINTS = ['hips', 'spine', 'chest', 'head', 'uArmL', 'lArmL', 'handL', 'uArmR', 'lArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const _q = new THREE.Quaternion();
@@ -34,7 +36,7 @@ export const ease = {
 
 export class ProceduralRig {
   /**
-   * @param {object} def definisi karakter (poses, anims jurus/jarak jauh/Pamungkas, buildExtras)
+   * @param {object} def definisi karakter (poses, anims jurus/jarak jauh/Pamungkas, look: warna badan, rambut, pakaian, skala)
    * @param {object} palette palet (mungkin varian cermin)
    * @param {{weapon?:object, variant?:string}} opts senjata dari weapons.json (bawaan karakter bila kosong)
    */
@@ -89,42 +91,47 @@ export class ProceduralRig {
   _build() {
     const P = this.palette;
     const d = this.def.build || {};
+    const look = this.def.look || {};
     const bulk = d.bulk ?? 1;
     const j = (n, p, pos) => this.joint(n, p, pos);
     const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+    // Warna bagian badan dari wilayah tubuh yang sama dengan rig model (characters.json → warnaBadan).
+    const W = look.warnaBadan || {};
+    const c = (region, fallback) => paletteColor(P, W[region] || fallback, fallback);
 
     const hips = j('hips', this.body, [0, 0.95, 0]);
-    this.part(new THREE.CylinderGeometry(0.17 * bulk, 0.19 * bulk, 0.2, 12), P.secondary, hips, [0, 0, 0]);
+    this.part(new THREE.CylinderGeometry(0.17 * bulk, 0.19 * bulk, 0.2, 12), c('panggul', 'kedua'), hips, [0, 0, 0]);
     const spine = j('spine', hips, [0, 0.1, 0]);
-    this.part(cap(0.16 * bulk, 0.16), P.primary, spine, [0, 0.12, 0]);
-    this.part(new THREE.TorusGeometry(0.165 * bulk, 0.035, 6, 16), P.accent, spine, [0, 0.0, 0], [Math.PI / 2, 0, 0]);
+    this.part(cap(0.16 * bulk, 0.16), c('badan', 'utama'), spine, [0, 0.12, 0]);
     const chest = j('chest', spine, [0, 0.2, 0]);
-    this.part(cap(0.18 * bulk, 0.12), P.primary, chest, [0, 0.08, 0]);
+    this.part(cap(0.18 * bulk, 0.12), c('badan', 'utama'), chest, [0, 0.08, 0]);
     const head = j('head', chest, [0, 0.3, 0]);
-    this.part(new THREE.SphereGeometry(0.14, 16, 12), P.skin, head, [0, 0.1, 0]);
+    this.part(new THREE.SphereGeometry(0.14, 16, 12), c('kepala', 'kulit'), head, [0, 0.1, 0]);
     this.headAnchor = head;
 
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? 1 : -1;
       const sh = j('uArm' + side, chest, [0.22 * s * bulk, 0.16, 0]);
-      this.part(new THREE.SphereGeometry(0.075 * bulk, 10, 8), P.primary, sh, [0, 0, 0]);
-      this.part(cap(0.06 * bulk, 0.2), P.primary, sh, [0, -0.14, 0]);
+      this.part(new THREE.SphereGeometry(0.075 * bulk, 10, 8), c('lengan', 'utama'), sh, [0, 0, 0]);
+      this.part(cap(0.06 * bulk, 0.2), c('lengan', 'utama'), sh, [0, -0.14, 0]);
       const el = j('lArm' + side, sh, [0, -0.28, 0]);
-      this.part(cap(0.05 * bulk, 0.18), P.skin, el, [0, -0.13, 0]);
-      this.part(new THREE.CylinderGeometry(0.056 * bulk, 0.056 * bulk, 0.08, 8), P.accent, el, [0, -0.2, 0], [0, 0, 0], 0.6);
+      this.part(cap(0.05 * bulk, 0.18), c('lenganBawah', 'kulit'), el, [0, -0.13, 0]);
       const hand = j('hand' + side, el, [0, -0.27, 0]);
-      this.part(new THREE.SphereGeometry(0.058, 10, 8), P.skin, hand, [0, -0.03, 0]);
+      this.part(new THREE.SphereGeometry(0.058, 10, 8), c('tangan', 'kulit'), hand, [0, -0.03, 0]);
 
       const th = j('thigh' + side, hips, [0.1 * s, -0.05, 0]);
-      this.part(cap(0.085 * bulk, 0.3), P.secondary, th, [0, -0.22, 0]);
+      this.part(cap(0.085 * bulk, 0.3), c('paha', 'kedua'), th, [0, -0.22, 0]);
       const kn = j('shin' + side, th, [0, -0.44, 0]);
-      this.part(cap(0.068 * bulk, 0.3), P.secondary, kn, [0, -0.2, 0]);
+      this.part(cap(0.068 * bulk, 0.3), c('betis', 'kedua'), kn, [0, -0.2, 0]);
       const ft = j('foot' + side, kn, [0, -0.43, 0]);
       this.part(cap(0.055, 0.12), P[d.footSlot] ?? P.hair, ft, [0, -0.02, 0.06], [Math.PI / 2, 0, 0]);
     }
 
-    // Tambahan khas karakter (rambut, aksesori), senjata, dan titik jejak tendangan (ujung kaki kanan & betis).
-    if (this.def.buildExtras) this.def.buildExtras(this, P);
+    // Rambut dasar + pakaian (characters.json → modelDasar.rambut, pakaian), skala tulang, senjata,
+    // dan titik jejak tendangan (ujung kaki kanan & betis).
+    placeholderHair(this, P, look.modelDasar?.rambut);
+    buildPlaceholderPakaian(this, P, look.pakaian || []);
+    if (look.skala) applyPlaceholderScale(this, look.skala);
     this._mountWeapon();
     this.footTip = new THREE.Object3D(); this.footTip.position.set(0, -0.05, 0.12); this.j.footR.add(this.footTip);
     this.footBase = new THREE.Object3D(); this.footBase.position.set(0, 0.2, 0); this.j.shinR.add(this.footBase);
@@ -213,6 +220,8 @@ export function mountWeapon(rig, parent, socket = {}) {
   const built = createWeaponModel(rig.weapon, { palette: rig.palette, variant: rig.weaponVariant, materials: mats });
   if (socket?.posisi) built.group.position.set(...socket.posisi);
   if (socket?.rotasi) built.group.rotation.set(...socket.rotasi);
+  // Skala balik skala tulang tangan (lengan & tinggi karakter): ukuran senjata tetap menurut weapons.json.
+  built.group.scale.setScalar(rig.weaponScale ?? 1);
   parent.add(built.group);
   rig.weaponGroup = built.group;
   rig.weaponMaterials = mats;

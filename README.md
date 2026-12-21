@@ -155,16 +155,25 @@ Pilih gaya lewat tombol **Gaya 1/2/3** di pojok kanan atas, tombol **V**, atau t
 
 ## Model karakter (Quaternius, CC0)
 
-Raka dan Sekar memakai model **Quaternius** (CC0, sumber di [CREDITS.md](CREDITS.md)) yang semuanya berbagi **satu rig humanoid** (65 tulang, nama tulang seperti `pelvis`, `spine_03`, `Head`, `hand_r`, `hand_l`, `thigh_r`, `calf_r`, `ball_r`):
+Semua karakter memakai model **Quaternius** (CC0, sumber di [CREDITS.md](CREDITS.md)) yang berbagi **satu rig humanoid** (65 tulang, nama tulang seperti `pelvis`, `spine_03`, `Head`, `hand_r`, `hand_l`, `thigh_r`, `calf_r`, `ball_r`). Hanya ada dua badan dasar; perbedaan antarkarakter dibuat lewat kode (lihat *Tampilan karakter lewat kode*):
 
 | Berkas | Isi |
 |---|---|
-| `assets/characters/raka.glb` | badan pria + rambut *SimpleParted* (≈240 KB) |
-| `assets/characters/sekar.glb` | badan wanita + rambut *Long* (≈280 KB) |
-| `assets/animations/ual1.glb`, `ual2.glb` | 28 klip terpilih dari Universal Animation Library 1 & 2 (≈270 + 300 KB) |
+| `assets/characters/pria.glb` | badan dasar pria (*Superhero_Male*, ≈225 KB) |
+| `assets/characters/wanita.glb` | badan dasar wanita (*Superhero_Female*, ≈230 KB) |
+| `assets/characters/rambut.glb` | rambut kaku untuk tulang `Head`: `cepak`, `cepakWanita`, `panjang` (≈70 KB) |
+| `assets/animations/ual1.glb`, `ual2.glb` | klip terpilih dari Universal Animation Library 1 & 2 (≈270 + 300 KB) |
 
-- **Warna:** tekstur kulit/pakaian dalam asli dibuang. Setiap verteks diberi *wilayah tubuh* (kepala, badan, lengan, gelang, sabuk, rok, paha, betis, kaki, kerah, rambut, …) dan diwarnai dari palet karakter (`CLAUDE.md` §2) — cel-shading + garis tepi seperti gaya di `gaya.json`. Pemain 2 pada laga cermin memakai palet gelap.
-- **Senjata buatan kode** dipasang di tulang tangan menurut `weapons.json` (`tulang` + `pegangan`): tongkat, keris, kujang, golok, mandau, rencong, badik, celurit, tombak, sumpit di `hand_r`; kerambit di `hand_r` dengan pegangan terbalik (rotasi `[-π/2, 0, π]`, bilah keluar dari sisi kelingking); busur di `hand_l`. Hiasan kecil (sanggul, liontin amber, pelindung bahu, bintang perak) juga dari kode.
+- **Warna:** tekstur kulit/pakaian dalam asli dibuang. Setiap verteks diberi *wilayah tubuh* (kepala, badan, lengan, gelang, sabuk, rok, paha, betis, kaki, kerah, rambut, …) dan diwarnai dari palet karakter (`CLAUDE.md` §2) menurut `warnaBadan` di `characters.json` — cel-shading + garis tepi seperti gaya di `gaya.json`. Pemain 2 pada laga cermin memakai palet gelap.
+- **Senjata buatan kode** dipasang di tulang tangan menurut `weapons.json` (`tulang` + `pegangan`): tongkat, keris, kujang, golok, mandau, rencong, badik, celurit, tombak, sumpit di `hand_r`; kerambit di `hand_r` dengan pegangan terbalik (rotasi `[-π/2, 0, π]`, bilah keluar dari sisi kelingking); busur di `hand_l`. Ukuran senjata tetap walau lengan karakter diskalakan.
+
+### Tampilan karakter lewat kode
+
+Semua diatur per karakter di `src/combat/data/characters.json` (kode di `src/characters/pakaian.js`):
+
+- **`modelDasar`**: badan `pria`/`wanita`, proporsi `superhero`/`biasa`/`remaja` (preset skala tulang di `proporsi`), dan `rambut` (`cepak`, `cepakWanita`, `panjang`).
+- **`skalaTulang`**: `tinggi` (seluruh badan), `bahu` (tulang selangka), `lengan`, `kaki`, `badan` (dada), `kepala` — dikalikan dengan preset proporsi. Tinggi panggul dikalibrasi ulang otomatis agar kaki tetap menapak.
+- **`pakaian`**: potongan prosedural yang dipasang ke tulang — `kainJarik`, `sarung`, `celanaPangsi`, `rompi`, `iket`, `blangkon`, `sanggul`, `selendang`, `sabuk`, `gelang`, ditambah hiasan `liontin`, `pelindungBahu`, `kubahBahu`, `bintangRambut`, `rambutKasar`. Tiap potongan diukur dari bentuk badan pada pose ikat (penampang badan per ketinggian), lalu diberi bobot tulang: kain mengikuti panggul–paha–betis, ikat kepala mengikuti `Head`, rompi menyalin bobot kulit di bawahnya. Warna = slot palet (`warna`, `warna2`), motif kain `kotak`, `lereng`, atau `tepi`. Placeholder memakai bentuk sederhana yang setara.
 - **Hitbox** serangan senjata = kapsul dari pangkal ke ujung bilah pada frame aktif (awal–tengah–akhir), digeser bila titik 60% bilah lebih dari 0,35 m dari offset di data serangan; tendangan = bola di ujung kaki; jari-jari tetap dari data.
 - **Transisi halus**: perpindahan klip memakai *crossfade* (0,04–0,3 dtk per jenis, `transisi` di config). Serangan disinkronkan dengan data frame: pose benturan klip tepat di frame aktif pertama.
 - **Cadangan:** bila berkas model/animasi tidak ada atau gagal dimuat, game otomatis memakai karakter placeholder prosedural.
@@ -210,7 +219,7 @@ Klip serangan per kelas senjata (`kelasSenjata` di config; diam = Sword_Idle, ta
 
 ### Mengubah peta klip atau model
 
-Semua diatur di `assets/models.config.json`: `klip` per karakter (keadaan, jurus, jarak jauh, Pamungkas) dan `kelasSenjata` (klip per kelas senjata) — nama klip + segmen waktu `mulai`/`dampak`/`akhir`, `cermin`, `tendang`, `arahBilah`; `warna` (wilayah tubuh → slot palet), `hiasan`, `transisi`, `hitbox`. Tulang & soket senjata ada di `weapons.json` (`tulang`, `pegangan`).
+Semua diatur di `assets/models.config.json`: `klip` per karakter (keadaan, jurus, jarak jauh, Pamungkas) dan `kelasSenjata` (klip per kelas senjata) — nama klip + segmen waktu `mulai`/`dampak`/`akhir`, `cermin`, `tendang`, `arahBilah`; `modelDasar` & `rambut` (berkas + sumber), `transisi`, `hitbox`. Warna wilayah tubuh, pakaian, dan skala tulang ada di `characters.json`. Tulang & soket senjata ada di `weapons.json` (`tulang`, `pegangan`).
 Bila memakai klip baru, buat ulang berkas terkompresi:
 
 ```bash

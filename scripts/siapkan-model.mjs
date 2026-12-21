@@ -2,13 +2,16 @@
 // Menyiapkan model & animasi Quaternius (CC0) untuk game — jalankan: npm run model
 //
 // Masukan : sumber-aset/quaternius/ (tidak di-commit; unduh lewat scripts/unduh-quaternius.sh)
-// Keluaran: assets/characters/<id>.glb dan assets/animations/*.glb sesuai assets/models.config.json
+// Keluaran: assets/characters/<modelDasar>.glb (pria, wanita), assets/characters/rambut.glb, assets/animations/*.glb
+//           sesuai assets/models.config.json
 //
 // Yang dilakukan:
-//  - Badan: buang tekstur kulit/pakaian dalam & atribut yang tidak dipakai, beri setiap verteks
+//  - Badan (model dasar): buang tekstur kulit/pakaian dalam & atribut yang tidak dipakai, beri setiap verteks
 //    "wilayah tubuh" (kepala, badan, lengan, ... — lihat 'wilayah' di config) sebagai koordinat UV.
 //    Saat dimuat, wilayah itu diwarnai dari palet karakter (CLAUDE.md §2) lewat tekstur palet kecil.
-//  - Rambut: mesh rambut (di-rig ke tulang Head) diubah menjadi mesh kaku anak tulang Head.
+//    Satu badan dipakai beberapa karakter; perbedaan tampilan (skala tulang, rambut, pakaian) dibuat oleh kode.
+//  - Rambut: tiap mesh rambut (di-rig ke tulang Head) diubah ke ruang lokal tulang Head dan disimpan sebagai
+//    node bernama kunci 'rambut.sumber' di satu berkas; saat dimuat dipasang sebagai anak tulang Head.
 //  - Animasi: hanya klip yang dirujuk config; jejak skala dibuang, translasi hanya untuk pelvis
 //    (agar proporsi tiap badan tetap), kunci berlebih dibuang (resample).
 //  - Kompresi: meshopt (EXT_meshopt_compression) + kuantisasi atribut selain POSITION
@@ -115,8 +118,8 @@ function stripAttributes(prim, keep) {
   for (const sem of prim.listSemantics()) if (!keep.includes(sem)) prim.setAttribute(sem, null);
 }
 
-async function buildCharacter(id, c) {
-  const doc = await readGltf(path.join(SRC, c.sumber.badan));
+async function buildBody(id, c) {
+  const doc = await readGltf(path.join(SRC, c.sumber));
   const root = doc.getRoot();
   const buffer = root.listBuffers()[0];
   const skin = root.listSkins()[0];
@@ -155,16 +158,35 @@ async function buildCharacter(id, c) {
     }
   }
 
-  // Rambut → mesh kaku di bawah tulang Head.
-  if (c.sumber.rambut) {
-    const hdoc = await readGltf(path.join(SRC, c.sumber.rambut));
+  // Bersihkan tekstur yang tidak dipakai lagi, lalu kompres.
+  for (const m of root.listMaterials()) if (m !== palet && m.getName() !== 'mata') m.dispose();
+  // keepAttributes: UV wilayah tidak dirujuk tekstur di berkas, tetapi dipakai tekstur palet saat dimuat.
+  await doc.transform(prune({ keepAttributes: true }), dedup());
+  await doc.transform(
+    reorder({ encoder: MeshoptEncoder, target: 'size' }),
+    quantize({ pattern: /^(NORMAL|TEXCOORD_0|JOINTS_0|WEIGHTS_0)$/, quantizeNormal: 10, quantizeTexcoord: 12 }),
+  );
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+  const out = path.join(ASSETS, c.url);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  await io.write(out, doc);
+  console.log(`✓ ${c.url} (${kb(fs.statSync(out).size)}) — wilayah: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+}
+
+/** Rambut: tiap mesh rambut → ruang lokal tulang Head (dari inverseBindMatrix Head), satu node per kunci. */
+async function buildHairs(r) {
+  const { Document } = await import('@gltf-transform/core');
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const scene = doc.createScene('rambut');
+  doc.getRoot().setDefaultScene(scene);
+  const palet = doc.createMaterial('palet').setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(1).setMetallicFactor(0);
+  for (const [key, file] of Object.entries(r.sumber)) {
+    const hdoc = await readGltf(path.join(SRC, file));
     const hskin = hdoc.getRoot().listSkins()[0];
-    const hJoints = hskin.listJoints();
-    const headIdx = hJoints.findIndex((j) => j.getName() === 'Head');
+    const headIdx = hskin.listJoints().findIndex((j) => j.getName() === 'Head');
     const ibm = Array.from(hskin.getInverseBindMatrices().getElement(headIdx, new Array(16)));
-    const headNode = root.listNodes().find((nd) => nd.getName() === 'Head');
-    const hm = hdoc.getRoot().listMeshes()[0];
-    const hp = hm.listPrimitives()[0];
+    const hp = hdoc.getRoot().listMeshes()[0].listPrimitives()[0];
     const P = hp.getAttribute('POSITION'), N = hp.getAttribute('NORMAL'), IDX = hp.getIndices();
     const jt = hp.getAttribute('JOINTS_0'), wt = hp.getAttribute('WEIGHTS_0');
     const n = P.getCount(), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
@@ -182,24 +204,19 @@ async function buildCharacter(id, c) {
       .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(IDX.getArray())).setBuffer(buffer))
       .setMaterial(palet);
     setRegionUV(doc, prim, new Array(n).fill(WILAYAH.indexOf('rambut')));
-    headNode.addChild(doc.createNode('rambut').setMesh(doc.createMesh('rambut').addPrimitive(prim)));
-    counts.rambut = n;
-    console.log(`  rambut ${path.basename(c.sumber.rambut)}: ${n} verteks, ${(100 * onHead / n).toFixed(0)}% ke tulang Head`);
+    scene.addChild(doc.createNode(key).setMesh(doc.createMesh(key).addPrimitive(prim)));
+    console.log(`  rambut ${key} ← ${path.basename(file)}: ${n} verteks, ${IDX.getCount() / 3} segitiga, ${(100 * onHead / n).toFixed(0)}% ke tulang Head`);
   }
-
-  // Bersihkan tekstur yang tidak dipakai lagi, lalu kompres.
-  for (const m of root.listMaterials()) if (m !== palet && m.getName() !== 'mata') m.dispose();
-  // keepAttributes: UV wilayah tidak dirujuk tekstur di berkas, tetapi dipakai tekstur palet saat dimuat.
   await doc.transform(prune({ keepAttributes: true }), dedup());
   await doc.transform(
     reorder({ encoder: MeshoptEncoder, target: 'size' }),
-    quantize({ pattern: /^(NORMAL|TEXCOORD_0|JOINTS_0|WEIGHTS_0)$/, quantizeNormal: 10, quantizeTexcoord: 12 }),
+    quantize({ pattern: /^(NORMAL|TEXCOORD_0)$/, quantizeNormal: 10, quantizeTexcoord: 12 }),
   );
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
-  const out = path.join(ASSETS, c.url);
+  const out = path.join(ASSETS, r.url);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   await io.write(out, doc);
-  console.log(`✓ ${c.url} (${kb(fs.statSync(out).size)}) — wilayah: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  console.log(`✓ ${r.url} (${kb(fs.statSync(out).size)}) — ${Object.keys(r.sumber).join(', ')}`);
 }
 
 /** Nama klip yang dirujuk config → waktu akhir terjauh yang dipakai (Infinity = klip utuh/berulang). */
@@ -269,5 +286,6 @@ if (!fs.existsSync(SRC)) {
   console.error(`Sumber aset tidak ada: ${SRC}\nUnduh dulu: bash scripts/unduh-quaternius.sh`);
   process.exit(1);
 }
-for (const [id, c] of Object.entries(CFG.characters)) if (c.url && c.sumber) await buildCharacter(id, c);
+for (const [id, c] of Object.entries(CFG.modelDasar || {})) if (c.url && c.sumber) await buildBody(id, c);
+if (CFG.rambut?.url) await buildHairs(CFG.rambut);
 await buildAnimations();
