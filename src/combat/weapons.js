@@ -78,7 +78,8 @@ export function bladeLength(w) {
  * kerusakan dikali `kerusakan`, panjang kapsul hitbox = panjang bilah, properti khusus ditempel ke serangan yang disebut:
  * seranganBalik / jatuhkan / pecahTangkis / sisiBelakang / balasTepis / tarik / lemahDekat dibaca sistem pertarungan;
  * tebasanLebar melebarkan jari-jari kapsul hitbox (dan jejak) dengan pengali `lebar`; putaran mengganti hitbox dengan bola
- * di sekitar badan (rig memutar badan 360° selama fase aktif).
+ * di sekitar badan (rig memutar badan 360° selama fase aktif); lentur (Selendang Besi) = bagian kerusakan yang tetap masuk
+ * walau ditangkis (pengganti chipScale).
  * Serangan proyektil (type: projectile, mis. anak sumpit): data kena (kerusakan, reaksi, Tenaga, bunyi) disalin ke
  * `projectile`, ditambah warna anak sumpit dari model; anakSumpit menempelkan `perlambat` & `lemahDekat` ke proyektil.
  */
@@ -117,6 +118,7 @@ export function weaponMoves(id) {
         m.putaran = true;
         m.hitbox = { offset: [0, base.hitbox.offset[1], 0], radius: Math.round(w.jangkauan * k.jari * 1000) / 1000 };
       }
+      else if (k.jenis === 'lentur') m.lentur = k.chip; // Selendang Besi: melilit tangkisan, sebagian kerusakan tetap masuk
       else if (k.jenis === 'anakSumpit') {
         const h = m.type === 'projectile' ? m.projectile : m;
         if (m.type === 'projectile') h.perlambat = { kali: k.lambat, frame: k.frame };
@@ -195,6 +197,7 @@ export function weaponSliders(id) {
   }
   if (k?.jenis === 'tarik') list.push({ key: 'khusus.jarak', label: 'Jarak akhir tarikan', min: 0.9, max: 1.6, step: 0.05, unit: 'm' });
   if (k?.jenis === 'putaran') list.push({ key: 'khusus.jari', label: 'Jari-jari putaran', min: 0.8, max: 1.6, step: 0.05, unit: '×' });
+  if (k?.jenis === 'lentur') list.push({ key: 'khusus.chip', label: 'Tembus tangkisan', min: 0.1, max: 0.6, step: 0.05, unit: '%' });
   if (k?.jenis === 'anakSumpit') {
     list.push({ key: 'khusus.lambat', label: 'Laju saat lambat', min: 0.3, max: 0.9, step: 0.05, unit: '%' });
     list.push({ key: 'khusus.frame', label: 'Lama lambat', min: 30, max: 180, step: 10, unit: 'frame' });

@@ -1,5 +1,5 @@
 // Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
-// anak sumpit (senjata Sumpit).
+// gumpalan kabut (ilmu kabut), anak sumpit (senjata Sumpit).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
@@ -14,7 +14,7 @@ export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -27,6 +27,8 @@ export class ProjectileManager {
       // Bola bara (Lontar Bara): inti terang + selubung api.
       emberCore: new THREE.IcosahedronGeometry(0.17, 1),
       emberHalo: new THREE.IcosahedronGeometry(0.3, 0),
+      // Kabut Merayap: gumpalan kabut bergulung rendah.
+      puff: new THREE.IcosahedronGeometry(0.3, 1),
     };
   }
 
@@ -58,6 +60,19 @@ export class ProjectileManager {
         m.add(core, halo, outer);
         m.userData.tint = [halo.material, outer.material];
         m.userData.spin = [halo, outer];
+      } else if (kind === 'kabut') {
+        // Kabut Merayap: 5 gumpalan tembus pandang (bukan cahaya: campuran biasa) bergulung rendah di atas tanah.
+        const mats = [], puffs = [];
+        const at = [[0, -0.45, 0.1, 1.5], [0.32, -0.6, -0.12, 1.2], [-0.34, -0.58, -0.05, 1.25], [0.1, -0.2, -0.3, 1.1], [-0.12, -0.1, 0.18, 0.9]];
+        for (const [x, y, z, sc] of at) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
+          const puff = new THREE.Mesh(this.geos.puff, mat);
+          puff.position.set(x, y, z); puff.scale.setScalar(sc);
+          puff.userData.base = sc;
+          mats.push(mat); puffs.push(puff); m.add(puff);
+        }
+        m.userData.kabut = mats;
+        m.userData.spin = puffs;
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -80,6 +95,10 @@ export class ProjectileManager {
       m.userData.kind = kind;
     }
     for (const mat of m.userData.tint || []) mat.color.setHex(owner.palette.glow);
+    if (m.userData.kabut) {
+      const P = owner.palette, cols = [P.accent, P.glow, P.primary, P.accent, P.glow];
+      m.userData.kabut.forEach((mat, i) => mat.color.setHex(cols[i % cols.length]));
+    }
     if (m.userData.dart) {
       const W = pd?.warna || {};
       m.userData.dart[0].color.setHex(weaponColor(W.anak ?? 0xd9c78f));
@@ -120,6 +139,8 @@ export class ProjectileManager {
       const col = weaponColor(pd.warna?.jejak ?? 0xe3ebc8);
       fx.add.emit({ pos: at, life: 0.12, size: 0.45, endSize: 0.05, color: 0xffffff, alpha: 0.7 });
       fx.add.burst(at, fx.n(4), { speed: 1.6, color: col, life: 0.22, size: 0.08 });
+    } else if (fx && pd.kind === 'kabut') {
+      fx.mistPuff(owner.localToWorld([0, 0, 0.7], _a), owner.palette, 0.5);
     } else if (fx && pd.kind !== 'rock') {
       // Kilat saat cahaya dilepas dari tangan.
       const at = owner.localToWorld([0, pd.height, 0.55], _a);
@@ -180,7 +201,8 @@ export class ProjectileManager {
     this.game.scene.remove(p.mesh);
     this.pool[p.kind].push(p.mesh);
     const color = p.kind === 'dart' ? weaponColor(p.data.warna?.jejak ?? 0xe3ebc8) : p.owner.palette.glow;
-    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color });
+    if (why === 'hit' && p.kind === 'kabut') this.game.fx?.mistPuff(p.pos, p.owner.palette, 0.6);
+    if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color, palette: p.owner.palette });
   }
 
   /** Visual tiap frame render. */
@@ -199,6 +221,18 @@ export class ProjectileManager {
           const P = p.owner.palette;
           fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 1.2 - p.dir.x * 2, y: 0.6 + Math.random(), z: (Math.random() - 0.5) * 1.2 - p.dir.z * 2 }, life: 0.3, size: 0.42, endSize: 0.06, color: Math.random() < 0.5 ? P.glow : P.accent, drag: 2 });
           if (Math.random() < 0.5) fx.add.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 2, y: Math.random() * 1.5, z: (Math.random() - 0.5) * 2 }, life: 0.5, size: 0.1, endSize: 0.02, color: 0xffd27a, drag: 1 });
+        }
+      }
+      else if (p.kind === 'kabut') {
+        // Kabut Merayap: gumpalan berpilin & berdenyut, kabut tipis tertinggal di belakang.
+        p.spin += dt * 2.2;
+        p.mesh.userData.spin.forEach((o, i) => {
+          o.rotation.set(p.spin * (0.6 + i * 0.13), p.spin * (1 - i * 0.1), 0);
+          o.scale.setScalar(o.userData.base * (1 + Math.sin(p.spin * 2 + i * 1.7) * 0.12));
+        });
+        if (fx && Math.random() < 0.6) {
+          const P = p.owner.palette;
+          fx.dust.emit({ pos: { x: p.pos.x - p.dir.x * 0.3 + (Math.random() - 0.5) * 0.5, y: 0.2 + Math.random() * 0.6, z: p.pos.z - p.dir.z * 0.3 + (Math.random() - 0.5) * 0.5 }, vel: { x: -p.dir.x * 0.8, y: 0.15, z: -p.dir.z * 0.8 }, life: 0.7, size: 0.4, endSize: 0.9, color: Math.random() < 0.5 ? P.accent : P.glow, alpha: 0.4, drag: 1.5 });
         }
       }
       else if (p.kind === 'dart') {

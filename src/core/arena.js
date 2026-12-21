@@ -6,7 +6,8 @@ import { getStyle, onStyleChange } from './style.js';
 const SKY_VERT = 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }';
 const SKY_FRAG = /* glsl */`
 uniform vec3 uTop, uMid, uHorizon, uBottom, uSun, uSunDir;
-uniform float uDim, uSat, uStars;
+uniform float uDim, uSat, uStars, uMistK;
+uniform vec3 uMist;
 varying vec3 vDir;
 float gpHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main(){
@@ -26,7 +27,8 @@ void main(){
   }
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   c = max(mix(vec3(l), c, uSat), 0.0);
-  gl_FragColor = vec4(c * uDim, 1.0);
+  // Kabut Pamungkas (mis. Kabut Pekat): langit ikut tertutup warna kabut.
+  gl_FragColor = vec4(mix(c * uDim, uMist, uMistK), 1.0);
 }`;
 
 export const ARENAS = [
@@ -57,6 +59,7 @@ export class Arena {
         uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
         uBottom: { value: new THREE.Color() }, uSun: { value: new THREE.Color() },
         uSunDir: { value: new THREE.Vector3(-0.55, 0.16, 0.45).normalize() }, uDim: { value: 1 }, uSat: { value: 1 }, uStars: { value: 0 },
+        uMist: { value: new THREE.Color() }, uMistK: { value: 0 },
       },
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), this.skyMat);
@@ -213,16 +216,29 @@ export class Arena {
     this._applyDarken();
   }
 
-  setDarken(v) { this.darkenTarget = v; }
+  /**
+   * Latar menggelap saat Pamungkas (v = 0–1). opts (pilihan, mis. Kabut Pekat): warna = warna kabut sasaran
+   * (bawaan malam ungu tua), dekat/jauh = bagian jarak kabut yang dipangkas, redup = peredupan langit, langit = bagian
+   * langit yang tertutup warna kabut. Pilihan tetap dipakai sampai latar kembali terang.
+   */
+  setDarken(v, opts = null) {
+    this.darkenTarget = v;
+    if (v > 0) {
+      this.darkenOpts = opts;
+      this._darkTint = new THREE.Color(opts?.warna ?? 0x120a1e);
+    }
+  }
 
   _applyDarken() {
-    const d = this.darken;
-    const night = new THREE.Color(0x120a1e);
-    this.scene.fog.color.copy(this.fogColor).lerp(night, d);
-    this.scene.fog.near = this.fogNear * (1 - d * 0.86);
-    this.scene.fog.far = this.fogFar * (1 - d * 0.74);
+    const d = this.darken, o = this.darkenOpts;
+    this.scene.fog.color.copy(this.fogColor).lerp(this._darkTint || (this._darkTint = new THREE.Color(0x120a1e)), d);
+    this.scene.fog.near = this.fogNear * (1 - d * (o?.dekat ?? 0.86));
+    this.scene.fog.far = this.fogFar * (1 - d * (o?.jauh ?? 0.74));
     this.sun.intensity = this.baseSun;
-    this.skyMat.uniforms.uDim.value = 1 - d * 0.85;
+    const u = this.skyMat.uniforms;
+    u.uDim.value = 1 - d * (o?.redup ?? 0.85);
+    u.uMist.value.copy(this.scene.fog.color);
+    u.uMistK.value = d * (o?.langit ?? 0);
     this.hemi.intensity = this.baseHemi * (1 - d * 0.25);
   }
 

@@ -6,7 +6,7 @@
     "skalaTulang dikalikan dengan proporsi: tinggi (seluruh badan), bahu (lebar bahu), lengan, kaki, kepala, badan (dada & perut). Senjata tidak ikut membesar.",
     "palet: slot utama, kedua, aksen, kulit, rambut, senjata, ilmu (heks; HARUS sama dengan tabel CLAUDE.md §2). warnaBadan: wilayah tubuh model → slot palet. pakaian: potongan pakaian prosedural yang dipasang ke tulang (src/characters/pakaian.js); warna = slot palet.",
     "kudaKuda: rendah (panggul turun, m), lebar (kaki melebar, m), condong (badan condong ke depan, radian), bungkuk (punggung membungkuk, radian). statistik.tempo mengalikan kecepatan serangan senjata; statistik.badan = hurtbox (jari-jari & tinggi).",
-    "type jurus: shield (perisai) | projectile | sapuan (busur sapuan di depan badan: hitbox = kapsul dari pangkal ke jari m, berputar dari dari° ke ke° — kanan positif — selama fase aktif). pamungkas.jenis: gempaLapis | hujanBintang | pusaranBara.",
+    "type jurus: shield (perisai) | projectile | sapuan (busur sapuan di depan badan: hitbox = kapsul dari pangkal ke jari m, berputar dari dari° ke ke° — kanan positif — selama fase aktif) | teleport (teleport.larut & .muncul = bagian ancang-ancang saat pendekar larut — kebal & tak terlihat — lalu muncul `jarak` m di samping lawan, menghadapnya, dan memukul). pamungkas.jenis: gempaLapis | hujanBintang | pusaranBara | kabutPekat. Proyektil boleh membawa perlambat (kali, frame): lawan yang kena diperlambat.",
     "cpu: agresi & jarakJauh mengalikan nilai tingkat kesulitan; jurusJauh = peluang memakai jurus dari jauh (Tenaga ≥ 1 bar); jurusDekat = pengali peluang jurus saat menyerang dekat.",
     "placeholder: pose rig cadangan prosedural (dipakai bila berkas model tidak ada). pose selain 'idle' ditimpakan di atas pose idle kecuali tanpaSiaga; anim = ancang (windup) & pukulan (strike) jurus, jarak jauh, Pamungkas."
   ],
@@ -212,6 +212,70 @@
           "ultimate": {
             "windup": { "y": -0.2, "twist": 0, "uArmR": [-2.2, 0, -0.6], "lArmR": [-0.6, 0, 0], "uArmL": [-0.6, 0, 1.0], "lArmL": [-0.6, 0, 0], "thighL": [-0.5, 0, 0.3], "shinL": [0.7, 0, 0], "thighR": [-0.4, 0, -0.3], "shinR": [0.7, 0, 0] },
             "strike": { "y": -0.1, "twist": 0, "uArmR": [-3.0, 0, -0.1], "lArmR": [-0.2, 0, 0], "handR": [0, 0, 0], "uArmL": [-0.6, 0, 1.2], "lArmL": [-0.5, 0, 0], "head": [-0.3, 0, 0], "thighL": [-0.4, 0, 0.3], "shinL": [0.6, 0, 0], "thighR": [-0.4, 0, -0.3], "shinR": [0.6, 0, 0] }
+          }
+        }
+      }
+    },
+    {
+      "id": "kabut",
+      "nama": "Nyi Kabut",
+      "jenis": "pendekar",
+      "perguruan": "Perguruan Lembah Halimun",
+      "latar": "Penjaga tua Lembah Halimun yang sudah mengajar tiga angkatan murid. Langkahnya pelan, tetapi pagi-pagi ia biasa hilang dalam kabut lembah dan muncul di tempat yang tak terduga.",
+      "ringkas": "Kecil dan lambat, tetapi licin. Menjangkau dari jauh dengan selendang besi, larut dalam kabut, lalu muncul di samping lawan.",
+      "modelDasar": { "badan": "wanita", "proporsi": "biasa", "rambut": "cepakWanita" },
+      "skalaTulang": { "tinggi": 0.88, "bahu": 0.92, "lengan": 0.96, "kaki": 0.92, "kepala": 1.02, "badan": 0.94 },
+      "palet": { "utama": "#8A8A92", "kedua": "#6B4F8C", "aksen": "#D7CCE8", "kulit": "#D9B391", "rambut": "#E8E4EE", "senjata": "#A9A9B8", "ilmu": "#C9B8F0" },
+      "warnaBadan": {
+        "kepala": "kulit", "badan": "kedua", "lengan": "kedua", "lenganBawah": "kedua", "gelang": "aksen", "tangan": "kulit",
+        "sabuk": "aksen", "panggul": "utama", "rok": "utama", "paha": "utama", "betis": "utama", "kaki": "kulit",
+        "kerah": "aksen", "alis": "rambut", "rambut": "rambut"
+      },
+      "pakaian": [
+        { "jenis": "kainJarik", "warna": "utama", "warna2": "kedua", "motif": "lereng", "bawah": 0.0, "kembang": 0.035 },
+        { "jenis": "sabuk", "warna": "aksen", "simpul": "kiri", "tinggi": 0.07 },
+        { "jenis": "sanggul", "warna": "rambut", "ukuran": 0.064, "warnaTusuk": "senjata" }
+      ],
+      "kudaKuda": { "nama": "Kuda-kuda Halimun", "rendah": 0.03, "lebar": 0.02, "condong": 0.06, "bungkuk": 0.3 },
+      "statistik": { "nyawa": 900, "jalan": 2.4, "lari": 5.8, "lompat": 6.8, "berat": 0.8, "tempo": 0.95, "badan": { "jari": 0.4, "tinggi": 1.36 } },
+      "senjataBawaan": "selendang-besi",
+      "ilmu": {
+        "nama": "Ilmu Kabut",
+        "unsur": "kabut",
+        "jarakJauh": {"name": "Kabut Merayap", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 80, "damage": 0, "startup": 14, "active": 2, "recovery": 20, "projectile": {"kind": "kabut", "kelas": "ringan", "count": 1, "spread": 0, "speed": 9, "life": 80, "radius": 0.55, "height": 0.95, "damage": 34, "hitstun": 22, "blockstun": 12, "push": 1.0, "meterGain": 6, "perlambat": {"kali": 0.6, "frame": 75}}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
+      },
+      "jurus": {"name": "Langkah Kabut", "anim": "jurus", "kelas": "berat", "type": "teleport", "cost": 100, "damage": 62, "startup": 24, "active": 5, "recovery": 20, "teleport": {"larut": 0.12, "muncul": 0.6, "jarak": 1.1}, "hitbox": {"offset": [0, 1.0, 0.8], "radius": 0.5}, "hitstun": 28, "blockstun": 15, "push": 4.2, "lunge": 0, "meterGain": 0, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
+      "pamungkas": {"name": "Kabut Pekat", "jenis": "kabutPekat", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 236, "strikes": 6, "strikeDamage": 24, "finalDamage": 130, "firstStrikeFrame": 84, "strikeInterval": 18, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40},
+      "cpu": { "gaya": "larut dalam kabut, menyerang dari samping", "agresi": 0.9, "jarakJauh": 1.0, "jurusJauh": 0.55, "jurusDekat": 0.5 },
+      "placeholder": {
+        "bulk": 0.86,
+        "warnaKaki": "utama",
+        "pose": {
+          "idle": { "y": -0.04, "twist": -0.2, "spine": [0.32, 0.05, 0], "chest": [0.12, 0.1, 0], "head": [-0.3, 0.1, 0],
+            "uArmL": [-0.5, 0, 0.25], "lArmL": [-1.0, 0, 0], "handL": [0, 0, 0], "uArmR": [-0.45, 0, -0.3], "lArmR": [-0.9, 0, 0], "handR": [0, 0, 0],
+            "thighL": [-0.25, 0, 0.08], "shinL": [0.3, 0, 0], "footL": [0, 0, 0], "thighR": [0.15, 0, -0.08], "shinR": [0.3, 0, 0], "footR": [-0.15, 0, 0] },
+          "block": { "y": -0.08, "twist": 0, "spine": [0.35, 0, 0], "chest": [0.05, 0, 0], "head": [-0.3, 0, 0], "uArmL": [-1.3, 0, 0.3], "lArmL": [-1.1, 0, 0], "handL": [0, 0, 0], "uArmR": [-1.3, 0, -0.35], "lArmR": [-1.3, 0, 0] },
+          "jump": { "y": 0.06, "thighL": [-1.0, 0, 0.1], "shinL": [1.4, 0, 0], "thighR": [-0.4, 0, -0.1], "shinR": [1.1, 0, 0], "uArmR": [-0.3, 0, -0.9], "uArmL": [-0.3, 0, 0.9] },
+          "stagger": { "lean": -0.2, "spine": [-0.1, 0.2, 0], "head": [-0.3, 0, 0], "uArmL": [-0.2, 0, 0.8], "uArmR": [-0.2, 0, -0.8] },
+          "knockback": { "lean": -0.45, "y": -0.08, "spine": [-0.3, 0, 0], "head": [-0.45, 0, 0], "uArmL": [0.2, 0, 1.3], "uArmR": [0.2, 0, -1.3], "thighL": [-0.7, 0, 0.1], "shinL": [0.3, 0, 0] },
+          "launch": { "tanpaSiaga": true, "y": 0.4, "lean": -1.1, "spine": [-0.3, 0, 0], "head": [-0.4, 0, 0], "uArmL": [-2.6, 0, 0.5], "uArmR": [-2.6, 0, -0.5], "thighL": [-0.7, 0, 0], "shinL": [0.9, 0, 0], "thighR": [-0.2, 0, 0], "shinR": [0.4, 0, 0] },
+          "down": { "tanpaSiaga": true, "y": 0.15, "z": -0.8, "lean": -1.5708, "uArmL": [-0.2, 0, 1.3], "uArmR": [-0.2, 0, -1.2], "thighL": [-0.2, 0, 0.15], "shinL": [0.5, 0, 0], "thighR": [-0.05, 0, -0.15] },
+          "getup": { "y": -0.38, "spine": [0.6, 0, 0], "thighL": [-1.4, 0, 0.1], "shinL": [2.0, 0, 0], "thighR": [-0.3, 0, -0.1], "shinR": [1.9, 0, 0] },
+          "parried": { "lean": -0.3, "uArmL": [-2.2, 0, 0.6], "lArmL": [-0.3, 0, 0], "uArmR": [-1.8, 0, -0.6], "head": [-0.4, 0, 0] },
+          "victory": { "tanpaSiaga": true, "y": 0, "twist": 0, "spine": [0.35, 0, 0], "head": [-0.25, 0, 0], "uArmL": [-0.4, 0, 0.2], "lArmL": [-1.9, 0, 0], "uArmR": [-0.4, 0, -0.2], "lArmR": [-1.9, 0, 0], "thighL": [-0.05, 0, 0.06], "thighR": [0.05, 0, -0.06] }
+        },
+        "anim": {
+          "jurus": {
+            "windup": { "twist": -0.4, "spine": [0.5, 0, 0], "uArmR": [-0.6, 0, -0.9], "lArmR": [-0.8, 0, 0], "uArmL": [-0.8, 0, 0.6], "lArmL": [-0.6, 0, 0] },
+            "strike": { "twist": 0.5, "lean": 0.15, "spine": [0.25, 0, 0], "uArmR": [-1.5, 0, 0.3], "lArmR": [0, 0, 0], "handR": [-0.3, 0, 0], "uArmL": [-0.6, 0, 0.7], "thighL": [-0.5, 0, 0.1] }
+          },
+          "ranged": {
+            "windup": { "twist": -0.4, "chest": [0, 0.3, 0], "uArmL": [-0.9, 0, 0.5], "lArmL": [-1.6, 0, 0], "handL": [0, 0, 0] },
+            "strike": { "twist": 0.3, "lean": 0.1, "uArmL": [-1.55, 0, 0.05], "lArmL": [0, 0, 0], "handL": [-0.6, 0, 0], "thighL": [-0.4, 0, 0.1] }
+          },
+          "ultimate": {
+            "windup": { "twist": 0, "spine": [0.1, 0, 0], "uArmL": [-2.4, 0, 0.6], "lArmL": [-0.4, 0, 0], "uArmR": [-2.4, 0, -0.6], "lArmR": [-0.4, 0, 0], "head": [-0.4, 0, 0] },
+            "strike": { "twist": 0.6, "lean": 0.2, "uArmR": [-1.5, 0, 0.4], "lArmR": [0, 0, 0], "uArmL": [-0.7, 0, 0.8], "lArmL": [-0.5, 0, 0], "thighL": [-0.6, 0, 0.12], "shinL": [0.4, 0, 0] }
           }
         }
       }

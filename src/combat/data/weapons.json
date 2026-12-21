@@ -1,5 +1,5 @@
 {
-  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/characters.json; senjata bawaan karakter = senjataBawaan di file itu). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). khusus (properti khusus, berlaku untuk serangan di khusus.serangan): seranganBalik (bonus bila lawan sedang menyerang), jatuhkan (naik = laju lontaran), pecahTangkis (frame lawan terbuka), tebasanLebar (lebar = pengali jari-jari hitbox), putaran (serangan berat memutar senjata di sekeliling badan: hitbox menjadi bola di sekitar badan dengan jari-jari jangkauan × jari, kena dari segala arah), sisiBelakang (bonus bila mengenai lebih dari 'sudut' derajat dari arah hadap lawan), balasTepis (bonus untuk serangan pertama yang kena dalam 'jendela' frame setelah Tepis berhasil), tarik (serangan berat yang kena menarik lawan sampai 'jarak' meter dari penyerang; hanya sebagai pembuka, bukan di tengah kombo), lemahDekat (kerusakan dikali 'kali' bila jarak kedua petarung kurang dari 'jarak' meter), anakSumpit (anak sumpit yang kena memperlambat gerak lawan: laju dikali 'lambat' selama 'frame'; lemah di jarak dekat seperti lemahDekat). type: projectile = serangan menembakkan proyektil (projectile: kind, speed m/dtk, life frame, radius, height, depan = jarak titik lepas di depan badan); kerusakan & reaksi proyektil diambil dari serangan itu. Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup | rantai. asal \"Rekaan\" = senjata bawaan rekaan untuk permainan (bukan senjata tradisional tertentu). tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata ([min, maks] atau [min, maks, \"log\"] untuk skala logaritmik). Keseimbangan: tidak boleh ada senjata yang unggul di ketiga statistik (jangkauan, kecepatan, kekuatan) atas senjata lain — diperiksa scripts/e2e.mjs.",
+  "_catatan": "Data senjata Nusantara. Senjata hanya menentukan serangan ringan & berat (light1..lightN, heavy, air): jangkauan, kecepatan, kerusakan, kombo. Jurus, jarak jauh, dan Pamungkas tetap milik karakter (data/characters.json; senjata bawaan karakter = senjataBawaan di file itu). Frame = 1/60 detik. Data serangan ditulis per KELAS senjata; tiap senjata memberi pengali: kecepatan (frame dibagi nilai ini, bersama kecepatanSerangan di rasa-pukulan.json) dan kerusakan (damage dikali nilai ini). jangkauan = jarak (m) dari titik genggam ke ujung senjata; menentukan panjang model dan kapsul hitbox (dari pangkal bilah = model.pangkal sampai ujung). hitbox.offset = [kanan, atas, depan] titik 60% bilah saat fase aktif (cadangan bila tulang tidak ada); hitbox.radius = jari-jari kapsul sepanjang bilah. tendang: true = tendangan (hitbox bola di ujung kaki). khusus (properti khusus, berlaku untuk serangan di khusus.serangan): seranganBalik (bonus bila lawan sedang menyerang), jatuhkan (naik = laju lontaran), pecahTangkis (frame lawan terbuka), tebasanLebar (lebar = pengali jari-jari hitbox), putaran (serangan berat memutar senjata di sekeliling badan: hitbox menjadi bola di sekitar badan dengan jari-jari jangkauan × jari, kena dari segala arah), lentur (senjata lentur melilit tangkisan: bagian chip dari kerusakan tetap masuk walau ditangkis; Tepis tetap menahan semuanya), sisiBelakang (bonus bila mengenai lebih dari 'sudut' derajat dari arah hadap lawan), balasTepis (bonus untuk serangan pertama yang kena dalam 'jendela' frame setelah Tepis berhasil), tarik (serangan berat yang kena menarik lawan sampai 'jarak' meter dari penyerang; hanya sebagai pembuka, bukan di tengah kombo), lemahDekat (kerusakan dikali 'kali' bila jarak kedua petarung kurang dari 'jarak' meter), anakSumpit (anak sumpit yang kena memperlambat gerak lawan: laju dikali 'lambat' selama 'frame'; lemah di jarak dekat seperti lemahDekat). type: projectile = serangan menembakkan proyektil (projectile: kind, speed m/dtk, life frame, radius, height, depan = jarak titik lepas di depan badan); kerusakan & reaksi proyektil diambil dari serangan itu. Warna model: heks, atau nama slot palet pemakai (mis. glow = cahaya ilmu). warnaJejak: heks, atau ilmu = warna cahaya ilmu karakter. bunyi: kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup | rantai | selendang. asal \"Rekaan\" = senjata bawaan rekaan untuk permainan (bukan senjata tradisional tertentu). tulang & pegangan = soket pada tulang model Quaternius; peganganPlaceholder = soket pada tangan karakter placeholder. bar = rentang 3 bar statistik di layar Pilih Senjata ([min, maks] atau [min, maks, \"log\"] untuk skala logaritmik). Keseimbangan: tidak boleh ada senjata yang unggul di ketiga statistik (jangkauan, kecepatan, kekuatan) atas senjata lain — diperiksa scripts/e2e.mjs.",
   "bar": {
     "jangkauan": [0.15, 2.0, "log"],
     "kecepatan": [1.5, 4.4],
@@ -124,6 +124,16 @@
         "air": {"name": "Bandul Jatuh", "anim": "air", "kelas": "ringan", "damage": 46, "startup": 7, "active": 6, "recovery": 12, "hitbox": {"offset": [0, 0.6, 0.95], "radius": 0.42}, "hitstun": 24, "blockstun": 12, "push": 3.4, "lunge": 0, "meterGain": 8, "next": null, "cancel": [], "trail": true}
       }
     },
+    "selendang": {
+      "nama": "Selendang",
+      "serangan": {
+        "light1": {"name": "Kibas Selendang", "anim": "light1", "kelas": "ringan", "damage": 28, "startup": 9, "active": 4, "recovery": 18, "hitbox": {"offset": [-0.1, 1.2, 1.55], "radius": 0.28}, "hitstun": 19, "blockstun": 11, "push": 1.2, "lunge": 1.2, "meterGain": 7, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Kibas Balik", "anim": "light2", "kelas": "ringan", "damage": 28, "startup": 9, "active": 4, "recovery": 18, "hitbox": {"offset": [0.1, 1.15, 1.55], "radius": 0.28}, "hitstun": 19, "blockstun": 11, "push": 1.4, "lunge": 1.2, "meterGain": 7, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Lecut Panjang", "anim": "light3", "kelas": "ringan", "damage": 40, "startup": 12, "active": 4, "recovery": 21, "hitbox": {"offset": [0, 1.0, 1.75], "radius": 0.3}, "hitstun": 25, "blockstun": 14, "push": 4.2, "lunge": 1.6, "meterGain": 9, "next": null, "cancel": ["jurus", "ultimate"], "trail": true},
+        "heavy": {"name": "Lilit Besi", "anim": "heavy", "kelas": "berat", "damage": 74, "startup": 17, "active": 6, "recovery": 26, "hitbox": {"offset": [0, 1.1, 1.75], "radius": 0.36}, "hitstun": 30, "blockstun": 17, "push": 5.5, "lunge": 1.4, "meterGain": 14, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Kibas Turun", "anim": "air", "kelas": "ringan", "damage": 36, "startup": 8, "active": 5, "recovery": 13, "hitbox": {"offset": [0, 0.5, 1.25], "radius": 0.34}, "hitstun": 22, "blockstun": 12, "push": 3.0, "lunge": 0, "meterGain": 7, "next": null, "cancel": [], "trail": true}
+      }
+    },
     "tiup": {
       "nama": "Tiup",
       "serangan": {
@@ -189,6 +199,27 @@
       "peganganPlaceholder": {"posisi": [0, 0, 0], "rotasi": [0, 0, 0]},
       "warnaJejak": "ilmu",
       "bunyi": "rantai"
+    },
+    {
+      "id": "selendang-besi",
+      "nama": "Selendang Besi",
+      "asal": "Rekaan",
+      "info": "Selendang panjang yang dianyam dengan lempeng besi tipis, dikibaskan dan dilecutkan seperti cambuk. Selendang sendiri adalah kain panjang yang lazim dipakai di banyak daerah Nusantara; versi besi milik Nyi Kabut ini rekaan untuk permainan.",
+      "kelas": "selendang",
+      "jangkauan": 1.9,
+      "kecepatan": 1.0,
+      "kerusakan": 1.0,
+      "khusus": {"jenis": "lentur", "nama": "Lentur", "chip": 0.35, "serangan": ["light1", "light2", "light3", "heavy", "air"], "teks": "Selendang melilit tangkisan: 35% kerusakan tetap masuk walau ditangkis (Tepis tetap menahan semuanya)"},
+      "model": {
+        "bentuk": "selendang", "pangkal": 0.1, "lempeng": 22, "lebar": 0.11, "tebal": 0.006, "rumbai": 0.12,
+        "warna": {"lempeng": "#A9A9B8", "tepi": "#6B4F8C", "gagang": "#6B4F8C", "rumbai": "#D7CCE8"},
+        "garisTepi": 0.4
+      },
+      "tulang": "hand_r",
+      "pegangan": {"posisi": [-0.025, 0.085, 0], "rotasi": [-1.5708, 0, 0]},
+      "peganganPlaceholder": {"posisi": [0, 0, 0], "rotasi": [0, 0, 0]},
+      "warnaJejak": "ilmu",
+      "bunyi": "selendang"
     },
     {
       "id": "keris",

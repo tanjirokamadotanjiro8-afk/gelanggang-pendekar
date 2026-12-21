@@ -117,6 +117,10 @@ export class Game {
     this.on('quake', (e) => audio.quake(e.layer));
     this.on('starImpact', (e) => audio.star(e.last));
     this.on('vortexTurn', (e) => audio.flame(e.i, e.last));
+    // Ilmu kabut: larut (Langkah Kabut, Kabut Pekat) & muncul kembali; sabetan Kabut Pekat.
+    this.on('larut', (e) => audio.mist(false, e.besar));
+    this.on('muncul', () => audio.mist(true));
+    this.on('kabutStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'selendang'));
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);
@@ -572,6 +576,7 @@ export class Game {
         const r = f.rig;
         r.root.position.copy(f.pos);
         r.root.rotation.y = f.yaw;
+        r.root.visible = !f.larut; // larut dalam kabut (Langkah Kabut, Kabut Pekat)
         // Getar petarung yang terkena saat hit-stop; getar kecil saat menahan ancang-ancang.
         if (frozen && f.comboCount > 0 && (f.inHitstun || f.state === 'koAir')) {
           const a = feel.beku.getarKena;

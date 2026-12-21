@@ -6,8 +6,9 @@ const BASE = import.meta.env.BASE_URL;
 const rand = (a, b) => a + Math.random() * (b - a);
 const vary = (amt = 0.06) => 1 + (Math.random() * 2 - 1) * amt;   // variasi pitch acak ±6%
 // Jenis bunyi senjata (src/combat/data/weapons.json → bunyi). kayu = bunyi lama (tongkat, busur); tiup = anak sumpit;
-// rantai = rantai berbandul (hantaman besi berat + gemerincing mata rantai).
-const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit', 'rantai']);
+// rantai = rantai berbandul (hantaman besi berat + gemerincing mata rantai); selendang = selendang besi (lecutan kain
+// + gemerisik lempeng besi).
+const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit', 'rantai', 'selendang']);
 // Desir: [frek awal, frek akhir, lama ringan, lama berat, gain ringan, gain berat, Q]
 const WHOOSH = {
   tusuk: [1300, 4400, 0.08, 0.14, 0.18, 0.3, 1.8],
@@ -17,6 +18,7 @@ const WHOOSH = {
   tebas: [2200, 650, 0.17, 0.27, 0.27, 0.4, 0.9],
   sabit: [1500, 3600, 0.15, 0.24, 0.24, 0.36, 1.3],
   rantai: [380, 1100, 0.18, 0.3, 0.3, 0.42, 0.9],
+  selendang: [650, 2300, 0.17, 0.27, 0.22, 0.34, 0.8],
 };
 
 export class AudioEngine {
@@ -214,6 +216,12 @@ export class AudioEngine {
       this._noiseHit(t, { freq: 620 * v, q: 0.7, gain: 0.7 * k, dur: heavy ? 0.2 : 0.14 });
       this._tone(t, { freq: 88 * v, type: 'sine', gain: 0.9 * k, dur: heavy ? 0.26 : 0.18, slide: 0.45 });
       for (let i = 0; i < 4; i++) this._tone(t + 0.02 + i * 0.022, { freq: (2400 + i * 310) * v * vary(0.08), type: 'triangle', gain: 0.05, dur: 0.05 });
+    } else if (bunyi === 'selendang') {
+      // Selendang besi: lecutan kain yang tajam + gemerisik lempeng besi tipis.
+      this._noiseHit(t, { freq: 3000 * v, q: 1.2, gain: 0.5 * k, dur: 0.04 });
+      this._noiseHit(t + 0.01, { freq: 900 * v, q: 0.7, gain: 0.45 * k, dur: heavy ? 0.14 : 0.09 });
+      this._tone(t, { freq: 130 * v, type: 'sine', gain: 0.55 * k, dur: heavy ? 0.2 : 0.12, slide: 0.5 });
+      for (let i = 0; i < 5; i++) this._tone(t + 0.015 + i * 0.018, { freq: (3100 + i * 260) * v * vary(0.1), type: 'triangle', gain: 0.035, dur: 0.035 });
     } else if (bunyi === 'tebas') {
       const c = this.ctx, src = c.createBufferSource(); src.buffer = this.noiseBuf;
       const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
@@ -240,8 +248,21 @@ export class AudioEngine {
     const g = c.createGain(); this._env(g, t, 0.07, 0.16, 0.05);
     src.connect(f).connect(g).connect(this.sfx);
     src.start(t, Math.random() * 0.5); src.stop(t + 0.2);
-    this._tone(t, { freq: (unsur === 'bintang' ? 660 : unsur === 'api' ? 165 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
+    this._tone(t, { freq: (unsur === 'bintang' ? 660 : unsur === 'api' ? 165 : unsur === 'kabut' ? 294 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
     if (unsur === 'api') this._crackle(t, 3, 0.06);
+  }
+
+  /** Desah kabut: derau pita lebar yang naik (muncul) atau turun (larut), lembut dan berembus. */
+  mist(muncul = false, besar = false) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, c = this.ctx, v = vary(0.06), dur = besar ? 0.8 : muncul ? 0.24 : 0.36;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime((muncul ? 500 : 2400) * v, t);
+    f.frequency.exponentialRampToValueAtTime((muncul ? 2600 : 420) * v, t + dur);
+    const g = c.createGain(); this._env(g, t, muncul ? dur * 0.7 : 0.03, besar ? 0.4 : 0.28, muncul ? 0.06 : dur);
+    src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.1);
+    this._tone(t, { freq: (muncul ? 392 : 587) * v, type: 'sine', gain: 0.07, a: 0.04, dur: dur * 0.8, slide: muncul ? 1.5 : 0.67, dest: this.verb });
   }
 
   /** Letik api: beberapa ketukan derau pendek acak. */
@@ -259,7 +280,7 @@ export class AudioEngine {
     src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.1);
   }
 
-  /** Tangkis: bunyi = senjata penyerang. Logam (rantai, keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik. */
+  /** Tangkis: bunyi = senjata penyerang. Logam (rantai, selendang besi, keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik. */
   block(bunyi = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, v = vary(0.05);
@@ -346,6 +367,11 @@ export class AudioEngine {
       this._tone(t, { freq: 120 * vary(), type: 'sine', gain: 0.35, dur: 0.14, slide: 0.6 });
       this._crackle(t + 0.05, 3, 0.07);
     }
+    else if (kind === 'kabut') {
+      // Kabut Merayap: embusan panjang yang lembut.
+      this._roar(t, 0.5, 0.3, 380, 1300);
+      this._tone(t, { freq: 294 * vary(), type: 'sine', gain: 0.08, dur: 0.3, slide: 0.8, dest: this.verb });
+    }
     else if (kind === 'dart') {
       // Tiupan sumpit: embusan napas pendek + desis anak sumpit yang melesat.
       this._noiseHit(t, { freq: 520 * vary(), q: 0.7, type: 'lowpass', gain: 0.35, dur: 0.07 });
@@ -379,6 +405,11 @@ export class AudioEngine {
     this._tone(t, { freq: 98, type: 'sawtooth', gain: 0.08, a: 0.6, dur: 1.4, slide: 1.5 });
     if (unsur === 'bintang') for (let i = 0; i < 6; i++) this._tone(t + 0.3 + i * 0.08, { freq: 1568 * Math.pow(1.122, i), gain: 0.12, dur: 0.5, dest: this.verb });
     if (unsur === 'api') { this._roar(t + 0.4, 1.6, 0.5, 200, 1200); this._crackle(t + 0.5, 8, 0.07); }
+    if (unsur === 'kabut') {
+      // Kabut Pekat: kabut bergulung menebal (gemuruh lembut rendah) dengan nada pelog yang menggantung.
+      this._roar(t + 0.3, 2.2, 0.38, 220, 800);
+      for (let i = 0; i < 3; i++) this._tone(t + 0.4 + i * 0.25, { freq: [294, 311, 392][i] * vary(0.01), gain: 0.09, a: 0.2, dur: 1.0, dest: this.verb });
+    }
   }
 
   /** Lilitan Pusaran Bara: gemuruh api; yang terakhir meledak lebih besar. */

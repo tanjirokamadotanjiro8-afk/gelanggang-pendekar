@@ -89,6 +89,33 @@ const CLASS_POSES = {
       },
     },
   },
+  // Selendang (Selendang Besi): kibasan kanan & balik, sabetan lebar, lecutan dari atas kepala; selendang lentur
+  // diarahkan rig ke ujung kapsul hitbox saat menyerang.
+  selendang: {
+    siaga: { uArmR: [-0.4, 0, -0.25], lArmR: [-0.7, 0, 0], handR: [0, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.7, uArmR: [-0.6, 0, -1.2], lArmR: [-0.4, 0, 0], handR: [0, 0, 0.4] },
+        strike: { twist: -0.5, uArmR: [-1.5, 0, 0.5], lArmR: [-0.1, 0, 0], handR: [0, 0, -0.5], thighL: [-0.5, 0, 0.1], shinL: [0.4, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.6, uArmR: [-1.4, 0, 0.6], lArmR: [-0.3, 0, 0] },
+        strike: { twist: 0.6, uArmR: [-1.4, 0, -1.1], lArmR: [-0.1, 0, 0], handR: [0, 0, 0.4], thighL: [-0.4, 0, 0.1], shinL: [0.4, 0, 0] },
+      },
+      light3: {
+        windup: { twist: 0.9, uArmR: [-0.5, 0, -1.5], lArmR: [-0.2, 0, 0] },
+        strike: { twist: -0.7, lean: 0.15, uArmR: [-1.55, 0, 0.7], lArmR: [0, 0, 0], handR: [0, 0, -0.4], thighL: [-0.6, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      heavy: {
+        windup: { lean: -0.2, uArmR: [-3.0, 0, -0.3], lArmR: [-0.6, 0, 0], uArmL: [-0.8, 0, 0.6] },
+        strike: { y: -0.12, lean: 0.3, uArmR: [-1.3, 0, -0.1], lArmR: [-0.1, 0, 0], handR: [-0.5, 0, 0], thighL: [-0.8, 0, 0.1], shinL: [0.7, 0, 0] },
+      },
+      air: {
+        windup: { uArmR: [-2.8, 0, -0.2], lArmR: [-0.5, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0], lArmR: [0, 0, 0], handR: [-0.8, 0, 0], thighR: [-1.2, 0, 0], shinR: [0.2, 0, 0] },
+      },
+    },
+  },
   // Belati (Keris): empat tusukan cepat lurus ke depan, tusukan terjang untuk serangan berat.
   belati: {
     siaga: { uArmR: [-0.7, 0, -0.2], lArmR: [-1.25, 0, 0], handR: [-0.45, 0, 0] },

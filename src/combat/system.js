@@ -1,7 +1,8 @@
 // Penyelesaian serangan: hitbox vs hurtbox, tangkis/tepis, kerusakan, Tenaga, hit-stop, getaran.
 // Hit-stop, getaran, dan reaksi ditentukan oleh KELAS serangan (ringan/berat/pamungkas) — nilai di data/rasa-pukulan.json.
 // Properti khusus senjata (data/weapons.json): seranganBalik (Keris), jatuhkan (Kujang), pecahTangkis (Golok),
-// sisiBelakang (Rencong), balasTepis (Badik), tarik (Celurit), lemahDekat (Tombak, anak sumpit), perlambat (anak sumpit);
+// sisiBelakang (Rencong), balasTepis (Badik), tarik (Celurit), lemahDekat (Tombak, anak sumpit), perlambat (anak sumpit,
+// Kabut Merayap), lentur (Selendang Besi);
 // tebasanLebar (Mandau) sudah melebarkan hitbox di weapons.js.
 import * as THREE from 'three';
 import common from './data/common.json';
@@ -60,7 +61,8 @@ export class CombatSystem {
         g.camera.shake(feel.getaran.tepis);
         return 'parry';
       }
-      const chip = Math.round((h.damage || 0) * common.block.chipScale);
+      // Lentur (Selendang Besi): selendang melilit tangkisan — bagian kerusakan yang masuk lebih besar dari chip biasa.
+      const chip = Math.round((h.damage || 0) * (h.lentur ?? common.block.chipScale));
       def.hp = Math.max(1, def.hp - chip);
       if (h.pecahTangkis && !isProjectile) {
         // PECAH TANGKIS (Golok): tangkisan biasa dipecah — lawan terbuka beberapa frame (Tepis tetap mengalahkannya).
@@ -78,7 +80,7 @@ export class CombatSystem {
       def.setState('blockstun');
       att.meter = Math.min(common.meter.max, att.meter + (h.meterGain || 0) * common.meter.gainOnBlockMul);
       g.addHitstop(feel.hitstopMs.tangkis);
-      g.emit('block', { att, def, pos: pos.clone(), h });
+      g.emit('block', { att, def, pos: pos.clone(), h, chip, lentur: !!h.lentur });
       g.camera.shake(feel.getaran.tangkis);
       return 'block';
     }
@@ -138,9 +140,9 @@ export class CombatSystem {
       const v = Math.sqrt(2 * common.knockback.friction * Math.max(0, dist - h.tarik.jarak));
       def.vel.x = -dx * v; def.vel.z = -dz * v;
     }
-    // Anak sumpit: gerak lawan diperlambat sesaat (tidak bila ditangkis atau ditahan Perisai Cadas).
+    // Anak sumpit, Kabut Merayap: gerak lawan diperlambat sesaat (tidak bila ditangkis atau ditahan Perisai Cadas).
     const slowed = !!h.perlambat && applied !== 'armor' && def.hp > 0;
-    if (slowed) def.slowDown(h.perlambat.frame, h.perlambat.kali, h.warna?.jejak);
+    if (slowed) def.slowDown(h.perlambat.frame, h.perlambat.kali, h.warna?.jejak ?? att.palette.glow);
     g.addHitstop(stopMs);
     const G = feel.getaran;
     g.camera.shake(G[kelas] ?? G.ringan);

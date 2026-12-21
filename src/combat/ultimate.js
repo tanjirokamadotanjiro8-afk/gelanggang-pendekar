@@ -5,6 +5,8 @@ import { feel } from './tuning.js';
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const ease = (t) => t * t * (3 - 2 * t);
+// Kabut Pekat: arah kemunculan Nyi Kabut di sekeliling lawan (rad, relatif arah asalnya); pukulan terakhir dari depan.
+const ARAH_KABUT = [1.25, -2.1, 2.75, -0.85, 2.0, -2.9, 0.7];
 
 export class UltimateScene {
   constructor(game, att, def) {
@@ -22,8 +24,12 @@ export class UltimateScene {
     this.target = def.pos.clone();
     this.side = Math.random() < 0.5 ? 1 : -1;
     att.yaw = Math.atan2(def.pos.x - att.pos.x, def.pos.z - att.pos.z);
+    this.yaw0 = att.yaw;
     att.ultPose = 'windup';
-    game.arena.setDarken(1);
+    // Kabut Pekat: kabut pucat (warna aksen palet) menebal menutup arena, alih-alih latar malam.
+    this.kabut = this.kind === 'kabutPekat'
+      ? { warna: new THREE.Color(att.palette.accent).multiplyScalar(0.55), dekat: 0.96, jauh: 0.86, redup: 0.6, langit: 0.9 } : null;
+    game.arena.setDarken(this.kabut ? 0.55 : 1, this.kabut);
     game.emit('ultimateStart', { f: att, name: this.m.name, hit: this.hit });
     this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
     game.camera.cinematic = this.cam;
@@ -72,6 +78,8 @@ export class UltimateScene {
       }
     } else if (this.kind === 'pusaranBara') {
       this._pusaranBara(f);
+    } else if (this.kind === 'kabutPekat') {
+      this._kabutPekat(f);
     } else {
       // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
@@ -147,9 +155,61 @@ export class UltimateScene {
     }
   }
 
+  /**
+   * Nyi Kabut: kabut pekat (ilmu) menebal menutup arena, ia larut di dalamnya, lalu muncul dari beberapa arah di
+   * sekeliling lawan — tiap kali memukul sekali lalu larut lagi; pukulan terakhir dari depan melempar lawan.
+   * Bila meleset, ia muncul kembali di tempatnya.
+   */
+  _kabutPekat(f) {
+    const att = this.att, def = this.def, g = this.game, m = this.m;
+    g.fx.fogBank(this.hit ? def.pos : att.pos, f < 45 ? 0.35 + 0.65 * f / 45 : f > this.duration - 40 ? Math.max(0, (this.duration - f) / 40) : 1, att);
+    if (f === 45) {
+      g.arena.setDarken(1, this.kabut);
+      att.larut = true;
+      g.emit('larut', { f: att, pos: att.pos.clone(), besar: true });
+    }
+    // Pose: ancang-ancang selama larut, klip pukul (dimulai ulang tiap kemunculan) saat muncul.
+    att.ultPose = f < 45 ? 'windup' : (this.kPose || 'windup');
+    if (f < 45) return;
+    if (!this.hit) {
+      if (f === 66) { att.larut = false; g.emit('muncul', { f: att, pos: att.pos.clone() }); }
+      return;
+    }
+    const lead = 6, stay = 9;
+    const a0 = this.a0 ?? (this.a0 = Math.atan2(this.origin.x - def.pos.x, this.origin.z - def.pos.z));
+    for (let i = 0; i < m.strikes; i++) {
+      const t = m.firstStrikeFrame + i * m.strikeInterval, last = i === m.strikes - 1;
+      if (f === t - lead) {
+        // Muncul 1,15 m dari lawan pada arah ke-i, menghadapnya; klip pukul dimulai ulang.
+        const a = a0 + (last ? 0 : ARAH_KABUT[i % ARAH_KABUT.length]);
+        const R = (g.arena?.radius ?? 13) - 0.6;
+        let x = def.pos.x + Math.sin(a) * 1.15, z = def.pos.z + Math.cos(a) * 1.15;
+        const d = Math.hypot(x, z);
+        if (d > R) { x *= R / d; z *= R / d; }
+        att.pos.set(x, 0, z);
+        att.yaw = Math.atan2(def.pos.x - x, def.pos.z - z);
+        att.larut = false;
+        att.ultPose = this.kPose = 'strike';
+        g.emit('muncul', { f: att, pos: att.pos.clone() });
+      }
+      if (f === t) {
+        const p = new THREE.Vector3(def.pos.x, def.pos.y + 1.0, def.pos.z);
+        g.fx.mistSlash(att, def, last);
+        g.emit('kabutStrike', { i, last });
+        if (last) this._strike(m.strikeDamage + m.finalDamage, true, p);
+        else this._strike(m.strikeDamage, false, p);
+      }
+      if (!last && f === t + stay) {
+        att.larut = true;
+        att.ultPose = this.kPose = 'windup';
+        g.emit('larut', { f: att, pos: att.pos.clone() });
+      }
+    }
+  }
+
   _camera() {
     const f = this.frame, att = this.att, def = this.def;
-    const yaw = att.yaw;
+    const yaw = this.kind === 'kabutPekat' ? this.yaw0 : att.yaw; // Nyi Kabut berpindah-pindah: kamera tetap tenang
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const rx = -fz * this.side, rz = fx * this.side;
     const c = this.cam;
@@ -164,6 +224,12 @@ export class UltimateScene {
       const t = (f - 50) / 60, v = this.vortex;
       c.pos.set(att.pos.x - fx * 3.4 + rx * 2.4, 1.0 + t * 0.6, att.pos.z - fz * 3.4 + rz * 2.4);
       c.look.set(v.x, 1.5 + t * 1.2, v.z);
+    } else if (this.kind === 'kabutPekat' && this.hit) {
+      // Kabut Pekat: kamera tinggi mengitari lawan perlahan; Nyi Kabut muncul bergantian dari segala arah.
+      const t = Math.min(1, (f - 50) / Math.max(1, this.duration - 50));
+      const a = Math.atan2(rx, rz) + 0.35 + t * 1.4, r = 5.4 - t * 1.2;
+      c.pos.set(def.pos.x + Math.sin(a) * r, 4.4 - t * 1.0, def.pos.z + Math.cos(a) * r);
+      c.look.set(def.pos.x, 0.95, def.pos.z);
     } else if (this.kind === 'hujanBintang' && f < 100) {
       const t = (f - 50) / 50;
       c.pos.set(att.pos.x - fx * 3 + rx * 2, 1.2, att.pos.z - fz * 3 + rz * 2);
@@ -182,6 +248,7 @@ export class UltimateScene {
     const g = this.game;
     this.att.ultPose = null;
     this.att.ultSpin = 0;
+    this.att.larut = false;
     this.att.setState('idle');
     this.att.move = null;
     g.arena.setDarken(0);

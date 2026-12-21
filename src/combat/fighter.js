@@ -59,17 +59,21 @@ export class Fighter {
     this.airAttackUsed = false;
     this.ultPose = null;
     this.ultSpin = 0;       // laju putar senjata lentur saat Pamungkas (Pusaran Bara), rad/dtk
+    this.larut = false;     // larut dalam kabut (Langkah Kabut, Kabut Pekat): tak terlihat & kebal
     this.buffer.clear();
   }
 
   get grounded() { return this.pos.y <= 1e-4 && this.vel.y <= 0; }
   get actionable() { return ACTIONABLE.has(this.state); }
-  get invulnerable() { return ['knockdown', 'getup', 'ko', 'ultimate', 'victory', 'defeat'].includes(this.state); }
+  get invulnerable() { return this.larut || ['knockdown', 'getup', 'ko', 'ultimate', 'victory', 'defeat'].includes(this.state); }
   get isBlocking() { return this.state === 'block' || this.state === 'blockstun'; }
   get inHitstun() { return STUN.has(this.state) && this.state !== 'blockstun' || this.state === 'launch'; }
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
-  setState(s) { this.state = s; this.stateFrame = 0; }
+  setState(s) {
+    this.state = s; this.stateFrame = 0;
+    if (this.larut && s !== 'attack' && s !== 'ultimate') this.larut = false; // kabut tidak pernah tertinggal
+  }
 
   /** Pengali laju gerak (jalan, lari, lompat) — < 1 selama diperlambat anak sumpit. */
   get slowMul() { return this.lambat > 0 ? this.lambatKali : 1; }
@@ -351,6 +355,16 @@ export class Fighter {
     const hold = this.holdFrames;
     if (hold && f === st - hold) this.game.emit('anticipate', { f: this, id: this.moveId, move: m });
 
+    // Langkah Kabut (type teleport): larut dalam kabut di tengah ancang-ancang, muncul di samping lawan sebelum memukul.
+    if (m.type === 'teleport' && m.teleport) {
+      const T = m.teleport;
+      if (f === Math.round(T.larut * st)) {
+        this.larut = true;
+        this.game.emit('larut', { f: this, pos: this.pos.clone() });
+      }
+      if (f === Math.round(T.muncul * st)) this._muncul(opp, T.jarak);
+    }
+
     if (f === st) {
       this.game.emit('active', { f: this, id: this.moveId, move: m });
       if (m.type === 'projectile') this.game.projectiles.spawn(this, m.projectile);
@@ -366,6 +380,28 @@ export class Fighter {
 
     if (!this.grounded && this.moveId === 'air' && this.pos.y <= 1e-4) { this.setState('landing'); return; }
     if (f >= st + ac + rc) this.setState(this.grounded ? 'idle' : 'air');
+  }
+
+  /**
+   * Muncul dari kabut `jarak` m dari lawan, di sampingnya (±80° dari garis kedua petarung, sedikit condong ke sisi
+   * asal), menghadap lawan. Sisi dipilih acak; bila terlalu dekat tepi arena, sisi yang lebih ke dalam.
+   */
+  _muncul(opp, jarak) {
+    const dx = this.pos.x - opp.pos.x, dz = this.pos.z - opp.pos.z;
+    const l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    const R = (this.game.arena?.radius ?? 9) - 0.6;
+    const spot = (s) => ({ x: opp.pos.x + (-uz * s * 0.985 + ux * 0.17) * jarak, z: opp.pos.z + (ux * s * 0.985 + uz * 0.17) * jarak });
+    const s = Math.random() < 0.5 ? 1 : -1;
+    let p = spot(s);
+    const q = spot(-s);
+    if (Math.hypot(p.x, p.z) > R && Math.hypot(q.x, q.z) < Math.hypot(p.x, p.z)) p = q;
+    const d = Math.hypot(p.x, p.z);
+    if (d > R) { p.x *= R / d; p.z *= R / d; }
+    this.pos.set(p.x, 0, p.z);
+    this.vel.set(0, 0, 0);
+    this.yaw = Math.atan2(opp.pos.x - p.x, opp.pos.z - p.z);
+    this.larut = false;
+    this.game.emit('muncul', { f: this, pos: this.pos.clone() });
   }
 
   /** Dipanggil sistem pertarungan saat terkena serangan. */

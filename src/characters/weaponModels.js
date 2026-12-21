@@ -346,6 +346,7 @@ const _cv = new THREE.Vector3(), _cd = new THREE.Vector3(), _co = new THREE.Vect
 const _cm = new THREE.Matrix4(), _ci = new THREE.Matrix4(), _cs = new THREE.Vector3(1, 1, 1);
 const Y_UP = new THREE.Vector3(0, 1, 0);
 const _cr90 = new THREE.Quaternion().setFromAxisAngle(Y_UP, PI / 2);
+const _cx = new THREE.Vector3(), _cz = new THREE.Vector3(), _cw = new THREE.Vector3();
 const clampDt = (dt) => Math.min(1 / 30, Math.max(0, dt));
 
 /**
@@ -356,11 +357,15 @@ const clampDt = (dt) => Math.min(1 / 30, Math.max(0, dt));
  * berputar mendatar mengelilingi ujung gagang (Pamungkas). Tanpa tip/pusat/putar: lurus sepanjang sumbu senjata.
  * Hanya tampilan: penanda weaponTip/weaponBase tetap kaku (hitbox dikalibrasi dari pose kaku); jejak memakai
  * titik rantai (trailPoints).
+ * Pilihan: pita = lempeng pipih (selendang) — sisi lebar tiap lempeng dibawa sejajar dari genggaman ke ujung
+ * (tidak berpilin, tidak berselang 90° seperti mata rantai); udara = redaman laju per detik (kecil = lebih melayang);
+ * lantai = [tinggi titik di lantai, tinggi ujung/bandul di lantai] (m).
  */
 export class ChainFlex {
-  constructor(group, links, bandul, { top, n, seg, ujung = 0 }) {
+  constructor(group, links, bandul, { top, n, seg, ujung = 0, pita = false, udara = 0.08, lantai = [0.025, 0.07] }) {
     this.group = group; this.links = links; this.bandul = bandul;
     this.top = top; this.n = n; this.seg = seg; this.ujung = ujung || seg;
+    this.pita = pita; this.udara = udara; this.lantai = lantai;
     // Titik 0..n = sambungan mata (0 = ujung gagang), n+1 = ujung bandul. Mula-mula dalam ruang lokal kelompok
     // senjata (pose kanonik lurus ke −Y, untuk pratinjau).
     this.x = Array.from({ length: n + 2 }, (_, i) => new THREE.Vector3(0, -this._off(i), 0));
@@ -398,7 +403,7 @@ export class ChainFlex {
     const h = clampDt(dt);
     if (h > 0) {
       const S = h > 1 / 50 ? 2 : 1, hs = h / S;
-      const damp = Math.pow(0.08, hs), gy = -9.8 * hs * hs, vmax = 18 * hs;
+      const damp = Math.pow(this.udara, hs), gy = -9.8 * hs * hs, vmax = 18 * hs;
       for (let s = 1; s <= S; s++) {
         x[0].lerpVectors(this.a, a0, s / S);
         for (let i = 1; i <= m; i++) { // Verlet + redaman + batas laju
@@ -413,7 +418,7 @@ export class ChainFlex {
         // Koreksi ini hampir tidak menambah laju (xp ikut digeser 85%; titik di lantai 100%, bergesek), jadi
         // tarikan tangan & lantai tidak memompa energi: rantai menjuntai tenang, hanya sedikit berayun.
         for (let i = 1; i <= m; i++) {
-          const l = i > n ? Lb : L, lo = i >= n ? 0.07 : 0.025;
+          const l = i > n ? Lb : L, lo = this.lantai[i >= n ? 1 : 0];
           _cd.subVectors(x[i], x[i - 1]);
           const dl = _cd.length() || 1;
           _cv.copy(x[i - 1]).addScaledVector(_cd, l / dl);
@@ -430,19 +435,25 @@ export class ChainFlex {
     }
     x[0].copy(a0); xp[0].copy(a0); this.a.copy(a0);
     if (putar) this.phase += putar * h;
+    if (this.pita) this.wave = (this.wave || 0) + 15 * h;
     if (k > 0.001) {
       let dir = null;
       if (tip) dir = _cu.subVectors(tip, a0);
       else if (pusat) dir = _cu.set(a0.x - pusat.x, 0, a0.z - pusat.z).normalize().setY(-0.12);
       if (dir && dir.lengthSq() > 1e-6) dir.normalize(); else dir = null;
+      // Pita (selendang): riak lecutan kecil merambat dari genggaman ke ujung, tegak lurus arah lecut.
+      const riak = this.pita && dir ? _cw.set(0, 1, 0).addScaledVector(dir, -dir.y) : null;
+      if (riak) { if (riak.lengthSq() > 1e-4) riak.normalize(); else riak.set(1, 0, 0); }
       for (let i = 1; i <= m; i++) {
         let t;
         if (putar) {
           // Pusaran: mendatar mengelilingi ujung gagang, ujung rantai sedikit tertinggal & turun.
           const th = this.phase - 0.035 * i, r = (this._off(i) - this.top) * sc;
           t = _cd.set(a0.x + Math.cos(th) * r, a0.y - 0.02 * i, a0.z + Math.sin(th) * r);
-        } else if (dir) t = _cd.copy(a0).addScaledVector(dir, (this._off(i) - this.top) * sc);
-        else t = this._rigid(i, _cd);
+        } else if (dir) {
+          t = _cd.copy(a0).addScaledVector(dir, (this._off(i) - this.top) * sc);
+          if (riak) t.addScaledVector(riak, Math.sin(this.wave - i * 0.55) * 0.07 * sc * (i / m));
+        } else t = this._rigid(i, _cd);
         x[i].lerp(t, k);
       }
     }
@@ -460,15 +471,24 @@ export class ChainFlex {
     const n = this.n, x = this.x;
     if (!local) _ci.copy(this.group.matrixWorld).invert();
     _cs.setScalar(sc);
+    // Pita: sumbu lebar mulai dari sumbu X genggaman, lalu dibawa sejajar dari lempeng ke lempeng.
+    if (this.pita) { _cx.set(1, 0, 0); if (!local) _cx.transformDirection(this.group.matrixWorld); }
     for (let j = 0; j <= n; j++) {
       _cd.subVectors(x[j], x[j + 1]); // ke arah pangkal (mata simetris; bandul: leher di atas)
       const l = _cd.length();
       if (l > 1e-6) _cd.divideScalar(l); else _cd.set(0, 1, 0);
-      _cq.setFromUnitVectors(Y_UP, _cd);
-      if (j === n) _cm.compose(x[n], _cq, _cs);
-      else {
-        if (j % 2) _cq.multiply(_cr90); // mata berselang tegak lurus
-        _cm.compose(_cv.addVectors(x[j], x[j + 1]).multiplyScalar(0.5), _cq, _cs);
+      const p = j === n ? x[n] : _cv.addVectors(x[j], x[j + 1]).multiplyScalar(0.5);
+      if (this.pita) {
+        _cx.addScaledVector(_cd, -_cx.dot(_cd));
+        if (_cx.lengthSq() < 1e-8) _cx.set(_cd.y, -_cd.x, 0);
+        if (_cx.lengthSq() < 1e-8) _cx.set(1, 0, 0);
+        _cx.normalize();
+        _cz.crossVectors(_cx, _cd);
+        _cm.makeBasis(_cx, _cd, _cz).scale(_cs).setPosition(p);
+      } else {
+        _cq.setFromUnitVectors(Y_UP, _cd);
+        if (j < n && j % 2) _cq.multiply(_cr90); // mata berselang tegak lurus
+        _cm.compose(p, _cq, _cs);
       }
       if (!local) _cm.premultiply(_ci);
       if (j === n) this.bandul.matrix.copy(_cm);
@@ -1048,6 +1068,44 @@ const BUILDERS = {
     ctx.marker('base', [0, -P0, 0]);
     ctx.marker('tip', [0, -J, 0]);
     ctx.group.userData.flex = new ChainFlex(ctx.group, links, bandul, { top: P0, n, seg, ujung: Lb });
+  },
+
+  /**
+   * Selendang besi (rekaan, senjata bawaan Nyi Kabut): selendang kain panjang yang dianyam dengan lempeng besi tipis.
+   * Ujung selendang digulung dan disimpul di genggaman; lempeng besi berjajar di tengah kain dengan sela kain di
+   * antaranya; ujung bebas berumbai. Lentur seperti rantai (ChainFlex mode pita), hitbox tetap dari pose kaku.
+   */
+  selendang(ctx) {
+    const { w, M } = ctx;
+    const J = w.jangkauan, P0 = M.pangkal, Lr = M.rumbai;
+    const n = M.lempeng, seg = Math.max(0.03, (J - P0 - Lr) / n);
+    const lebar = M.lebar, tebal = M.tebal;
+    // Gulungan ujung selendang di genggaman + simpul kecil di bawahnya.
+    ctx.mesh(new THREE.CylinderGeometry(0.024, 0.027, 0.15, 8), { color: ctx.col('gagang') }, { pos: [0, 0.005, 0], outline: 0.6 });
+    ctx.mesh(new THREE.SphereGeometry(0.03, 8, 6), { color: ctx.col('tepi') }, { pos: [0, -P0 + 0.035, 0], outline: 0.5 });
+    // Kain (sedikit lebih panjang dari sela lempeng agar tampak bersambung) + lempeng besi di tengahnya.
+    const kain = new THREE.BoxGeometry(lebar, seg * 1.04, tebal * 0.55);
+    const lempeng = new THREE.BoxGeometry(lebar * 0.74, seg * 0.84, tebal);
+    const matKain = makeToon({ color: ctx.col('tepi'), fog: false, side: THREE.DoubleSide }, { rim: true });
+    const matLempeng = makeToon({ color: ctx.col('lempeng'), fog: false }, { rim: true });
+    ctx.materials.push(matKain, matLempeng);
+    const links = new THREE.InstancedMesh(kain, matKain, n);
+    const plates = new THREE.InstancedMesh(lempeng, matLempeng, n);
+    const ol = new THREE.InstancedMesh(smoothNormalGeometry(kain), outlineMat(ctx.ol, false), n);
+    plates.instanceMatrix = ol.instanceMatrix = links.instanceMatrix; // matriks bersama
+    links.frustumCulled = plates.frustumCulled = ol.frustumCulled = false;
+    ol.raycast = plates.raycast = () => {};
+    ctx.group.add(links, plates, ol);
+    ctx.tris += (triCount(kain) + triCount(lempeng)) * n;
+    // Rumbai: simpul bulat + juntaian benang mengerucut, digantung di titik asal kelompoknya.
+    const prof = [[0.001, 0], [0.012, -0.004], [0.02, -0.018], [0.013, -0.032], [0.016, -0.04], [0.026, -0.6 * Lr],
+      [0.03, -0.9 * Lr], [0.016, -Lr], [0.001, -Lr]];
+    const rumbai = ctx.mesh(latheGeometry(prof, 8), { color: ctx.col('rumbai') }, { outline: ctx.ol });
+    ctx.marker('base', [0, -P0, 0]);
+    ctx.marker('tip', [0, -J, 0]);
+    ctx.group.userData.flex = new ChainFlex(ctx.group, links, rumbai, {
+      top: P0, n, seg, ujung: Lr, pita: true, udara: 0.035, lantai: [0.026, 0.04],
+    });
   },
 
   /**

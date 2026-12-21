@@ -1,4 +1,4 @@
-// Pengelola efek visual: partikel benturan, cincin kejut, perisai batu, jejak senjata, adegan Pamungkas.
+// Pengelola efek visual: partikel benturan, cincin kejut, perisai batu, jejak senjata, adegan Pamungkas, kabut.
 import * as THREE from 'three';
 import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
@@ -121,6 +121,8 @@ export class Effects {
     g.on('block', (e) => {
       this.add.burst(e.pos, this.n(10), { speed: 5, color: 0xbfe6ff, life: 0.2, size: 0.12, drag: 5 });
       this.ring(e.pos, 0x9fd8ff, { size: 1.2, flat: false, life: 0.18 });
+      // Lentur (Selendang Besi): selendang melilit tangkisan — percik warna jejak senjata di titik tangkis.
+      if (e.lentur) this.add.burst(e.pos, this.n(8), { speed: 3, color: trailColor(e.att), life: 0.3, size: 0.16, drag: 4 });
     });
     // Pecah Tangkis (Golok): serpih kilat besar + cincin, yang bertahan terhuyung terbuka.
     g.on('guardBreak', (e) => {
@@ -142,6 +144,7 @@ export class Effects {
     g.on('shieldBlock', (e) => this.dust.burst(e.pos, this.n(10), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 }));
     g.on('projectileEnd', (e) => {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
+      else if (e.kind === 'kabut') this.mistPuff(e.pos, e.palette, 0.7);
       else if (e.kind === 'ember') {
         // Bola bara pecah: percik api + asap tipis.
         this.add.burst(e.pos, this.n(14), { speed: 4.5, color: e.color ?? 0xff8a2a, life: 0.35, size: 0.22, drag: 3 });
@@ -149,6 +152,12 @@ export class Effects {
         this.dust.emit({ pos: e.pos, vel: { x: 0, y: 1.2, z: 0 }, life: 0.7, size: 0.4, endSize: 0.9, color: 0x3a2a24, alpha: 0.4, drag: 1 });
       }
       else this.add.burst(e.pos, this.n(8), { speed: 3.5, color: e.color ?? 0xffffff, life: 0.28, size: 0.16 }); // panah cahaya pecah
+    });
+    // Ilmu kabut: pendekar larut (kepulan kabut menutup badan) dan muncul kembali (kabut tersibak).
+    g.on('larut', (e) => this.mistPuff(e.pos, e.f.palette, e.besar ? 1.6 : 1));
+    g.on('muncul', (e) => {
+      this.mistPuff(e.pos, e.f.palette, 0.8);
+      this.ring({ x: e.pos.x, y: 0.05, z: e.pos.z }, e.f.palette.glow, { size: 2.2, life: 0.3, additive: false });
     });
     g.on('clash', (e) => { this.add.burst(e.pos, this.n(20), { speed: 6, color: 0xffe0a0, life: 0.3, size: 0.2 }); });
     g.on('land', (e) => {
@@ -338,6 +347,51 @@ export class Effects {
     }
     this.add.emit({ pos: { x, y: 1.4, z }, life: 0.3, size: 3.2, endSize: 0.5, color: 0xffffff, alpha: 0.85 });
     this.dust.burst({ x, y: 0.3, z }, this.n(10), { speed: 3, spread: 1.6, up: 2, color: 0x2a1a14, life: 1.1, size: 0.6, endSize: 1.6, drag: 1.5, alpha: 0.45 });
+  }
+
+  /** Kepulan kabut (ilmu kabut) setinggi badan di pos: abu-ungu pucat (palet aksen, ilmu, utama); k = besar. */
+  mistPuff(pos, P, k = 1) {
+    const cols = [P.accent, P.glow, P.primary];
+    for (let i = 0, n = this.n(18 * k); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.45 * k, sp = 0.6 + Math.random() * 1.4 * k;
+      this.dust.emit({
+        pos: { x: pos.x + Math.cos(a) * r, y: 0.15 + Math.random() * 1.5, z: pos.z + Math.sin(a) * r },
+        vel: { x: Math.cos(a) * sp, y: 0.2 + Math.random() * 0.6, z: Math.sin(a) * sp },
+        life: 0.75 + Math.random() * 0.5, size: 0.6 * k, endSize: 1.4 * k, color: cols[i % 3], alpha: 0.65, drag: 2.5,
+      });
+    }
+    this.add.emit({ pos: { x: pos.x, y: 1.0, z: pos.z }, life: 0.22, size: 1.6 * k, endSize: 0.3, color: P.glow, alpha: 0.5 });
+  }
+
+  /**
+   * Kabut Pekat: gumpalan kabut lebar bergulung rendah di sekitar pusat (lawan) selama adegan; k = tebal 0–1.
+   * Partikel tidak diberi garis tepi (CLAUDE.md §3).
+   */
+  fogBank(c, k, f) {
+    if (k <= 0.01) return;
+    const P = f.palette, cols = [P.accent, P.glow, P.primary, P.accent];
+    for (let i = 0, n = this.n(1.4 * k); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 6.5;
+      this.dust.emit({
+        pos: { x: c.x + Math.cos(a) * r, y: 0.1 + Math.random() * 1.3, z: c.z + Math.sin(a) * r },
+        vel: { x: -Math.sin(a) * 0.6, y: 0.1, z: Math.cos(a) * 0.6 },
+        life: 1.3 + Math.random() * 0.6, size: 1.4 + Math.random(), endSize: 2.6, color: cols[i % 4], alpha: 0.32 * k, drag: 0.6,
+      });
+    }
+  }
+
+  /** Sabetan Kabut Pekat: kabut & cahaya ilmu tersapu melintasi lawan dari arah Nyi Kabut. */
+  mistSlash(att, def, last) {
+    const P = att.palette;
+    const dx = def.pos.x - att.pos.x, dz = def.pos.z - att.pos.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    const px = -uz, pz = ux, n = this.n(last ? 26 : 14);
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1) - 0.5, y = 1.0 + t * 0.9;
+      const x = def.pos.x + px * t * 1.6 - ux * 0.25, z = def.pos.z + pz * t * 1.6 - uz * 0.25;
+      this.add.emit({ pos: { x, y, z }, vel: { x: ux * 3, y: 0, z: uz * 3 }, life: 0.18 + Math.random() * 0.1, size: 0.3, endSize: 0.04, color: i % 2 ? P.glow : 0xffffff, drag: 3 });
+      if (i % 2 === 0) this.dust.emit({ pos: { x, y, z }, vel: { x: ux * 2.2 + (Math.random() - 0.5), y: 0.3, z: uz * 2.2 + (Math.random() - 0.5) }, life: 0.6, size: 0.4, endSize: 1.1, color: P.accent, alpha: 0.45, drag: 2 });
+    }
+    if (last) this.ring({ x: def.pos.x, y: 0.05, z: def.pos.z }, P.glow, { size: 6, life: 0.5 });
   }
 
   /** Antisipasi Pamungkas: tenaga berkumpul ke dada pendekar (t = 0→1). */
