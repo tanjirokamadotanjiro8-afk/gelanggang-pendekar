@@ -1,5 +1,5 @@
-// Uji keseimbangan pendekar: CPU vs CPU untuk tiap pasangan karakter (kedua sisi), senjata bawaan, langkah logika
-// dipanggil langsung (cepat, tanpa menunggu waktu nyata). Mencetak persentase menang tiap pendekar per tingkat CPU,
+// Uji keseimbangan petarung (pendekar & makhluk): CPU vs CPU untuk tiap pasangan (kedua sisi), senjata bawaan, langkah
+// logika dipanggil langsung (cepat, tanpa menunggu waktu nyata). Mencetak persentase menang tiap petarung per tingkat CPU,
 // matriks pertarungan, dan rata-rata kerusakan per ronde.
 //   npm run imbang                       — 60 laga per pasangan per sisi, CPU sulit & sedang
 //   N=100 TINGKAT=sulit npm run imbang   — jumlah laga & tingkat lain; SKIP_BUILD=1 memakai dist/ yang ada
@@ -46,6 +46,7 @@ const tabs = await Promise.all(Array.from({ length: PARALEL }, bukaTab));
 // N laga untuk satu pasangan (a = sisi kiri, b = sisi kanan) di satu tingkat CPU.
 const tanding = (page, a, b, diff) => page.evaluate((a, b, N, diff) => {
   const g = window.__game, hasil = { menangA: 0, menangB: 0, rusakA: 0, rusakB: 0 };
+  g.gambarSekali = () => {}; // logika saja: tidak menggambar apa pun (ribuan laga tanpa jeda memenuhi memori GPU)
   for (let r = 0; r < N; r++) {
     g.startMatch({ p1: a, p2: b, mode: 'watch', diff, rounds: 1, s1: null, s2: null });
     g.cpu1.rnd = Math.random; g.cpu2.rnd = Math.random;
@@ -80,11 +81,11 @@ for (const diff of TINGKAT) {
     }
   }));
   console.log(`\nCPU ${diff} vs CPU ${diff} — ${N} laga per pasangan per sisi, senjata bawaan`);
-  console.log(`  ${'pendekar'.padEnd(16)} menang  kerusakan/ronde   vs ${ids.map((b) => b.padStart(6)).join('')}`);
+  console.log(`  ${'petarung'.padEnd(16)} menang  kerusakan/ronde   vs ${ids.map((b) => b.padStart(10)).join('')}`);
   for (const a of ids) {
     const P = per[a];
     rata[a].push(P.menang / P.ronde);
-    const row = ids.map((b) => (a === b ? '     –' : pct(...lawan[a][b]).padStart(6))).join('');
+    const row = ids.map((b) => (a === b ? '–' : pct(...lawan[a][b])).padStart(10)).join('');
     console.log(`  ${nama[a].padEnd(16)} ${pct(P.menang, P.ronde)}   ${String(Math.round(P.kerusakan / P.ronde)).padStart(6)}           ${row}`);
   }
 }
