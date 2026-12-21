@@ -3,7 +3,8 @@
 // 1d) Roster ?roster=siluet: semua karakter characters.json berjajar; siluet tiap pasangan harus cukup berbeda.
 // 0) Keseimbangan senjata: tidak ada senjata yang unggul di semua statistik (tabel statistik dicetak).
 // 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, properti senjata, Panel Setel).
-// 2a) Tiap pendekar (senjata bawaan): jurus, ilmu, Pamungkas, mekanik khasnya; tabel statistik karakter dicetak.
+// 2a) Tiap pendekar (senjata bawaan): jurus, ilmu, Pamungkas, mekanik khasnya (lompat ganda & melayang, luncur udara,
+//     gelombang dorong, pukulan tangan kiri); tabel statistik karakter dicetak.
 // 3) Satu ronde CPU vs CPU (senjata acak) berjalan sampai selesai, tanpa error konsol.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
@@ -590,8 +591,9 @@ try {
       g.on('block', (e) => ev.push({ k: 'block', p: who(e.att), chip: e.chip, lentur: e.lentur, dmg: e.h?.damage }));
       g.on('larut', (e) => ev.push({ k: 'larut', p: who(e.f), fr: e.f.stateFrame, larut: e.f.larut, kebal: e.f.invulnerable }));
       g.on('muncul', (e) => ev.push({ k: 'muncul', p: who(e.f), fr: e.f.stateFrame, larut: e.f.larut, d: dist() }));
+      g.on('jump', (e) => ev.push({ k: 'jump', p: who(e.f), ganda: !!e.ganda }));
       const kena = () => ev.filter((e) => e.k === 'hit' && e.p === 1);
-      const JARAK = { projectile: 5, teleport: 5, sapuan: 2.3 };
+      const JARAK = { projectile: 5, teleport: 5, sapuan: 2.3, luncur: 4, dorong: 3.6 };
       for (const id of ids) {
         setup(id);
         const J = g.f1.moves.jurus, d = JARAK[J.type] ?? 1.4;
@@ -627,6 +629,31 @@ try {
       // Langkah Kabut dari 5 m: larut (tak terlihat & kebal) → muncul di samping lawan → memukul.
       setup('kabut', 5); press('jurus'); steps(80);
       R.teleport = { larut: ev.find((e) => e.k === 'larut'), muncul: ev.find((e) => e.k === 'muncul'), kena: kena().length, dmg: kena()[0]?.dmg, akhir: g.f1.larut };
+      // Ilmu peringan tubuh (Damar Seta): lompatan kedua di udara, melayang saat Lompat ditahan; pendekar lain tidak.
+      const udara = (fn) => {
+        let maxY = 0, fr = 0, layangVy = 0, layang = 0;
+        for (let i = 0; i < 240; i++) {
+          fn?.(i); g.step(); fr++; maxY = Math.max(maxY, g.f1.pos.y);
+          if (g.f1.melayang) { layang++; layangVy = Math.min(layangVy, g.f1.vel.y); }
+          if (i > 3 && g.f1.pos.y <= 1e-4 && g.f1.state !== 'jump') break;
+        }
+        return { maxY: +maxY.toFixed(2), fr, layang, layangVy: +layangVy.toFixed(2), lompat: ev.filter((e) => e.k === 'jump' && e.p === 1).map((e) => e.ganda) };
+      };
+      const ganda = (id) => { setup(id, 4); press('jump'); let n = false; return udara((i) => { if (!n && i > 3 && g.f1.vel.y < 1) { press('jump'); n = true; } }); };
+      setup('damar', 4); press('jump'); const biasa = udara();
+      setup('damar', 4); g.input.pressAction('jump'); const tahan = udara(); g.input.releaseAction('jump');
+      R.peringan = { biasa, ganda: ganda('damar'), tahan, raka: ganda('raka') };
+      // Tapak Daun Jatuh dari puncak lompatan (jurus udara).
+      setup('damar', 4.5); press('jump'); steps(40, () => g.f1.vel.y < 0.5);
+      const y0 = +g.f1.pos.y.toFixed(2); press('jurus'); steps(90);
+      R.luncurUdara = { y0, kena: kena().length, dmg: kena()[0]?.dmg, tenaga: g.f1.meter };
+      // Tapak Dorong (Ratri Kencana): gelombang kena lawan dari jarak menengah & mendorongnya; terlalu jauh meleset.
+      const dorong = (d) => { setup('ratri', d); const x0 = g.f2.pos.x; press('jurus'); steps(80); return { d, kena: kena().length, geser: +(g.f2.pos.x - x0).toFixed(2) }; };
+      R.dorong = [dorong(4.3), dorong(5.2)];
+      // Tangan Kosong: Tumbuk Kiri dikalibrasi dari penanda tangan kiri (kapsul di sisi kiri Tumbuk Kanan).
+      setup('ratri', 1.2);
+      const T = g.f1.rig.hitboxTable || {}, sisi = (k) => T[k] ? +(T[k].reduce((a, r) => a + (r[0] + r[3]) / 2, 0) / T[k].length).toFixed(3) : null;
+      R.tangan = { kiri: g.f1.moves.light1.tangan, x1: sisi('light1'), x2: sisi('light2'), senjata: g.f1.weaponId, model: !!g.f1.rig.isModel, kiriL: !!g.f1.rig.weaponTipL };
       g.showTitle();
       return R;
     }, CHARS.map((c) => c.id));
@@ -647,6 +674,18 @@ try {
     const T = C.teleport, Tj = kab.jurus.teleport;
     ok(T.larut?.larut && T.larut.kebal && T.muncul && !T.muncul.larut && Math.abs(T.muncul.d - Tj.jarak) < 0.2 && T.kena === 1 && !T.akhir,
       `Nyi Kabut: Langkah Kabut — larut & kebal di frame ${T.larut?.fr}, muncul ${T.muncul?.d} m di samping lawan di frame ${T.muncul?.fr}, kena ${T.dmg}`);
+    const dam = CHARS.find((c) => c.id === 'damar'), Pr = dam.ilmu.peringan, Pe = C.peringan;
+    ok(Pe.ganda.lompat.join() === 'false,true' && Pe.ganda.maxY > Pe.biasa.maxY + 0.6 && Pe.ganda.fr > Pe.biasa.fr + 15
+      && Pe.tahan.layang >= Pr.layangFrame - 2 && Pe.tahan.layangVy >= -Pr.layangJatuh - 0.01 && Pe.tahan.fr > Pe.biasa.fr + 15
+      && Pe.raka.lompat.join() === 'false' && Pe.raka.fr < Pe.biasa.fr + 5,
+      `Damar Seta: lompat ganda (puncak ${Pe.biasa.maxY} → ${Pe.ganda.maxY} m, ${Pe.biasa.fr} → ${Pe.ganda.fr} frame), melayang ${Pe.tahan.layang} frame (jatuh ≤ ${Pr.layangJatuh} m/dtk); Raka tidak`);
+    const LU = C.luncurUdara;
+    ok(LU.y0 > 1 && LU.kena === 1 && LU.dmg > 0 && LU.tenaga === 200, `Damar Seta: Tapak Daun Jatuh dari udara (${LU.y0} m) meluncur & kena (${LU.dmg})`);
+    const rat = CHARS.find((c) => c.id === 'ratri'), [D1, D2] = C.dorong;
+    ok(D1.kena === 1 && D1.geser > 2.5 && D2.kena === 0, `Ratri Kencana: Tapak Dorong kena dari ${D1.d} m & mendorong lawan ${D1.geser} m; dari ${D2.d} m meleset (jangkauan ${rat.jurus.dorong.jari} m)`);
+    const TK = C.tangan;
+    ok(TK.senjata === 'tangan-kosong' && TK.model && TK.kiriL && TK.kiri === 'kiri' && TK.x1 != null && TK.x2 != null && TK.x1 < TK.x2 - 0.05,
+      `Tangan Kosong: Tumbuk Kiri dari penanda tangan kiri (kapsul x ${TK.x1} m, Tumbuk Kanan ${TK.x2} m)`);
     const pk = kab.ilmu.jarakJauh.projectile.perlambat, ik = C.ilmu.kabut;
     ok(ik.lambat > 0 && ik.kali === pk.kali && CHARS.filter((c) => c.id !== 'kabut').every((c) => C.ilmu[c.id].kali === 1),
       `Nyi Kabut: Kabut Merayap memperlambat lawan (laju ×${ik.kali}, sisa ${ik.lambat} frame); ilmu lain tidak`);
