@@ -6,9 +6,10 @@
     "skalaTulang dikalikan dengan proporsi: tinggi (seluruh badan), bahu (lebar bahu), lengan, kaki, kepala, badan (dada & perut). Senjata tidak ikut membesar.",
     "palet: slot utama, kedua, aksen, kulit, rambut, senjata, ilmu (heks; HARUS sama dengan tabel CLAUDE.md §2). warnaBadan: wilayah tubuh model → slot palet. pakaian: potongan pakaian prosedural yang dipasang ke tulang (src/characters/pakaian.js); warna = slot palet.",
     "kudaKuda: rendah (panggul turun, m), lebar (kaki melebar, m), condong (badan condong ke depan, radian), bungkuk (punggung membungkuk, radian). statistik.tempo mengalikan kecepatan serangan senjata; statistik.badan = hurtbox (jari-jari & tinggi).",
-    "type jurus: shield (perisai) | projectile | sapuan (busur sapuan di depan badan: hitbox = kapsul dari pangkal ke jari m, berputar dari dari° ke ke° — kanan positif — selama fase aktif) | teleport (teleport.larut & .muncul = bagian ancang-ancang saat pendekar larut — kebal & tak terlihat — lalu muncul `jarak` m di samping lawan, menghadapnya, dan memukul). pamungkas.jenis: gempaLapis | hujanBintang | pusaranBara | kabutPekat. Proyektil boleh membawa perlambat (kali, frame): lawan yang kena diperlambat.",
-    "cpu: agresi & jarakJauh mengalikan nilai tingkat kesulitan; jurusJauh = peluang memakai jurus dari jauh (Tenaga ≥ 1 bar); jurusDekat = pengali peluang jurus saat menyerang dekat.",
-    "placeholder: pose rig cadangan prosedural (dipakai bila berkas model tidak ada). pose selain 'idle' ditimpakan di atas pose idle kecuali tanpaSiaga; anim = ancang (windup) & pukulan (strike) jurus, jarak jauh, Pamungkas."
+    "type jurus: shield (perisai) | projectile | sapuan (busur sapuan di depan badan: hitbox = kapsul dari pangkal ke jari m, berputar dari dari° ke ke° — kanan positif — selama fase aktif) | teleport (teleport.larut & .muncul = bagian ancang-ancang saat pendekar larut — kebal & tak terlihat — lalu muncul `jarak` m di samping lawan, menghadapnya, dan memukul) | luncur (dari tanah melompat `naik` m/dtk, dari udara melayang `angkat` m/dtk selama ancang-ancang; frame aktif pertama meluncur lurus ke depan lawan `laju` m/dtk, paling jauh `jarak` m, sambil menebas; hitbox aktif sampai 3 frame setelah mendarat; `udara: true` = boleh dipakai di udara, sekali per lompatan). pamungkas.jenis: gempaLapis | hujanBintang | pusaranBara | kabutPekat | langkahAngin (lesatan `dashes` kali melintasi lawan di tali busur bintang berjari-jari `jari` m yang melompati `bintang` titik; tiap lesatan `dashFrame` frame dan `dashDamage`, lalu lompatan + tebasan penutup). Proyektil boleh membawa perlambat (kali, frame): lawan yang kena diperlambat.",
+    "ilmu.peringan (opsional, ilmu peringan tubuh): lompatGanda = laju lompatan kedua di udara (m/dtk, dengan salto); layangPuncak = frame melayang di puncak lompatan kedua; layangFrame = paling lama melayang (frame per lompatan) saat tombol Lompat ditahan ketika jatuh; layangJatuh = laju jatuh saat melayang (m/dtk).",
+    "cpu: agresi & jarakJauh mengalikan nilai tingkat kesulitan; jurusJauh = peluang memakai jurus dari jauh (Tenaga ≥ 1 bar); jurusDekat = pengali peluang jurus saat menyerang dekat; lompat = pengali seringnya melompat (bersama ilmu peringan: lompat lagi, melayang, jurus udara).",
+    "placeholder: pose rig cadangan prosedural (dipakai bila berkas model tidak ada). pose selain 'idle' ditimpakan di atas pose idle kecuali tanpaSiaga; anim = ancang (windup) & pukulan (strike) jurus, jarak jauh, Pamungkas; anim.ultimate.penutup (opsional) = pukulan penutup Pamungkas."
   ],
   "proporsi": {
     "superhero": { "tinggi": 1.0, "bahu": 1.0, "lengan": 1.0, "kaki": 1.0, "kepala": 1.0, "badan": 1.0 },
@@ -276,6 +277,73 @@
           "ultimate": {
             "windup": { "twist": 0, "spine": [0.1, 0, 0], "uArmL": [-2.4, 0, 0.6], "lArmL": [-0.4, 0, 0], "uArmR": [-2.4, 0, -0.6], "lArmR": [-0.4, 0, 0], "head": [-0.4, 0, 0] },
             "strike": { "twist": 0.6, "lean": 0.2, "uArmR": [-1.5, 0, 0.4], "lArmR": [0, 0, 0], "uArmL": [-0.7, 0, 0.8], "lArmL": [-0.5, 0, 0], "thighL": [-0.6, 0, 0.12], "shinL": [0.4, 0, 0] }
+          }
+        }
+      }
+    },
+    {
+      "id": "damar",
+      "nama": "Damar Seta",
+      "jenis": "pendekar",
+      "perguruan": "Perguruan Pucuk Angin",
+      "latar": "Murid termuda Perguruan Pucuk Angin yang besar di kebun teh lereng gunung. Sejak kecil ia berlatih melompat dari dahan ke dahan dan turun selembut daun; kini ia jarang menapak tanah lebih lama dari perlu.",
+      "ringkas": "Ringan dan cepat, tetapi rapuh. Lompat dua kali, melayang sebentar, lalu meluncur dari udara sambil menebas.",
+      "modelDasar": { "badan": "pria", "proporsi": "remaja", "rambut": "cepak" },
+      "skalaTulang": { "tinggi": 0.96, "bahu": 0.94, "lengan": 1.0, "kaki": 1.06, "kepala": 0.96, "badan": 0.88 },
+      "palet": { "utama": "#262A33", "kedua": "#7A5230", "aksen": "#E6D3A3", "kulit": "#C99368", "rambut": "#1E1A18", "senjata": "#7E868E", "ilmu": "#A8E6C8" },
+      "warnaBadan": {
+        "kepala": "kulit", "badan": "aksen", "lengan": "aksen", "lenganBawah": "kulit", "gelang": "kedua", "tangan": "kulit",
+        "sabuk": "kedua", "panggul": "utama", "rok": "utama", "paha": "utama", "betis": "utama", "kaki": "kulit",
+        "kerah": "kedua", "alis": "rambut", "rambut": "rambut"
+      },
+      "pakaian": [
+        { "jenis": "celanaPangsi", "warna": "utama", "ujung": 0.85, "longgar": 0.025 },
+        { "jenis": "sabuk", "warna": "kedua", "simpul": "kanan", "tinggi": 0.06 },
+        { "jenis": "iket", "warna": "kedua", "warna2": "aksen", "motif": "ceplok", "tinggi": 0.05 },
+        { "jenis": "kuncir", "warna": "rambut", "warnaIkat": "kedua", "panjang": 0.32, "tebal": 0.04 }
+      ],
+      "kudaKuda": { "nama": "Kuda-kuda Ilalang", "rendah": 0.1, "lebar": 0.08, "condong": 0.26, "bungkuk": 0.06 },
+      "statistik": { "nyawa": 860, "jalan": 3.7, "lari": 7.7, "lompat": 8.6, "berat": 0.8, "tempo": 1.0, "badan": { "jari": 0.4, "tinggi": 1.38 } },
+      "senjataBawaan": "kerambit",
+      "ilmu": {
+        "nama": "Ilmu Peringan Tubuh",
+        "unsur": "angin",
+        "peringan": { "lompatGanda": 7.4, "layangPuncak": 14, "layangFrame": 42, "layangJatuh": 1.3 },
+        "jarakJauh": {"name": "Sayat Angin", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 70, "damage": 0, "startup": 11, "active": 2, "recovery": 17, "projectile": {"kind": "angin", "kelas": "ringan", "count": 1, "spread": 0, "speed": 21, "life": 34, "radius": 0.42, "height": 1.15, "damage": 32, "hitstun": 19, "blockstun": 11, "push": 1.8, "meterGain": 6}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
+      },
+      "jurus": {"name": "Tapak Daun Jatuh", "anim": "jurus", "kelas": "berat", "type": "luncur", "cost": 100, "damage": 78, "startup": 18, "active": 24, "recovery": 16, "luncur": {"naik": 7.0, "maju": 1.0, "angkat": 1.2, "laju": 11, "jarak": 5, "udara": true}, "hitbox": {"offset": [0, 0.55, 0.55], "radius": 0.62}, "hitstun": 28, "blockstun": 16, "push": 5.0, "lunge": 0, "meterGain": 0, "next": null, "cancel": [], "trail": true, "sfx": "jurus"},
+      "pamungkas": {"name": "Seribu Langkah Angin", "jenis": "langkahAngin", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 236, "dashes": 8, "bintang": 3, "jari": 2.4, "dashFrame": 4, "dashDamage": 19, "finalDamage": 126, "firstDashFrame": 70, "dashInterval": 14, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40},
+      "cpu": { "gaya": "melompat-lompat, meluncur dari udara", "agresi": 1.05, "jarakJauh": 0.9, "jurusJauh": 0.0, "jurusDekat": 0.7, "lompat": 3.0 },
+      "placeholder": {
+        "bulk": 0.84,
+        "warnaKaki": "kulit",
+        "pose": {
+          "idle": { "y": -0.09, "twist": -0.4, "spine": [0.24, 0.08, 0], "chest": [0.06, 0.12, 0], "head": [-0.2, 0.22, 0],
+            "uArmL": [-1.0, 0, 0.35], "lArmL": [-0.9, 0, 0], "handL": [0, 0, 0], "uArmR": [-0.35, 0, -0.45], "lArmR": [-1.25, 0, 0], "handR": [0, 0, 0],
+            "thighL": [-0.6, 0, 0.18], "shinL": [0.7, 0, 0], "footL": [-0.1, 0, 0], "thighR": [0.3, 0, -0.18], "shinR": [0.55, 0, 0], "footR": [-0.3, 0, 0] },
+          "block": { "y": -0.12, "twist": 0, "spine": [0.25, 0, 0], "chest": [0.05, 0, 0], "head": [-0.2, 0, 0], "uArmL": [-1.35, 0, 0.35], "lArmL": [-1.1, 0, 0], "handL": [0, 0, 0], "uArmR": [-1.3, 0, -0.4], "lArmR": [-1.3, 0, 0] },
+          "jump": { "y": 0.12, "lean": 0.2, "thighL": [-1.6, 0, 0.1], "shinL": [2.1, 0, 0], "thighR": [-1.2, 0, -0.1], "shinR": [2.0, 0, 0], "uArmR": [-0.2, 0, -1.1], "uArmL": [-0.2, 0, 1.1] },
+          "stagger": { "lean": -0.2, "spine": [-0.1, 0.2, 0], "head": [-0.3, 0, 0], "uArmL": [-0.2, 0, 0.8], "uArmR": [-0.2, 0, -0.8] },
+          "knockback": { "lean": -0.5, "y": -0.08, "spine": [-0.35, 0, 0], "head": [-0.5, 0, 0], "uArmL": [0.2, 0, 1.3], "uArmR": [0.2, 0, -1.3], "thighL": [-0.8, 0, 0.1], "shinL": [0.3, 0, 0] },
+          "launch": { "tanpaSiaga": true, "y": 0.4, "lean": -1.1, "spine": [-0.3, 0, 0], "head": [-0.4, 0, 0], "uArmL": [-2.6, 0, 0.5], "uArmR": [-2.6, 0, -0.5], "thighL": [-0.7, 0, 0], "shinL": [0.9, 0, 0], "thighR": [-0.2, 0, 0], "shinR": [0.4, 0, 0] },
+          "down": { "tanpaSiaga": true, "y": 0.16, "z": -0.85, "lean": -1.5708, "uArmL": [-0.2, 0, 1.3], "uArmR": [-0.2, 0, -1.2], "thighL": [-0.2, 0, 0.15], "shinL": [0.5, 0, 0], "thighR": [-0.05, 0, -0.15] },
+          "getup": { "y": -0.38, "spine": [0.6, 0, 0], "thighL": [-1.4, 0, 0.1], "shinL": [2.0, 0, 0], "thighR": [-0.3, 0, -0.1], "shinR": [1.9, 0, 0] },
+          "parried": { "lean": -0.3, "uArmL": [-2.2, 0, 0.6], "lArmL": [-0.3, 0, 0], "uArmR": [-1.8, 0, -0.6], "head": [-0.4, 0, 0] },
+          "victory": { "tanpaSiaga": true, "y": -0.2, "twist": -0.6, "spine": [0.3, 0, 0], "head": [-0.2, 0.3, 0], "uArmR": [-0.3, 0, -1.2], "lArmR": [-0.4, 0, 0], "uArmL": [-1.4, 0, 0.3], "lArmL": [-1.2, 0, 0], "thighL": [-1.2, 0, 0.3], "shinL": [1.6, 0, 0], "thighR": [0.5, 0, -0.3], "shinR": [0.4, 0, 0] }
+        },
+        "anim": {
+          "jurus": {
+            "windup": { "lean": -0.3, "uArmR": [-3.0, 0, -0.2], "lArmR": [-0.4, 0, 0], "uArmL": [-2.2, 0, 0.6], "thighL": [-1.2, 0, 0.1], "shinL": [1.6, 0, 0], "thighR": [-0.8, 0, -0.1], "shinR": [1.5, 0, 0] },
+            "strike": { "lean": 0.7, "uArmR": [-0.6, 0, -0.1], "lArmR": [-0.1, 0, 0], "uArmL": [0.3, 0, 0.9], "thighL": [-1.0, 0, 0.1], "shinL": [1.2, 0, 0], "thighR": [0.3, 0, -0.1], "shinR": [0.6, 0, 0] }
+          },
+          "ranged": {
+            "windup": { "twist": 0.8, "uArmR": [-1.2, 0, -1.3], "lArmR": [-0.5, 0, 0], "uArmL": [-1.0, 0, 0.4] },
+            "strike": { "twist": -0.7, "uArmR": [-1.5, 0, 0.6], "lArmR": [-0.1, 0, 0], "uArmL": [-0.6, 0, 0.8], "thighL": [-0.6, 0, 0.12], "shinL": [0.5, 0, 0] }
+          },
+          "ultimate": {
+            "windup": { "y": -0.25, "lean": 0.3, "uArmL": [0.5, 0, 0.9], "uArmR": [0.5, 0, -0.9], "thighL": [-1.3, 0, 0.2], "shinL": [1.8, 0, 0], "thighR": [-0.4, 0, -0.2], "shinR": [1.6, 0, 0] },
+            "strike": { "y": -0.15, "lean": 0.45, "twist": -0.6, "uArmR": [-1.5, 0, 0.7], "lArmR": [0, 0, 0], "uArmL": [0.6, 0, 1.0], "thighL": [-1.1, 0, 0.2], "shinL": [1.0, 0, 0], "thighR": [0.6, 0, -0.1] },
+            "penutup": { "y": -0.3, "lean": 0.6, "uArmR": [-0.4, 0, -0.1], "lArmR": [0, 0, 0], "uArmL": [0.4, 0, 1.0], "thighL": [-1.4, 0, 0.2], "shinL": [1.9, 0, 0], "thighR": [0.4, 0, -0.2], "shinR": [1.0, 0, 0] }
           }
         }
       }

@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ProceduralRig, mountWeapon, unmountWeapon } from './rig.js';
-import { computePose } from './animator.js';
+import { computePose, saltoAngle, SALTO_PUSAT } from './animator.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { feel, phaseFrames } from '../combat/tuning.js';
 import { getWeapon, defaultWeaponFor, movesFor, CHARACTER_MOVES } from '../combat/weapons.js';
@@ -130,6 +130,13 @@ class PlaceholderRig extends ProceduralRig {
     }
     const spin = spinAngle(f);
     if (spin) this.body.rotation.y += spin;
+    const salto = saltoAngle(f);
+    if (salto) {
+      const h = SALTO_PUSAT * (this.def.look?.skala?.tinggi ?? 1);
+      this.body.rotation.x += salto;
+      this.body.position.y += h * (1 - Math.cos(salto));
+      this.body.position.z -= h * Math.sin(salto);
+    }
     this.weaponGroup?.userData.flex?.update(dt, flexState(f));
   }
 }
@@ -399,7 +406,8 @@ class GltfRig {
     const K = this.cfg.klip || {}, C = this.classKlip || {};
     if (key === 'serangan') {
       const s = C.serangan?.[moveId] ?? K.serangan?.[moveId];
-      const pick = moveId === 'ultimate' && s ? (ultPose === 'strike' ? s.pukul : s.ancang) || s.pukul : s;
+      const pick = moveId === 'ultimate' && s
+        ? (ultPose === 'strike' ? s.pukul : ultPose === 'penutup' ? s.penutup || s.pukul : s.ancang) || s.pukul : s;
       const n = norm(pick);
       return n && clipLib.has(n.klip) ? n : this._spec('diam');
     }
@@ -438,7 +446,10 @@ class GltfRig {
 
   _entryKey(f) {
     if (f.state === 'attack') return [`serangan:${f.moveId}`, this._spec('serangan', f.moveId)];
-    if (f.state === 'ultimate') return [`serangan:ultimate:${f.ultPose === 'strike' ? 'pukul' : 'ancang'}`, this._spec('serangan', 'ultimate', f.ultPose)];
+    if (f.state === 'ultimate') {
+      const k = f.ultPose === 'strike' ? 'pukul' : f.ultPose === 'penutup' ? 'penutup' : 'ancang';
+      return [`serangan:ultimate:${k}`, this._spec('serangan', 'ultimate', f.ultPose)];
+    }
     const key = STATE_KEY[f.state] || 'diam';
     return [key, null];
   }
@@ -497,6 +508,14 @@ class GltfRig {
     // Ayunan Putar (senjata ber-`putaran`, mis. rantai berbandul): seluruh badan berputar 360° di sumbu tegak.
     const spin = spinAngle(f, f.stateFrame + Math.min(0.999, this.subT * 60));
     if (spin !== this.body.rotation.y) { this.body.rotation.y = spin; this.root.updateMatrixWorld(true); }
+    // Salto lompatan kedua (ilmu peringan tubuh): seluruh badan berputar ke depan di sekitar panggul.
+    const salto = saltoAngle(f, Math.min(0.999, this.subT * 60));
+    if (salto !== this.body.rotation.x) {
+      const h = SALTO_PUSAT * (this.def.look?.skala?.tinggi ?? 1);
+      this.body.rotation.x = salto;
+      this.body.position.set(0, h * (1 - Math.cos(salto)), -h * Math.sin(salto));
+      this.root.updateMatrixWorld(true);
+    }
     // Mixer hanya menulis nilai yang berubah; pulihkan dulu penyesuaian frame lalu agar tidak menumpuk.
     this._restore();
     this.mixer.update(dt);

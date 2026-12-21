@@ -103,12 +103,12 @@ export class Game {
     this.on('parry', (e) => { audio.parry(); this.hud.damageNumber(e.pos, this.camera.cam, 'TEPIS!', 'heavy'); });
     this.on('armorHit', (e) => { audio.block(); this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, 'block'); });
     this.on('step', (e) => audio.step(e.run));
-    this.on('jump', () => audio.jump());
+    this.on('jump', (e) => (e.ganda ? audio.angin('ganda') : audio.jump()));
     this.on('land', (e) => audio.land(e.hard));
     this.on('active', (e) => {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
-      else if (m.type === 'shield' || m.type === 'sapuan') audio.jurus(e.f.def.unsur);
+      else if (m.type === 'shield' || m.type === 'sapuan' || m.type === 'luncur' || m.type === 'dorong') audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
@@ -121,6 +121,10 @@ export class Game {
     this.on('larut', (e) => audio.mist(false, e.besar));
     this.on('muncul', () => audio.mist(true));
     this.on('kabutStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'selendang'));
+    // Ilmu angin (Damar Seta): luncur mendarat, lesatan & tebasan Seribu Langkah Angin.
+    this.on('luncurMendarat', () => audio.angin('mendarat'));
+    this.on('anginDash', () => audio.angin('dash'));
+    this.on('anginStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'cakar'));
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);
@@ -432,10 +436,10 @@ export class Game {
     const b = this.camera.basis();
     const wx = s.x * b.rx + s.y * b.fx;
     const wz = s.x * b.rz + s.y * b.fz;
-    return { wx, wz, mag: s.mag, pressed: s.pressed, blockHeld: s.blockHeld, run: s.run };
+    return { wx, wz, mag: s.mag, pressed: s.pressed, blockHeld: s.blockHeld, jumpHeld: s.jumpHeld, run: s.run };
   }
 
-  static idleInput() { return { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false }; }
+  static idleInput() { return { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false, jumpHeld: false }; }
 
   /** Satu langkah logika 60 Hz. */
   step() {

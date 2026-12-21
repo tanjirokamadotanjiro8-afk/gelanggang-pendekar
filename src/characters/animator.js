@@ -2,6 +2,19 @@
 import { lerpPose, ease } from './rig.js';
 import { feel } from '../combat/tuning.js';
 
+/**
+ * Salto lompatan kedua (ilmu peringan tubuh): sudut putar ke depan (rad) di sekitar panggul, 0 bila tidak bersalto.
+ * sub = pecahan frame logika (0–1) untuk gerak halus di antara langkah 60 Hz.
+ */
+export function saltoAngle(f, sub = 0) {
+  if (!(f?.saltoSisa > 0)) return 0;
+  const T = f.saltoTotal || 26;
+  return Math.PI * 2 * ease.inOut(Math.min(1, (T - f.saltoSisa + sub) / T));
+}
+
+/** Pusat putar salto: tinggi panggul (m) dikali tinggi badan. */
+export const SALTO_PUSAT = 0.9;
+
 /** def = set pose { poses, anims } (weaponPoses.js → buildPoseSet: karakter + kelas senjata). */
 export function computePose(f, def, time) {
   const P = def.poses;
@@ -16,8 +29,9 @@ export function computePose(f, def, time) {
     const base = f.grounded ? P.idle : P.jump;
     const { st, ac, rc } = f.ph || { st: m.startup, ac: m.active, rc: m.recovery };
     if (s === 'ultimate' && f.ultPose) {
-      pose = f.ultPose === 'strike' ? a.strike : a.windup;
-      sharp = f.ultPose === 'strike' ? 30 : 10;
+      // 'penutup' = pukulan penutup Pamungkas (mis. tebasan turun Seribu Langkah Angin); cadangan: pukulan biasa.
+      pose = f.ultPose === 'strike' ? a.strike : f.ultPose === 'penutup' ? (a.penutup || a.strike) : a.windup;
+      sharp = f.ultPose === 'windup' ? 10 : 30;
     } else if (fr < st) {
       // Antisipasi: tarik ke belakang dengan perlambatan di akhir (terasa "mengumpulkan tenaga").
       // Serangan berat mencapai ancang-ancang lebih awal lalu MENAHANNYA beberapa frame (tegang, bergetar).

@@ -47,6 +47,8 @@ function makeDef(c) {
       tempo: st.tempo ?? 1, hurtR: st.badan?.jari ?? 0.42, hurtH: st.badan?.tinggi ?? 1.5,
     },
     moves: { jurus: c.jurus, ranged: c.ilmu.jarakJauh, ultimate: c.pamungkas },
+    // Ilmu peringan tubuh (mis. Damar Seta): lompat ganda & melayang (ilmu.peringan), null bila tidak punya.
+    peringan: c.ilmu.peringan || null,
     look: { modelDasar: c.modelDasar || {}, skala: boneScale(c), warnaBadan: c.warnaBadan || {}, pakaian: c.pakaian || [] },
     stance: c.kudaKuda || {},
     cpu: c.cpu || {},

@@ -372,6 +372,17 @@ export class AudioEngine {
       this._roar(t, 0.5, 0.3, 380, 1300);
       this._tone(t, { freq: 294 * vary(), type: 'sine', gain: 0.08, dur: 0.3, slide: 0.8, dest: this.verb });
     }
+    else if (kind === 'angin') {
+      // Sayat Angin: desau tajam + siulan naik.
+      this.angin('dash');
+      this._tone(t, { freq: 1200 * vary(), type: 'sine', gain: 0.07, dur: 0.22, slide: 1.6, dest: this.verb });
+    }
+    else if (kind === 'gelombang') {
+      // Riak Tenaga: dentum telapak yang dalam + desau gelombang.
+      this._tone(t, { freq: 90 * vary(), type: 'sine', gain: 0.55, dur: 0.25, slide: 0.55 });
+      this._noiseHit(t, { freq: 300 * vary(), type: 'lowpass', gain: 0.4, dur: 0.18 });
+      this._tone(t, { freq: 440 * vary(), type: 'triangle', gain: 0.06, dur: 0.3, slide: 0.7, dest: this.verb });
+    }
     else if (kind === 'dart') {
       // Tiupan sumpit: embusan napas pendek + desis anak sumpit yang melesat.
       this._noiseHit(t, { freq: 520 * vary(), q: 0.7, type: 'lowpass', gain: 0.35, dur: 0.07 });
@@ -388,6 +399,16 @@ export class AudioEngine {
     if (unsur === 'batu') {
       this._tone(t, { freq: 55, gain: 0.9, dur: 0.6, slide: 0.7 });
       this._noiseHit(t, { freq: 200, type: 'lowpass', gain: 0.7, dur: 0.5 });
+    } else if (unsur === 'angin') {
+      // Tapak Daun Jatuh: embusan berpusar lalu menukik.
+      this.angin('dash');
+      this._roar(t, 0.4, 0.22, 900, 3000);
+      for (let i = 0; i < 2; i++) this._tone(t + i * 0.06, { freq: [1175, 1760][i], gain: 0.07, dur: 0.35, dest: this.verb });
+    } else if (unsur === 'tenaga') {
+      // Tapak Dorong: dentum tenaga dalam + desau gelombang kejut.
+      this._tone(t, { freq: 70, gain: 0.85, dur: 0.45, slide: 0.6 });
+      this._noiseHit(t, { freq: 240, type: 'lowpass', gain: 0.55, dur: 0.35 });
+      this._roar(t + 0.03, 0.4, 0.35, 260, 1100);
     } else if (unsur === 'api') {
       // Cambuk Bara: lecutan api yang menyapu.
       this._roar(t, 0.45, 0.6, 320, 2600);
@@ -405,11 +426,39 @@ export class AudioEngine {
     this._tone(t, { freq: 98, type: 'sawtooth', gain: 0.08, a: 0.6, dur: 1.4, slide: 1.5 });
     if (unsur === 'bintang') for (let i = 0; i < 6; i++) this._tone(t + 0.3 + i * 0.08, { freq: 1568 * Math.pow(1.122, i), gain: 0.12, dur: 0.5, dest: this.verb });
     if (unsur === 'api') { this._roar(t + 0.4, 1.6, 0.5, 200, 1200); this._crackle(t + 0.5, 8, 0.07); }
+    if (unsur === 'angin') {
+      // Seribu Langkah Angin: angin berpusar makin kencang dengan nada naik.
+      this._roar(t + 0.3, 1.8, 0.3, 700, 2800);
+      for (let i = 0; i < 4; i++) this._tone(t + 0.35 + i * 0.12, { freq: [587, 784, 880, 1175][i] * vary(0.01), gain: 0.08, a: 0.05, dur: 0.6, dest: this.verb });
+    }
+    if (unsur === 'tenaga') {
+      // Tapak Gunung: gemuruh dalam dari tanah.
+      this._roar(t + 0.3, 2.0, 0.45, 110, 520);
+      this._tone(t + 0.3, { freq: 49, gain: 0.5, a: 0.3, dur: 1.6, slide: 0.8 });
+    }
     if (unsur === 'kabut') {
       // Kabut Pekat: kabut bergulung menebal (gemuruh lembut rendah) dengan nada pelog yang menggantung.
       this._roar(t + 0.3, 2.2, 0.38, 220, 800);
       for (let i = 0; i < 3; i++) this._tone(t + 0.4 + i * 0.25, { freq: [294, 311, 392][i] * vary(0.01), gain: 0.09, a: 0.2, dur: 1.0, dest: this.verb });
     }
+  }
+
+  /**
+   * Ilmu angin (Damar Seta): embusan menurut jenis — ganda (lompatan kedua), dash (lesatan/luncur),
+   * mendarat (Tapak Daun Jatuh menyentuh tanah).
+   */
+  angin(jenis) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, c = this.ctx, v = vary(0.08);
+    const S = { ganda: [600, 2400, 0.22, 0.2, 0.9], dash: [900, 3800, 0.12, 0.28, 1.6], mendarat: [2200, 380, 0.3, 0.28, 0.8] };
+    const [f0, f1, dur, gain, q] = S[jenis] || S.ganda;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+    f.frequency.setValueAtTime(f0 * v, t); f.frequency.exponentialRampToValueAtTime(f1 * v, t + dur);
+    const g = c.createGain(); this._env(g, t, dur * 0.4, gain, dur * 0.6);
+    src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.1);
+    if (jenis === 'mendarat') this._noiseHit(t, { freq: 260 * v, type: 'lowpass', gain: 0.3, dur: 0.12 });
+    if (jenis === 'ganda') this._tone(t, { freq: 784 * v, type: 'sine', gain: 0.05, a: 0.02, dur: 0.25, slide: 1.3, dest: this.verb });
   }
 
   /** Lilitan Pusaran Bara: gemuruh api; yang terakhir meledak lebih besar. */

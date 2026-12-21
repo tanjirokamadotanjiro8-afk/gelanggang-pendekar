@@ -11,6 +11,8 @@ const ACTIONABLE = new Set(['idle', 'walk', 'run']);
 const STUN = new Set(['stagger', 'knockback', 'parried', 'blockstun']);
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+/** Lama salto lompatan kedua (ilmu peringan tubuh), frame. */
+export const SALTO_FRAME = 26;
 
 export class Fighter {
   /** weapon = { id, varian } dari weapons.json; bawaan = senjata bawaan karakter. */
@@ -20,6 +22,7 @@ export class Fighter {
     this.def = def;
     this.palette = palette;
     this.stats = def.stats; // characters.json → statistik (nyawa, jalan, lari, lompat, berat, tempo, badan)
+    this.peringan = def.peringan || null; // characters.json → ilmu.peringan (lompat ganda & melayang)
     this.setWeapon(weapon.id, weapon.varian);
     this.maxHp = this.stats.hp;
     this.buffer = new InputBuffer(feel.bufferFrame);
@@ -60,6 +63,13 @@ export class Fighter {
     this.ultPose = null;
     this.ultSpin = 0;       // laju putar senjata lentur saat Pamungkas (Pusaran Bara), rad/dtk
     this.larut = false;     // larut dalam kabut (Langkah Kabut, Kabut Pekat): tak terlihat & kebal
+    // Ilmu peringan tubuh: lompatan kedua dipakai, sisa frame melayang (tahan Lompat) & melayang di puncak, salto.
+    this.gandaUsed = false; this.layangSisa = this.peringan?.layangFrame ?? 0; this.puncakSisa = 0; this.saltoSisa = 0;
+    this.saltoTotal = SALTO_FRAME;
+    this.airJurusUsed = false;
+    this.gravMul = 1;       // pengali gravitasi frame ini (melayang, meluncur)
+    this.melayang = false;  // sedang melayang frame ini (jatuh dibatasi ilmu.peringan.layangJatuh)
+    this.luncur = null;     // keadaan jurus luncur (Tapak Daun Jatuh)
     this.buffer.clear();
   }
 
@@ -72,6 +82,8 @@ export class Fighter {
 
   setState(s) {
     this.state = s; this.stateFrame = 0;
+    this.gravMul = 1; this.melayang = false;
+    if (s !== 'air' && s !== 'attack') this.saltoSisa = 0;
     if (this.larut && s !== 'attack' && s !== 'ultimate') this.larut = false; // kabut tidak pernah tertinggal
   }
 
@@ -176,6 +188,8 @@ export class Fighter {
     if (this.cooldowns.ranged > 0) this.cooldowns.ranged--;
     if (this.lambat > 0) this.lambat--;
     if (this.armorFrames > 0) this.armorFrames--;
+    if (this.saltoSisa > 0) this.saltoSisa--;
+    this.gravMul = 1; this.melayang = false;
 
     const dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -194,6 +208,8 @@ export class Fighter {
         this._ground(inp, opp, desiredYaw);
         break;
       case 'air':
+        if (this.peringan && this._peringan(inp)) break;
+        if (this._airJurus(opp)) break;
         if (!this.airAttackUsed && this.buffer.consume('light')) { this.airAttackUsed = true; this.startMove('air', opp); }
         else this._turnToward(desiredYaw, 0.15);
         // sedikit kendali di udara
@@ -248,6 +264,52 @@ export class Fighter {
     this.vel.x *= ns / sp; this.vel.z *= ns / sp;
   }
 
+  /** Lompatan kedua, melayang, dan jurus udara dapat dipakai lagi (di tanah / lompatan baru). */
+  _resetUdara() {
+    this.gandaUsed = false; this.airJurusUsed = false; this.puncakSisa = 0;
+    this.layangSisa = this.peringan?.layangFrame ?? 0;
+  }
+
+  /**
+   * Ilmu peringan tubuh (characters.json → ilmu.peringan): tekan Lompat sekali lagi di udara → lompatan kedua (salto),
+   * melayang sebentar di puncaknya (`layangPuncak` frame); tahan Lompat saat jatuh → melayang turun pelan
+   * (`layangJatuh` m/dtk, paling lama `layangFrame` frame per lompatan). true = lompatan kedua dimulai frame ini.
+   */
+  _peringan(inp) {
+    const P = this.peringan;
+    if (!this.gandaUsed && this.buffer.consume('jump')) {
+      this.gandaUsed = true;
+      this.vel.y = P.lompatGanda * this.slowMul;
+      const sp = this.stats.walk * 1.15 * this.slowMul, len = Math.hypot(inp.wx, inp.wz);
+      if (inp.mag > 0.2 && len > 0) { this.vel.x = inp.wx / len * sp; this.vel.z = inp.wz / len * sp; }
+      else { this.vel.x *= 0.4; this.vel.z *= 0.4; }
+      this.puncakSisa = P.layangPuncak ?? 0;
+      this.saltoSisa = SALTO_FRAME;
+      this.game.emit('jump', { f: this, ganda: true });
+      return true;
+    }
+    if (this.gandaUsed && this.puncakSisa > 0 && this.vel.y < 1.0) {
+      this.puncakSisa--;
+      this.gravMul = 0.12; this.vel.y *= 0.9;
+      this.melayang = true;
+    } else if (inp.jumpHeld && this.vel.y < 0 && this.layangSisa > 0) {
+      this.layangSisa--;
+      this.melayang = true;
+    }
+    return false;
+  }
+
+  /** Jurus yang dapat dipakai di udara (luncur `udara: true`, mis. Tapak Daun Jatuh): sekali per lompatan. */
+  _airJurus(opp) {
+    const j = this.moves.jurus;
+    if (!j?.luncur?.udara || this.airJurusUsed || this.meter < j.cost || !this.buffer.peek('jurus')) return false;
+    this.buffer.consume('jurus');
+    this.meter -= j.cost;
+    this.airJurusUsed = true;
+    this.startMove('jurus', opp);
+    return true;
+  }
+
   _ground(inp, opp, desiredYaw) {
     if (!this.grounded) { this.setState('air'); return; }
     if (this.tryActions(inp, opp, ['ultimate', 'jurus', 'ranged', 'heavy', 'light'])) return;
@@ -257,6 +319,7 @@ export class Fighter {
       const sp = (this.state === 'run' ? this.stats.run * 0.75 : this.stats.walk) * this.slowMul;
       this.vel.x = inp.wx * sp; this.vel.z = inp.wz * sp;
       this.airAttackUsed = false;
+      this._resetUdara();
       this.setState('air');
       this.game.emit('jump', { f: this });
       return;
@@ -323,6 +386,8 @@ export class Fighter {
     if (opp && this.toOpp && this.toOpp.dist < 7) this.yaw = Math.atan2(this.toOpp.x, this.toOpp.z);
     if (this.grounded) { this.vel.x *= 0.3; this.vel.z *= 0.3; }
     if (m.type === 'projectile' && id === 'ranged') this.cooldowns.ranged = m.cooldown;
+    this.luncur = null;
+    if (m.type === 'luncur' && m.luncur) this._luncurMulai(m);
     this.game.emit('moveStart', { f: this, id, move: m });
   }
 
@@ -343,7 +408,8 @@ export class Fighter {
     const { st, ac, rc, speed } = this.ph;
     const fwd = this.forward(_v);
 
-    if (this.grounded) {
+    if (this.luncur) this._luncurTick(m, f, opp);
+    else if (this.grounded) {
       if (f < st + ac && m.lunge) {
         const close = this.toOpp.dist < 1.05;
         // Kecepatan serangan memendekkan frame; laju maju dikali agar jaraknya tetap.
@@ -380,6 +446,53 @@ export class Fighter {
 
     if (!this.grounded && this.moveId === 'air' && this.pos.y <= 1e-4) { this.setState('landing'); return; }
     if (f >= st + ac + rc) this.setState(this.grounded ? 'idle' : 'air');
+  }
+
+  /**
+   * Jurus luncur (type `luncur`, mis. Tapak Daun Jatuh) — characters.json → jurus.luncur: dari tanah melompat
+   * (`naik` m/dtk) selama ancang-ancang; dari udara melayang di tempat (`angkat` m/dtk, gravitasi dikurangi). Pada frame
+   * aktif pertama meluncur lurus ke depan lawan (`laju` m/dtk, paling jauh `jarak` m, berhenti sebelum badan
+   * bertabrakan) sambil menebas ke bawah; hitbox aktif sampai 3 frame setelah mendarat, lalu pemulihan.
+   */
+  _luncurMulai(m) {
+    const L = m.luncur, fwd = this.forward(_v);
+    this.luncur = { udara: this.pos.y > 0.05, mendarat: -1, akhir: -1, h0: 0 };
+    if (!this.luncur.udara) this.vel.set(fwd.x * (L.maju ?? 0), L.naik, fwd.z * (L.maju ?? 0));
+    else { this.vel.x *= 0.3; this.vel.z *= 0.3; this.vel.y = Math.max(0, this.vel.y) * 0.3 + (L.angkat ?? 1.2); }
+  }
+
+  _luncurTick(m, f, opp) {
+    const L = m.luncur, S = this.luncur, { st, ac } = this.ph;
+    if (f < st) {
+      this.gravMul = S.udara ? 0.25 : 1;
+      if (this.toOpp.dist < 9) this._turnToward(Math.atan2(this.toOpp.x, this.toOpp.z), 0.3);
+      return;
+    }
+    if (f === st) {
+      const d = Math.min(L.jarak ?? 5, Math.max(0, this.toOpp.dist - this.bodyR - opp.bodyR - 0.05));
+      const ux = this.toOpp.x, uz = this.toOpp.z, h = Math.max(0, this.pos.y);
+      const n = Math.max(4, Math.min(ac - 3, Math.ceil(Math.hypot(d, h) / (L.laju * DT))));
+      this.yaw = Math.atan2(ux, uz);
+      this.vel.set(ux * d / (n * DT), -h / (n * DT), uz * d / (n * DT));
+      S.akhir = st + n; S.h0 = h;
+      this.game.emit('luncur', { f: this, dari: this.pos.clone() });
+    }
+    if (S.mendarat < 0) {
+      this.gravMul = 0;
+      // Meluncur dari ketinggian: selesai saat menyentuh tanah; luncur datar (mulai di tanah): setelah n frame.
+      if (f > st && (S.h0 > 0.05 ? this.pos.y <= 1e-4 : f >= S.akhir)) this._luncurMendarat(f);
+    } else this._friction(30);
+  }
+
+  _luncurMendarat(f) {
+    const S = this.luncur;
+    if (!S || S.mendarat >= 0 || f < this.ph.st) return;
+    S.mendarat = f;
+    this.pos.y = 0;
+    this.vel.set(this.vel.x * 0.15, 0, this.vel.z * 0.15);
+    this.ph = { ...this.ph, ac: Math.max(1, f - this.ph.st + 3) };
+    this.game.emit('land', { f: this, hard: false });
+    this.game.emit('luncurMendarat', { f: this, pos: this.pos.clone() });
   }
 
   /**
@@ -432,7 +545,8 @@ export class Fighter {
 
   _physics() {
     const onGround = this.pos.y <= 1e-4;
-    if (!onGround || this.vel.y > 0) this.vel.y -= G * DT;
+    if (!onGround || this.vel.y > 0) this.vel.y -= G * DT * this.gravMul;
+    if (this.melayang && this.peringan && this.vel.y < -this.peringan.layangJatuh) this.vel.y = -this.peringan.layangJatuh;
     this.pos.addScaledVector(this.vel, DT);
     if (this.pos.y < 0) {
       this.pos.y = 0;
@@ -443,6 +557,8 @@ export class Fighter {
   }
 
   _land() {
+    this._resetUdara();
+    if (this.state === 'attack' && this.luncur) { this._luncurMendarat(this.stateFrame); return; }
     this.game.emit('land', { f: this, hard: this.state === 'launch' || this.state === 'koAir' });
     if (this.state === 'air') { this.vel.x *= 0.2; this.vel.z *= 0.2; this.setState('landing'); }
     else if (this.state === 'launch') this.setState('knockdown');

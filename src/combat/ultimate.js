@@ -80,6 +80,8 @@ export class UltimateScene {
       this._pusaranBara(f);
     } else if (this.kind === 'kabutPekat') {
       this._kabutPekat(f);
+    } else if (this.kind === 'langkahAngin') {
+      this._langkahAngin(f);
     } else {
       // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
@@ -207,9 +209,100 @@ export class UltimateScene {
     }
   }
 
+  /**
+   * Damar: Seribu Langkah Angin (ilmu peringan tubuh) — melesat melintasi lawan `dashes` kali dari banyak arah, di
+   * sepanjang tali busur sebuah bintang (titik-titik di lingkaran `jari` m, tiap lintasan melompati `bintang` titik);
+   * tiap lintasan menebas sekali dan meninggalkan jejak angin yang membentuk bintang. Terakhir melompat tinggi lalu
+   * menebas turun (pukulan akhir, lawan terlempar). Bila meleset: satu lesatan ke depan.
+   */
+  _langkahAngin(f) {
+    const att = this.att, def = this.def, g = this.game, m = this.m, P = att.palette;
+    const D = m.dashFrame ?? 4;
+    if (f === 45) g.fx.windBurst(att.pos, P, 1.3);
+    if (f < 45) { att.ultPose = 'windup'; return; }
+    // Pose: ancang-ancang di antara lesatan, klip pukul (dimulai ulang tiap lesatan), lalu tebasan penutup.
+    att.ultPose = this.kPose || 'windup';
+    if (!this.hit) {
+      // Meleset: satu lesatan 5 m ke depan.
+      if (f >= 50 && f < 50 + D) {
+        const fwd = { x: Math.sin(att.yaw), z: Math.cos(att.yaw) };
+        this._dashTo(att.pos.x + fwd.x * 5 / D, att.pos.z + fwd.z * 5 / D, att.yaw);
+        att.ultPose = this.kPose = 'strike';
+      }
+      return;
+    }
+    const c = def.pos, n = m.dashes, R = m.jari ?? 2.4;
+    const step = Math.PI * 2 * (m.bintang ?? 3) / n;
+    const a0 = this.a0 ?? (this.a0 = Math.atan2(this.origin.x - c.x, this.origin.z - c.z));
+    const rad = (g.arena?.radius ?? 13) - 0.6;
+    const point = (i) => {
+      const a = a0 + i * step;
+      let x = c.x + Math.sin(a) * R, z = c.z + Math.cos(a) * R;
+      const d = Math.hypot(x, z);
+      if (d > rad) { x *= rad / d; z *= rad / d; }
+      return { x, z };
+    };
+    // Lesatan i: dari titik i ke titik i+1 selama D frame; tebasan di tengah lintasan (paling dekat ke lawan).
+    att.ultJejak = false; // jejak senjata menyala selama lesatan
+    for (let i = 0; i < n; i++) {
+      const t0 = m.firstDashFrame + i * m.dashInterval;
+      if (f >= t0 && f < t0 + D + 2) att.ultJejak = true;
+      if (f === t0 - 3) att.ultPose = this.kPose = 'windup';
+      if (f >= t0 && f < t0 + D) {
+        if (f === t0) { this.from = point(i); this.to = point(i + 1); att.ultPose = this.kPose = 'strike'; g.emit('anginDash', { i }); }
+        const k = (f - t0 + 1) / D, A = this.from, B = this.to;
+        this._dashTo(A.x + (B.x - A.x) * k, A.z + (B.z - A.z) * k, Math.atan2(B.x - A.x, B.z - A.z));
+      }
+      if (f === t0 + (D >> 1)) {
+        g.emit('anginStrike', { i });
+        this._strike(m.dashDamage, false, _v.set(c.x, def.pos.y + 1.0, c.z));
+      }
+    }
+    const lastEnd = m.firstDashFrame + (n - 1) * m.dashInterval + D;
+    // Di antara lesatan: menghadap lawan.
+    if (att.pos.y < 0.01 && this.kPose === 'windup') att.yaw = Math.atan2(c.x - att.pos.x, c.z - att.pos.z);
+    // Pukulan akhir: melompat tinggi ke atas-depan lawan, lalu menebas turun.
+    const F0 = this.finalF ?? (this.finalF = lastEnd + 8), up = 12, hang = 4, dive = 3;
+    if (f === F0) {
+      this.leapFrom = { x: att.pos.x, z: att.pos.z };
+      const dx = c.x - att.pos.x, dz = c.z - att.pos.z, l = Math.hypot(dx, dz) || 1;
+      this.leapTo = { x: c.x - dx / l * 0.95, z: c.z - dz / l * 0.95 };
+      att.yaw = Math.atan2(dx, dz);
+      att.ultPose = this.kPose = 'penutup';
+      g.fx.windBurst(att.pos, P, 0.9);
+      g.emit('jump', { f: att, ganda: true });
+    }
+    if (f >= F0 && f <= F0 + up + hang + dive) {
+      const A = this.leapFrom, B = this.leapTo, t = f - F0;
+      att.ultJejak = t >= up;
+      const k = Math.min(1, t / (up + hang));
+      const x = A.x + (B.x - A.x) * ease(k), z = A.z + (B.z - A.z) * ease(k);
+      const y = t <= up ? 2.5 * Math.sin((t / up) * Math.PI / 2) : t <= up + hang ? 2.5 : 2.5 * (1 - (t - up - hang) / dive);
+      const px = att.pos.x, py = att.pos.y, pz = att.pos.z;
+      att.pos.set(x, Math.max(0, y), z);
+      g.fx.windStreak({ x: px, y: py + 1.0, z: pz }, { x, y: Math.max(0, y) + 1.0, z }, P);
+      if (t === up + hang + dive) {
+        const p = new THREE.Vector3(c.x, def.pos.y + 1.0, c.z);
+        g.fx.windBurst(att.pos, P, 1.6);
+        g.emit('anginStrike', { i: n, last: true });
+        this._strike(m.dashDamage + m.finalDamage, true, p);
+      }
+    }
+  }
+
+  /** Satu langkah lesatan (Seribu Langkah Angin): pindah ke (x, z) menghadap `yaw`, jejak angin di belakang. */
+  _dashTo(x, z, yaw) {
+    const att = this.att, P = att.palette;
+    const prev = { x: att.pos.x, y: 1.0, z: att.pos.z };
+    att.pos.set(x, 0, z);
+    att.yaw = yaw;
+    this.game.fx.windStreak(prev, { x, y: 1.0, z }, P);
+  }
+
   _camera() {
     const f = this.frame, att = this.att, def = this.def;
-    const yaw = this.kind === 'kabutPekat' ? this.yaw0 : att.yaw; // Nyi Kabut berpindah-pindah: kamera tetap tenang
+    // Nyi Kabut & Damar berpindah-pindah: kamera tetap tenang (arah awal).
+    const yaw = this.kind === 'kabutPekat' || this.kind === 'langkahAngin' ? this.yaw0 : att.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const rx = -fz * this.side, rz = fx * this.side;
     const c = this.cam;
@@ -230,6 +323,13 @@ export class UltimateScene {
       const a = Math.atan2(rx, rz) + 0.35 + t * 1.4, r = 5.4 - t * 1.2;
       c.pos.set(def.pos.x + Math.sin(a) * r, 4.4 - t * 1.0, def.pos.z + Math.cos(a) * r);
       c.look.set(def.pos.x, 0.95, def.pos.z);
+    } else if (this.kind === 'langkahAngin' && this.hit) {
+      // Seribu Langkah Angin: kamera tinggi mengitari lawan agar bintang jejak angin terlihat; turun saat pukulan akhir.
+      const t = Math.min(1, (f - 50) / Math.max(1, this.duration - 50));
+      const fin = this.finalF ? clamp01((f - this.finalF + 6) / 16) : 0;
+      const a = Math.atan2(rx, rz) + 0.3 + t * 1.3, r = 6.6 - t * 1.2 - fin * 1.2;
+      c.pos.set(def.pos.x + Math.sin(a) * r, 5.6 - t * 1.0 - fin * 2.6, def.pos.z + Math.cos(a) * r);
+      c.look.set(def.pos.x, 0.9 + fin * 0.9, def.pos.z);
     } else if (this.kind === 'hujanBintang' && f < 100) {
       const t = (f - 50) / 50;
       c.pos.set(att.pos.x - fx * 3 + rx * 2, 1.2, att.pos.z - fz * 3 + rz * 2);
@@ -248,6 +348,7 @@ export class UltimateScene {
     const g = this.game;
     this.att.ultPose = null;
     this.att.ultSpin = 0;
+    this.att.ultJejak = false;
     this.att.larut = false;
     this.att.setState('idle');
     this.att.move = null;

@@ -60,6 +60,6 @@ export class PlayerInput {
     if (mag > 0) { x /= mag; y /= mag; mag = this.runKey ? 1 : 0.7; x *= mag; y *= mag; }
     if (this.touchMove.active) { x = this.touchMove.x; y = this.touchMove.y; mag = Math.hypot(x, y); }
     const pressed = this.queue; this.queue = [];
-    return { x, y, mag, pressed, blockHeld: this.held.has('block'), run: this.runKey };
+    return { x, y, mag, pressed, blockHeld: this.held.has('block'), jumpHeld: this.held.has('jump'), run: this.runKey };
   }
 }

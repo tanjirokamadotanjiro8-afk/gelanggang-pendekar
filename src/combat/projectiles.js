@@ -1,5 +1,5 @@
 // Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
-// gumpalan kabut (ilmu kabut), anak sumpit (senjata Sumpit).
+// gumpalan kabut (ilmu kabut), sabit angin (ilmu angin), gelombang kejut (ilmu tenaga dalam), anak sumpit (senjata Sumpit).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
@@ -10,11 +10,19 @@ import { weaponColor } from '../characters/weaponModels.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Vector3();
 const DT = 1 / 60;
 
+/** Sabit (busur cincin) mendatar di bidang XZ, cembung ke +Z, pusat lengkung di belakang titik proyektil. */
+function arcGeo(r0, r1, span) {
+  const g = new THREE.RingGeometry(r0, r1, 18, 1, -Math.PI / 2 - span / 2, span);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, 0, -r1 * 0.75);
+  return g;
+}
+
 export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -29,6 +37,12 @@ export class ProjectileManager {
       emberHalo: new THREE.IcosahedronGeometry(0.3, 0),
       // Kabut Merayap: gumpalan kabut bergulung rendah.
       puff: new THREE.IcosahedronGeometry(0.3, 1),
+      // Sayat Angin: sabit angin mendatar (busur 125°) yang cembung ke depan (+Z).
+      sabit: arcGeo(0.36, 0.5, 2.2),
+      sabitInti: arcGeo(0.42, 0.47, 1.9),
+      // Riak Tenaga: cincin gelombang tegak menghadap arah lesat.
+      riak: new THREE.RingGeometry(0.34, 0.5, 32),
+      riakInti: new THREE.RingGeometry(0.4, 0.45, 32),
     };
   }
 
@@ -73,6 +87,29 @@ export class ProjectileManager {
         }
         m.userData.kabut = mats;
         m.userData.spin = puffs;
+      } else if (kind === 'angin') {
+        // Sayat Angin: dua sabit cahaya ilmu (aditif, tanpa garis tepi), sedikit miring seperti bekas sabetan.
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 0.45;
+        const outer = new THREE.Mesh(this.geos.sabit, this._light(0xffffff, 0.7));
+        const inner = new THREE.Mesh(this.geos.sabitInti, this._light(0xffffff, 0.95));
+        const back = new THREE.Mesh(this.geos.sabit, this._light(0xffffff, 0.35));
+        back.position.set(0, 0.05, -0.22); back.scale.setScalar(0.8);
+        tilt.add(outer, inner, back);
+        m.add(tilt);
+        m.userData.tint = [outer.material, back.material];
+        m.userData.tilt = tilt;
+      } else if (kind === 'gelombang') {
+        // Riak Tenaga: cincin tegak (tenaga dalam dari telapak) yang membesar saat melesat.
+        const ring = new THREE.Mesh(this.geos.riak, this._light(0xffffff, 0.6));
+        const core = new THREE.Mesh(this.geos.riakInti, this._light(0xffffff, 0.9));
+        const echo = new THREE.Mesh(this.geos.riak, this._light(0xffffff, 0.3));
+        echo.position.z = -0.25; echo.scale.setScalar(0.75);
+        const grp = new THREE.Group();
+        grp.add(ring, core, echo);
+        m.add(grp);
+        m.userData.tint = [ring.material, echo.material];
+        m.userData.grow = grp;
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -141,6 +178,11 @@ export class ProjectileManager {
       fx.add.burst(at, fx.n(4), { speed: 1.6, color: col, life: 0.22, size: 0.08 });
     } else if (fx && pd.kind === 'kabut') {
       fx.mistPuff(owner.localToWorld([0, 0, 0.7], _a), owner.palette, 0.5);
+    } else if (fx && pd.kind === 'gelombang') {
+      // Telapak didorong: cincin tegak di depan telapak + percik cahaya ilmu.
+      const at = owner.localToWorld([0, pd.height, 0.6], _a);
+      fx.ring(at, owner.palette.glow, { size: 1.6, flat: false, life: 0.22 });
+      fx.add.burst(at, fx.n(8), { speed: 3.5, color: owner.palette.glow, life: 0.25, size: 0.14 });
     } else if (fx && pd.kind !== 'rock') {
       // Kilat saat cahaya dilepas dari tangan.
       const at = owner.localToWorld([0, pd.height, 0.55], _a);
@@ -234,6 +276,21 @@ export class ProjectileManager {
           const P = p.owner.palette;
           fx.dust.emit({ pos: { x: p.pos.x - p.dir.x * 0.3 + (Math.random() - 0.5) * 0.5, y: 0.2 + Math.random() * 0.6, z: p.pos.z - p.dir.z * 0.3 + (Math.random() - 0.5) * 0.5 }, vel: { x: -p.dir.x * 0.8, y: 0.15, z: -p.dir.z * 0.8 }, life: 0.7, size: 0.4, endSize: 0.9, color: Math.random() < 0.5 ? P.accent : P.glow, alpha: 0.4, drag: 1.5 });
         }
+      }
+      else if (p.kind === 'angin') {
+        // Sabit angin bergetar halus; titik angin tersibak dari kedua ujungnya.
+        p.spin += dt * 30;
+        p.mesh.userData.tilt.rotation.z = 0.45 + Math.sin(p.spin) * 0.04;
+        if (fx && Math.random() < 0.8) {
+          const P = p.owner.palette, s = Math.random() < 0.5 ? 1 : -1, rx = p.dir.z, rz = -p.dir.x;
+          fx.add.emit({ pos: { x: p.pos.x + rx * s * 0.4, y: p.pos.y + s * 0.18, z: p.pos.z + rz * s * 0.4 }, vel: { x: -p.dir.x * 3 + rx * s, y: 0, z: -p.dir.z * 3 + rz * s }, life: 0.3, size: 0.12, endSize: 0.02, color: Math.random() < 0.5 ? P.glow : 0xffffff, drag: 2 });
+        }
+      }
+      else if (p.kind === 'gelombang') {
+        // Gelombang kejut membesar sepanjang lesatan; riak cahaya tertinggal.
+        const k = 1 - p.life / p.data.life;
+        p.mesh.userData.grow.scale.setScalar(0.85 + k * 0.9);
+        if (fx && Math.random() < 0.5) fx.add.emit({ pos: p.pos, vel: { x: -p.dir.x * 2, y: 0, z: -p.dir.z * 2 }, life: 0.25, size: 0.5 + k * 0.4, endSize: 0.1, color: p.owner.palette.glow, alpha: 0.35 });
       }
       else if (p.kind === 'dart') {
         // Jejak tipis anak sumpit (warna jejak senjata), tidak semerah cahaya ilmu.

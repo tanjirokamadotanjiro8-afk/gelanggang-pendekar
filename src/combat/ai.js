@@ -29,7 +29,7 @@ export class CpuController {
     const aggr = Math.min(0.95, p.aggression * (prof.agresi ?? 1));
     const rangedP = Math.min(0.9, p.ranged * (prof.jarakJauh ?? 1));
     this.t++;
-    const out = { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false };
+    const out = { wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false, jumpHeld: false };
     const dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z;
     const dist = Math.hypot(dx, dz) || 1;
     const tx = dx / dist, tz = dz / dist;
@@ -82,6 +82,9 @@ export class CpuController {
       else if (idx < len && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
       return out;
     }
+    // Ilmu peringan tubuh (lompat ganda & melayang): di udara kadang melompat lagi, melayang, atau meluncur (jurus udara).
+    if (me.state === 'air' && me.peringan) return this._udara(me, opp, out, dist, tx, tz, prof);
+    this.layang = undefined;
     if (!me.actionable) return out;
 
     // Hukum lawan yang terhuyung/meleset.
@@ -111,7 +114,7 @@ export class CpuController {
       case 'approach':
         out.wx = tx; out.wz = tz; out.mag = dist > 5 ? 1 : 0.7;
         if (dist < reach - 0.4) { this.plan = 'attack'; }
-        if (r() < p.jump) out.pressed.push('jump');
+        if (r() < p.jump * (prof.lompat ?? 1)) out.pressed.push('jump');
         break;
       case 'strafe':
         out.wx = -tz * this.strafe + tx * 0.2; out.wz = tx * this.strafe + tz * 0.2; out.mag = 0.6;
@@ -139,6 +142,19 @@ export class CpuController {
         break;
       default: break;
     }
+    return out;
+  }
+
+  /** CPU di udara untuk pendekar ber-ilmu peringan tubuh (characters.json → cpu.lompat = pengali seringnya melompat). */
+  _udara(me, opp, out, dist, tx, tz, prof) {
+    const r = this.rnd, k = prof.lompat ?? 1, j = me.moves.jurus;
+    if (this.layang === undefined) this.layang = r() < 0.5;
+    out.jumpHeld = this.layang;
+    if (dist > 1.6) { out.wx = tx; out.wz = tz; out.mag = 1; }
+    if (j?.luncur?.udara && !me.airJurusUsed && me.meter >= j.cost && !opp.invulnerable
+      && dist > 1.2 && dist < (j.luncur.jarak ?? 5) + 1.0 && r() < 0.05 * k) out.pressed.push('jurus');
+    else if (!me.gandaUsed && me.vel.y < 1.5 && r() < 0.06 * k) out.pressed.push('jump');
+    else if (!me.airAttackUsed && dist < 1.8 && me.vel.y < 0 && r() < 0.15) out.pressed.push('light');
     return out;
   }
 }

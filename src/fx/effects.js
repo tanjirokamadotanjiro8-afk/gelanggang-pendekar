@@ -160,6 +160,15 @@ export class Effects {
       this.ring({ x: e.pos.x, y: 0.05, z: e.pos.z }, e.f.palette.glow, { size: 2.2, life: 0.3, additive: false });
     });
     g.on('clash', (e) => { this.add.burst(e.pos, this.n(20), { speed: 6, color: 0xffe0a0, life: 0.3, size: 0.2 }); });
+    // Ilmu peringan tubuh: lompatan kedua menjejak angin (cincin & pusaran di bawah kaki).
+    g.on('jump', (e) => { if (e.ganda && e.f.pos) this.windBurst(e.f.pos, e.f.palette, 0.8); });
+    // Tapak Daun Jatuh: mulai menukik (kilat ilmu) dan menghantam tanah (embusan melebar + debu).
+    g.on('luncur', (e) => this.add.emit({ pos: { x: e.dari.x, y: e.dari.y + 1.0, z: e.dari.z }, life: 0.18, size: 1.2, endSize: 0.1, color: e.f.palette.glow, alpha: 0.8 }));
+    g.on('luncurMendarat', (e) => {
+      this.windBurst(e.pos, e.f.palette, 1.2);
+      this.dust.burst({ x: e.pos.x, y: 0.12, z: e.pos.z }, this.n(10), { speed: 3, spread: 1.4, color: 0xc8a070, life: 0.55, size: 0.3, endSize: 0.7, drag: 3, alpha: 0.55 });
+      this.game.camera.shake(feel.getaran.jatuhKeras);
+    });
     g.on('land', (e) => {
       const p = e.f.pos;
       this.dust.burst({ x: p.x, y: 0.1, z: p.z }, this.n(e.hard ? 16 : 6), { speed: e.hard ? 3.5 : 2, spread: 1.4, color: 0xc8a070, life: 0.6, size: 0.3, endSize: 0.6, drag: 3, alpha: 0.6 });
@@ -196,7 +205,8 @@ export class Effects {
       const tr = this.trails.get(f);
       const rig = f.rig;
       let active = false;
-      if (f.state === 'attack' && f.move?.trail && f.ph) {
+      if (f.state === 'ultimate' && f.ultJejak) { active = true; tr?.setIntensity(feel.jejak.berat.terang); }
+      else if (f.state === 'attack' && f.move?.trail && f.ph) {
         // Jejak menurut kelas: berat lebih terang dan bertahan lebih lama setelah fase aktif.
         const fr = f.stateFrame, ph = f.ph;
         const J = feel.jejak[f.move.kelas] || feel.jejak.ringan;
@@ -222,6 +232,17 @@ export class Effects {
       }
       // Cambuk Bara (jurus sapuan): bara berkumpul di tangan, lalu rantai api menyapu busur di depan badan.
       if (f.state === 'attack' && f.move?.sapuan && f.ph) this._sweep(f);
+      // Ilmu peringan tubuh: melayang (angin tipis di bawah kaki) dan menukik (Tapak Daun Jatuh: angin tersibak).
+      if (f.melayang && Math.random() < 0.7 * (this.quality + 1) / 3) {
+        const a = Math.random() * Math.PI * 2, P = f.palette;
+        this.add.emit({ pos: { x: f.pos.x + Math.cos(a) * 0.35, y: f.pos.y + 0.05, z: f.pos.z + Math.sin(a) * 0.35 }, vel: { x: Math.cos(a) * 1.4, y: -1.2, z: Math.sin(a) * 1.4 }, life: 0.4, size: 0.14, endSize: 0.02, color: Math.random() < 0.6 ? P.glow : 0xffffff, alpha: 0.7, drag: 2 });
+      }
+      if (f.state === 'attack' && f.luncur && f.luncur.mendarat < 0 && f.ph && f.stateFrame >= f.ph.st) {
+        const P = f.palette;
+        for (let i = 0; i < this.n(3); i++) {
+          this.add.emit({ pos: { x: f.pos.x + (Math.random() - 0.5) * 0.6, y: f.pos.y + 0.4 + Math.random() * 1.1, z: f.pos.z + (Math.random() - 0.5) * 0.6 }, vel: { x: -f.vel.x * 0.25, y: -f.vel.y * 0.25, z: -f.vel.z * 0.25 }, life: 0.35, size: 0.16, endSize: 0.02, color: i % 2 ? P.glow : 0xffffff, drag: 3 });
+        }
+      }
       // Diperlambat anak sumpit: bintik pucat (warna jejak sumpit) turun pelan di sekitar badan.
       if (f.lambat > 0 && Math.random() < 0.4 * (this.quality + 1) / 3) {
         const a = Math.random() * Math.PI * 2;
@@ -392,6 +413,35 @@ export class Effects {
       if (i % 2 === 0) this.dust.emit({ pos: { x, y, z }, vel: { x: ux * 2.2 + (Math.random() - 0.5), y: 0.3, z: uz * 2.2 + (Math.random() - 0.5) }, life: 0.6, size: 0.4, endSize: 1.1, color: P.accent, alpha: 0.45, drag: 2 });
     }
     if (last) this.ring({ x: def.pos.x, y: 0.05, z: def.pos.z }, P.glow, { size: 6, life: 0.5 });
+  }
+
+  /** Ilmu angin: embusan melingkar dari titik pos (kaki) — pusaran titik cahaya ilmu + cincin datar; k = besar. */
+  windBurst(pos, P, k = 1) {
+    const y0 = pos.y ?? 0;
+    for (let i = 0, n = this.n(16 * k); i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3, sp = (3 + Math.random() * 2.5) * k;
+      this.add.emit({ pos: { x: pos.x + Math.cos(a) * 0.3, y: y0 + 0.12 + Math.random() * 0.3, z: pos.z + Math.sin(a) * 0.3 }, vel: { x: Math.cos(a) * sp - Math.sin(a) * 1.5, y: 0.5, z: Math.sin(a) * sp + Math.cos(a) * 1.5 }, life: 0.32 + Math.random() * 0.2, size: 0.15, endSize: 0.03, color: i % 3 ? P.glow : 0xffffff, drag: 3 });
+    }
+    this.ring(pos, P.glow, { size: 2.2 * k, life: 0.32, y: y0 + 0.05 });
+  }
+
+  /**
+   * Jejak angin (Seribu Langkah Angin, luncur): titik-titik cahaya ilmu sepanjang ruas a→b yang bertahan sebentar,
+   * sedikit berpilin — lintasan-lintasan yang berurutan membentuk bintang di sekeliling lawan.
+   */
+  windStreak(a, b, P) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz);
+    if (L < 0.05) return;
+    const n = Math.min(this.n(14), Math.max(2, Math.ceil(L / 0.22)));
+    const px = -dz / L, pz = dx / L;
+    for (let i = 0; i < n; i++) {
+      const t = (i + Math.random()) / n, s = (Math.random() - 0.5) * 0.5, w = Math.sin(t * Math.PI * 2) * 0.15;
+      this.add.emit({
+        pos: { x: a.x + dx * t + px * w, y: a.y + dy * t + (Math.random() - 0.5) * 0.35, z: a.z + dz * t + pz * w },
+        vel: { x: px * s + dx / L * 0.6, y: 0.25, z: pz * s + dz / L * 0.6 },
+        life: 0.55 + Math.random() * 0.4, size: 0.17, endSize: 0.03, color: i % 3 === 0 ? 0xffffff : i % 3 === 1 ? P.glow : P.accent, drag: 1.5,
+      });
+    }
   }
 
   /** Antisipasi Pamungkas: tenaga berkumpul ke dada pendekar (t = 0→1). */
