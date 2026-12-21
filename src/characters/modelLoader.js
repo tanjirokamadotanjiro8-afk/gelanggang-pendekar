@@ -100,10 +100,33 @@ export function createRig(def, palette, opts = {}) {
   return new PlaceholderRig(def, palette, opts);
 }
 
+/** Bobot kuda-kuda menurut keadaan petarung: penuh saat menapak, berkurang saat berlari/terhuyung, nol di udara/rebah. */
+function stanceTarget(f) {
+  if (!f) return 1;
+  switch (f.state) {
+    case 'run': return 0.35;
+    case 'stagger': case 'knockback': case 'parried': return 0.6;
+    case 'victory': return 0.5;
+    case 'air': case 'launch': case 'koAir': case 'knockdown': case 'ko': case 'getup': case 'defeat': return 0;
+    case 'attack': case 'ultimate': return f.grounded ? 1 : 0;
+    default: return 1;
+  }
+}
+const easeTo = (v, target, dt, rate = 10) => v + (target - v) * (1 - Math.exp(-dt * rate));
+
 class PlaceholderRig extends ProceduralRig {
   updateFromFighter(dt, f) {
     const { pose, sharp } = computePose(f, this.poseSet, this.time);
     this.update(dt, pose, sharp);
+    // Kuda-kuda (characters.json → kudaKuda): condong & bungkuk di atas pose placeholder.
+    const st = this.def.stance;
+    if (st && (st.condong || st.bungkuk)) {
+      this.stanceW = easeTo(this.stanceW ?? 1, stanceTarget(f), dt);
+      const w = this.stanceW, c = (st.condong ?? 0) * w, b = (st.bungkuk ?? 0) * w;
+      this.j.spine.rotation.x += c + b * 0.4;
+      this.j.chest.rotation.x += b * 0.6;
+      this.j.head.rotation.x -= (c + b) * 0.85;
+    }
   }
 }
 
@@ -260,6 +283,7 @@ class GltfRig {
     this.blob = blob; this.root.add(blob);
 
     this._saved = []; // nilai tulang sebelum penyesuaian pasca-mixer (dipulihkan sebelum mixer berikutnya)
+    this.stanceW = 1; // bobot kuda-kuda (0–1), mengikuti keadaan petarung
     this.hitAlt = 0;
     this._loadCalibration();
   }
@@ -469,6 +493,7 @@ class GltfRig {
     // Mixer hanya menulis nilai yang berubah; pulihkan dulu penyesuaian frame lalu agar tidak menumpuk.
     this._restore();
     this.mixer.update(dt);
+    this.stanceW = easeTo(this.stanceW, stanceTarget(f), dt);
     this._post(spec, f);
 
     if (this.flashT > 0) {
@@ -491,6 +516,7 @@ class GltfRig {
       this._saved.push([pelvis.position, pelvis.position.clone()]);
       pelvis.position.multiplyScalar(this.pelvisScale);
     }
+    this._stance(this.stanceW);
     if (spec?.tendang) {
       const w = progress ?? attackWeight(f, 2); // kaki baru dilecut menjelang dampak
       if (w > 0.001) {
@@ -509,6 +535,63 @@ class GltfRig {
         this._aim(hand, spec.arahBilah, w);
       }
     }
+  }
+
+  /**
+   * Kuda-kuda karakter (characters.json → kudaKuda) di atas klip, bobot w: panggul diturunkan `rendah` m, kaki
+   * dilebarkan `lebar` m (IK dua tulang paha–betis; telapak tetap di tempat & arahnya), badan condong `condong` rad
+   * dari spine_01, punggung bungkuk `bungkuk` rad (spine_02/03); leher & kepala diputar balik agar tetap menatap lawan.
+   */
+  _stance(w) {
+    const st = this.def.stance, B = this.bones;
+    if (!st || !(w > 0.001) || !B.pelvis) return;
+    const rendah = (st.rendah ?? 0) * w, lebar = (st.lebar ?? 0) * w, condong = (st.condong ?? 0) * w, bungkuk = (st.bungkuk ?? 0) * w;
+    if (!rendah && !lebar && !condong && !bungkuk) return;
+    const S = this._st || (this._st = {
+      p: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()],
+      ax: new THREE.Vector3(), fwd: new THREE.Vector3(), d: new THREE.Vector3(), s: new THREE.Vector3(),
+    });
+    const save = (o) => this._saved.push([o, o.clone()]);
+    this.model.updateMatrixWorld(true);
+    this.model.getWorldQuaternion(_q3);
+    const ax = S.ax.set(1, 0, 0).applyQuaternion(_q3); // sumbu kiri model: putaran positif = condong ke depan
+    const fwd = S.fwd.set(0, 0, 1).applyQuaternion(_q3);
+    const sides = ['l', 'r'];
+    const legs = (rendah || lebar) && sides.every((s) => B['thigh_' + s] && B['calf_' + s] && B['foot_' + s]);
+    if (legs) sides.forEach((s, i) => { B['foot_' + s].getWorldPosition(S.p[i]); B['foot_' + s].getWorldQuaternion(S.q[i]); });
+    if (rendah) {
+      save(B.pelvis.position);
+      const par = B.pelvis.parent;
+      par.getWorldQuaternion(_q).invert();
+      par.getWorldScale(S.s);
+      B.pelvis.position.add(S.d.set(0, -rendah, 0).applyQuaternion(_q).divide(S.s));
+      B.pelvis.updateMatrixWorld(true);
+    }
+    const turn = (n, a) => { const b = B[n]; if (!b || !a) return; save(b.quaternion); this._rotWorld(b, ax, a); };
+    turn('spine_01', condong);
+    turn('spine_02', bungkuk * 0.55); turn('spine_03', bungkuk * 0.45);
+    turn('neck_01', -(condong + bungkuk) * 0.55); turn('Head', -(condong + bungkuk) * 0.35);
+    if (legs) {
+      sides.forEach((s, i) => {
+        for (const n of ['thigh_', 'calf_', 'foot_']) save(B[n + s].quaternion);
+        const T = S.p[i].addScaledVector(ax, (i === 0 ? 1 : -1) * lebar / 2);
+        this._reach('thigh_' + s, 'calf_' + s, 'foot_' + s, T, 1, fwd);
+        const foot = B['foot_' + s];
+        foot.parent.getWorldQuaternion(_q).invert();
+        foot.quaternion.copy(_q.multiply(S.q[i]));
+        foot.updateMatrixWorld(true);
+      });
+    }
+  }
+
+  /** Memutar tulang `a` rad mengelilingi sumbu dunia `axis`. */
+  _rotWorld(bone, axis, a) {
+    _q2.setFromAxisAngle(axis, a);
+    bone.getWorldQuaternion(_q);
+    _q2.multiply(_q);
+    bone.parent.getWorldQuaternion(_q).invert();
+    bone.quaternion.copy(_q.multiply(_q2));
+    bone.updateMatrixWorld(true);
   }
 
   /** Memutar tulang tangan agar bilah (weaponBase → weaponTip) menunjuk ke [kanan, atas, depan] (ruang petarung), bobot w. */
@@ -558,8 +641,11 @@ class GltfRig {
     this._reach('upperarm_l', 'lowerarm_l', 'hand_l', left, w);
   }
 
-  /** IK dua tulang: pergelangan (tangan) ke sasaran T, siku tetap di sisi semula (kutub dari pose klip). */
-  _reach(un, ln, hn, T, w) {
+  /**
+   * IK dua tulang: pergelangan (tangan/telapak) ke sasaran T, siku/lutut tetap di sisi semula (kutub dari pose klip;
+   * bila tungkai hampir lurus, arah `poleHint` — mis. depan untuk lutut).
+   */
+  _reach(un, ln, hn, T, w, poleHint) {
     const U = this.bones[un], L = this.bones[ln], H = this.bones[hn];
     if (!U || !L || !H) return;
     U.updateWorldMatrix(true, true);
@@ -573,6 +659,7 @@ class GltfRig {
     const along = (a * a - b * b + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, a * a - along * along));
     const pole = _k[11].subVectors(E, S);
     pole.addScaledVector(st, -pole.dot(st));
+    if (poleHint && pole.lengthSq() < 9e-4) pole.copy(poleHint).addScaledVector(st, -poleHint.dot(st));
     if (pole.lengthSq() < 1e-8) pole.set(0, -1, 0).addScaledVector(st, st.y);
     pole.normalize();
     const E2 = pole.multiplyScalar(h).addScaledVector(st, along).add(S); // siku baru (pole dipakai ulang)
@@ -619,13 +706,15 @@ class GltfRig {
     const out = { pelvisScale: 1, hitbox: {} };
     const pelvis = this.bones.pelvis;
     const toes = ['ball_l', 'ball_r'].map((n) => this.bones[n]).filter(Boolean);
-    const pose = (spec, t, progress) => {
+    const pose = (spec, t, progress, stance = true) => {
+      this._restore();
       this.mixer.stopAllAction();
       const a = this.mixer.clipAction(getClip(spec));
       a.reset().play(); a.paused = true; a.time = t;
       this.mixer.update(0);
       if (pelvis) pelvis.position.multiplyScalar(out.pelvisScale);
       this.root.updateMatrixWorld(true);
+      if (stance) this._stance(1); // kuda-kuda karakter ikut menentukan letak bilah
       if (spec.tendang) this._kick(spec.tendang, progress ?? 1);
       if (spec.arahBilah && this.weaponGroup) this._aim(this.weaponGroup.parent, spec.arahBilah, progress ?? 1);
       this.root.updateMatrixWorld(true);
@@ -634,7 +723,7 @@ class GltfRig {
     // Panggul: ujung kaki menapak (±1,5 cm seperti pose ikat) saat diam.
     const idle = this._spec('diam');
     if (pelvis && toes.length && idle) {
-      pose(idle, 0);
+      pose(idle, 0, 1, false);
       const P = pelvis.getWorldPosition(_v).y;
       const toe = Math.min(...toes.map((b) => b.getWorldPosition(_v2).y));
       if (P > 0.3) out.pelvisScale = THREE.MathUtils.clamp((P - toe + 0.015) / P, 0.85, 1.2);
@@ -669,6 +758,7 @@ class GltfRig {
         out.hitbox[id] = rows;
       }
     }
+    this._restore();
     this.mixer.stopAllAction();
     return out;
   }

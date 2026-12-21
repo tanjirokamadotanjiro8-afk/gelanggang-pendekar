@@ -39,7 +39,7 @@
         { "jenis": "pelindungBahu", "warna": "aksen", "sisi": "kiri", "ukuran": 0.085 }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Watu", "rendah": 0.07, "lebar": 0.12, "condong": 0.05, "bungkuk": 0 },
-      "statistik": { "nyawa": 1000, "jalan": 3.1, "lari": 6.4, "lompat": 7.6, "berat": 1.15, "tempo": 1.0, "badan": { "jari": 0.42, "tinggi": 1.5 } },
+      "statistik": { "nyawa": 1000, "jalan": 3.1, "lari": 6.4, "lompat": 7.6, "berat": 1.15, "tempo": 0.97, "badan": { "jari": 0.42, "tinggi": 1.5 } },
       "senjataBawaan": "tongkat-bambu",
       "ilmu": {
         "nama": "Ilmu Batu",
@@ -106,7 +106,7 @@
         { "jenis": "bintangRambut", "warna": "aksen", "ukuran": 0.045 }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Lintang", "rendah": 0.02, "lebar": 0.0, "condong": 0.03, "bungkuk": 0 },
-      "statistik": { "nyawa": 920, "jalan": 3.5, "lari": 7.2, "lompat": 8.4, "berat": 0.9, "tempo": 1.0, "badan": { "jari": 0.42, "tinggi": 1.5 } },
+      "statistik": { "nyawa": 920, "jalan": 3.5, "lari": 7.2, "lompat": 8.4, "berat": 0.9, "tempo": 1.04, "badan": { "jari": 0.42, "tinggi": 1.5 } },
       "senjataBawaan": "busur-perak",
       "ilmu": {
         "nama": "Ilmu Cahaya Bintang",
