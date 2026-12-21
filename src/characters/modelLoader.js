@@ -17,6 +17,7 @@ import { ROSTER } from './roster.js';
 import { paletteColor } from './palette.js';
 import { buildPakaian, applyBoneScale } from './pakaian.js';
 import { flexState, spinAngle } from './weaponModels.js';
+import { ApiRig } from './apiRig.js';
 
 const BASE = import.meta.env.BASE_URL;
 let config = { characters: {}, sounds: {} };
@@ -88,10 +89,13 @@ function usable(def) {
 }
 
 /**
- * Membuat rig untuk karakter: model GLTF bila tersedia, jika tidak placeholder.
+ * Membuat rig untuk karakter: model GLTF bila tersedia, jika tidak placeholder. Makhluk yang tidak berbentuk manusia
+ * (`bentuk: "bolaApi"`, Banaspati) selalu memakai rig prosedural sendiri (apiRig.js); model dasar `pria` hanya dipakai
+ * untuk wujud manusia api di Pamungkasnya.
  * opts.weapon = entri weapons.json (bawaan karakter bila kosong), opts.variant = varian senjata (mis. luk keris).
  */
 export function createRig(def, palette, opts = {}) {
+  if (def.bentuk === 'bolaApi') return new ApiRig(def, palette, { gltf: baseCache.get('pria') });
   if (usable(def)) {
     try { return new GltfRig(def, palette, baseCache.get(def.look.modelDasar.badan), config.characters[def.id], opts); } catch (e) {
       console.warn(`[model] Rig model ${def.id} gagal dibuat; memakai placeholder.`, e);

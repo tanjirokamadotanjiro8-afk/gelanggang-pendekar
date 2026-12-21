@@ -500,6 +500,35 @@
           }
         }
       }
+    },
+    {
+      "id": "banaspati",
+      "nama": "Banaspati",
+      "jenis": "makhluk",
+      "bentuk": "bolaApi",
+      "asal": "Cerita rakyat Jawa",
+      "info": "Terinspirasi banaspati, makhluk halus berwujud api dalam cerita rakyat Jawa, yang dikisahkan muncul sebagai bola api atau manusia api.",
+      "ringkas": "Bola api kecil yang melayang dan sulit dikenai. Tidak melompat: tombol Lompat = Lesat, menerjang cepat ke arah joystick. Sangat gesit, tetapi nyawanya sedikit.",
+      "palet": { "utama": "#8EA6F0", "kedua": "#5C7FD6", "aksen": "#F6FBFF", "kulit": "#CFE4FF", "rambut": "#3E5FB8", "senjata": "#BFE0FF", "ilmu": "#B4C8FF" },
+      "melayang": { "tinggi": 1.05, "ayun": 0.06, "lesat": { "laju": 13, "frame": 14, "jeda": 40 } },
+      "statistik": { "nyawa": 720, "jalan": 4.0, "lari": 8.0, "lompat": 0, "berat": 0.6, "tempo": 1.1, "badan": { "jari": 0.32, "tinggi": 1.38, "bawah": 0.72 } },
+      "kelasSerangan": "api",
+      "bunyi": "jilat",
+      "serangan": {
+        "light1": {"name": "Sambar", "anim": "light1", "kelas": "ringan", "damage": 26, "startup": 7, "active": 4, "recovery": 9, "hitbox": {"offset": [0, 1.02, 0.95], "radius": 0.42}, "hitstun": 18, "blockstun": 10, "push": 1.6, "lunge": 5.0, "meterGain": 6, "next": "light2", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light2": {"name": "Sambar Balik", "anim": "light2", "kelas": "ringan", "damage": 26, "startup": 7, "active": 4, "recovery": 10, "hitbox": {"offset": [0, 1.05, 0.95], "radius": 0.42}, "hitstun": 18, "blockstun": 10, "push": 1.8, "lunge": 5.0, "meterGain": 6, "next": "light3", "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "light3": {"name": "Gigit Api", "anim": "light3", "kelas": "ringan", "damage": 40, "startup": 10, "active": 4, "recovery": 22, "hitbox": {"offset": [0, 1.0, 1.0], "radius": 0.5}, "hitstun": 22, "blockstun": 13, "push": 5.5, "lunge": 5.0, "meterGain": 9, "next": null, "cancel": ["jurus", "ranged", "heavy", "ultimate"], "trail": true},
+        "heavy": {"name": "Terjang Api", "anim": "heavy", "kelas": "berat", "damage": 72, "startup": 16, "active": 10, "recovery": 22, "hitbox": {"offset": [0, 1.0, 0.75], "radius": 0.46}, "hitstun": 30, "blockstun": 16, "push": 5.5, "lunge": 14, "meterGain": 11, "next": null, "cancel": ["jurus", "ultimate"], "trail": true, "antisipasi": true},
+        "air": {"name": "Sambar Lesat", "anim": "air", "kelas": "ringan", "damage": 38, "startup": 4, "active": 6, "recovery": 14, "hitbox": {"offset": [0, 1.0, 0.7], "radius": 0.46}, "hitstun": 22, "blockstun": 12, "push": 3.2, "lunge": 9, "meterGain": 7, "next": null, "cancel": ["jurus", "ultimate"], "trail": true}
+      },
+      "ilmu": {
+        "nama": "Api Pucat",
+        "unsur": "apiBiru",
+        "jarakJauh": {"name": "Letik Api", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 70, "damage": 0, "startup": 13, "active": 2, "recovery": 16, "projectile": {"kind": "letik", "kelas": "ringan", "count": 1, "spread": 0, "speed": 13, "life": 60, "radius": 0.26, "height": 1.05, "depan": 0.55, "damage": 28, "hitstun": 18, "blockstun": 10, "push": 2.0, "meterGain": 5}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
+      },
+      "jurus": {"name": "Semburan Banaspati", "anim": "jurus", "kelas": "ringan", "type": "projectile", "cost": 100, "damage": 0, "startup": 18, "active": 2, "recovery": 26, "projectile": {"kind": "apiKejar", "kelas": "ringan", "count": 4, "spread": 64, "tunda": 5, "speed": 8, "kejar": 60, "belok": 4.5, "life": 110, "radius": 0.24, "height": 1.05, "depan": 0.55, "damage": 20, "hitstun": 20, "blockstun": 10, "push": 1.6, "meterGain": 0}, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
+      "pamungkas": {"name": "Geni Sungsang", "jenis": "geniSungsang", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 238, "licks": 4, "lickDamage": 28, "finalDamage": 150, "firstLickFrame": 126, "lickInterval": 15, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 8.0, "finalHitstun": 40},
+      "cpu": { "gaya": "melesat masuk-keluar, menyambar lalu menjauh, menyemburkan api pengejar dari jarak menengah", "agresi": 1.1, "jarakJauh": 1.1, "jurusJauh": 0.5, "jurusDekat": 0.4, "lompat": 1.0 }
     }
   ]
 }
