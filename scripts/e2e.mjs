@@ -818,6 +818,11 @@ try {
       const hentak = (d, in2) => { susun(d); jalan(110, sekali('jurus'), in2); return kena(1).length; };
       R.hentak = { dekat: hentak(3), jauh: hentak(6.5), lompat: hentak(3, (i) => ({ pressed: i === 27 ? ['jump'] : [] })) };
       mulai('buto', 'banaspati'); R.hentak.api = hentak(3); R.hentak.lesat = hentak(3, (i) => ({ pressed: i === 29 ? ['jump'] : [], wz: 1, mag: i >= 29 ? 1 : 0 }));
+      // --- cincin kejut dipakai ulang: bekas cincin tegak harus kembali rebah di tanah (gelombang Hentak Bumi) ---
+      const cincin = (opsi) => { g.fx.ring({ x: 0, y: 1, z: 0 }, 0xffffff, { life: 0.1, ...opsi }); const m = g.fx.rings.at(-1).m; return { m, y: +Math.abs(new V(0, 0, 1).applyQuaternion(m.quaternion).y).toFixed(3) }; };
+      const tegak = cincin({ flat: false, hadap: { x: 1, y: 0.4, z: 0.3 } }); g.fx.update(1);
+      const rebah = cincin({}); g.fx.update(1);
+      R.cincin = { sama: tegak.m === rebah.m, tegak: tegak.y, rebah: rebah.y };
       // --- kamera menjauh bila ada makhluk besar ---
       const jarakKamera = (a, b) => { mulai(a, b); susun(2.4, 5); for (let i = 0; i < 400; i++) g.camera.update(1 / 60, g.f1, g.f2); return +g.camera.cam.position.distanceTo(new V((g.f1.pos.x + g.f2.pos.x) / 2, 1, (g.f1.pos.z + g.f2.pos.z) / 2)).toFixed(2); };
       R.kamera = { biasa: jarakKamera('raka', 'sekar'), buto: jarakKamera('raka', 'buto') };
@@ -870,6 +875,7 @@ try {
     ok(Ck.berdiri.banting && Ck.berdiri.dmg > 60 && /held/.test(Ck.berdiri.st) && /knockdown/.test(Ck.berdiri.st) && Ck.tangkis.banting && !Ck.tepis.banting && Ck.tepis.tepis && !Ck.lompat.banting,
       `Buto Alas: Cengkeram Banting (${Ck.berdiri.dmg}) menembus tangkisan; digagalkan oleh Tepis dan lompatan`);
     ok(K.hentak.dekat === 1 && K.hentak.jauh === 0 && K.hentak.lompat === 0 && K.hentak.api === 1 && K.hentak.lesat === 0, 'Hentak Bumi: gelombang kena dari 3 m, meleset dari 6,5 m, bisa dilompati; Banaspati menghindarinya dengan Lesat');
+    ok(K.cincin.sama && K.cincin.tegak < 0.6 && K.cincin.rebah === 1, 'cincin kejut yang dipakai ulang kembali rebah di tanah');
     ok(K.kamera.buto > K.kamera.biasa + 1, `kamera menjauh bila ada makhluk besar (${K.kamera.biasa} → ${K.kamera.buto} m)`);
     ok(/lesat/.test(K.lesat.st) && !/jump|air|landing/.test(K.lesat.st) && K.lesat.y === 0 && K.lesat.maju > 2, `Banaspati: melayang tanpa melompat; tombol Lompat = Lesat (${K.lesat.maju} m)`);
     ok(K.sambar.gerak.split(',')[0] === 'air' && K.sambar.kena >= 1, 'Banaspati: Serang selagi Lesat = Sambar Lesat, kena');

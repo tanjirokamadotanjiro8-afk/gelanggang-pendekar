@@ -125,7 +125,7 @@ export class Effects {
     M.color.set(color); M.opacity = 1; M.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
     m.position.set(pos.x, flat ? y : pos.y, pos.z);
     // hadap = arah tegak lurus bidang cincin (gelombang kejut yang melaju), selain itu menghadap kamera.
-    if (flat) m.rotation.x = -Math.PI / 2;
+    if (flat) m.rotation.set(-Math.PI / 2, 0, 0); // cincin bekas pakai: putaran lamanya ditimpa seluruhnya
     else if (hadap) m.lookAt(pos.x + hadap.x, pos.y + (hadap.y || 0), pos.z + hadap.z);
     else m.lookAt(this.game.camera.cam.position);
     m.renderOrder = 6;
