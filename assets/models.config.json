@@ -217,7 +217,7 @@
       }
     },
     "selendang": {
-      "_catatan": "Selendang (Selendang Besi): kibasan klip pedang (kanan, balik), Lecut Panjang = sabetan pedang lebar, Lilit Besi = lecutan dari atas kepala (OverhandThrow). Selendang lentur (ChainFlex mode pita) diarahkan kode ke ujung kapsul hitbox saat menyerang.",
+      "_catatan": "Selendang (Selendang Besi): kibasan klip pedang (kanan, balik), Lecut Panjang = sabetan pedang lebar, Lilit Besi = lecutan dari atas kepala (OverhandThrow) yang diarahkan ke depan-bawah (arahBilah). Selendang lentur (ChainFlex mode pita) diarahkan kode ke ujung kapsul hitbox saat menyerang.",
       "klip": {
         "diam": "Sword_Idle",
         "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
@@ -227,7 +227,7 @@
           "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "dampak": 0.24, "akhir": 0.43 },
           "light2": { "klip": "Sword_Regular_B", "mulai": 0.05, "dampak": 0.25, "akhir": 0.53 },
           "light3": { "klip": "Sword_Attack", "mulai": 0.15, "dampak": 0.43, "akhir": 0.95 },
-          "heavy": { "klip": "OverhandThrow", "mulai": 0.05, "puncak": 0.25, "dampak": 0.33, "aktif": 0.1, "akhir": 0.9 },
+          "heavy": { "klip": "OverhandThrow", "mulai": 0.05, "puncak": 0.25, "dampak": 0.33, "aktif": 0.1, "akhir": 0.9, "arahBilah": [0, -0.3, 1] },
           "air": { "klip": "Sword_Attack", "mulai": 0.25, "dampak": 0.43, "akhir": 0.7 }
         }
       }
