@@ -6,7 +6,7 @@
 // Pada tulang hand_r (soket rotasi [−π/2,0,0]) bilah keluar dari sisi ibu jari dan mata searah buku jari.
 // Penanda weaponBase (pangkal bilah) & weaponTip (ujung) dipakai kapsul hitbox dan jejak senjata.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { bladeLength, bowGeometry, variantOf } from '../combat/weapons.js';
 
@@ -59,7 +59,8 @@ class Ctx {
     if (rot) m.rotation.set(...rot);
     if (outline > 0) {
       // Bilah tipis membawa geometri garis tepi sendiri (normal sebidang bilah), lainnya normal dihaluskan.
-      const ol = new THREE.Mesh(geo.userData.outline || smoothNormalGeometry(geo), outlineMat(outline, false));
+      // Pelat rata (kujang) memakai lambung dua sisi: segitiga lambung yang terbalik di bagian sempit tetap tergambar.
+      const ol = new THREE.Mesh(geo.userData.outline || smoothNormalGeometry(geo), geo.userData.outlineDouble ? outlineMatDouble(outline) : outlineMat(outline, false));
       ol.raycast = () => {};
       m.add(ol);
     }
@@ -79,6 +80,21 @@ class Ctx {
 }
 
 const ckey = (x, y) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+
+/** Material garis tepi dua sisi (shader & ketebalan sama dengan outlineMat dari gaya.json; hanya sisi yang berbeda). */
+const outlineDoubleCache = new Map();
+function outlineMatDouble(scale) {
+  let m = outlineDoubleCache.get(scale);
+  if (!m) {
+    const base = outlineMat(scale, false);
+    m = base.clone();
+    m.side = THREE.DoubleSide;
+    m.onBeforeCompile = base.onBeforeCompile;
+    m.customProgramCacheKey = base.customProgramCacheKey;
+    outlineDoubleCache.set(scale, m);
+  }
+  return m;
+}
 
 /**
  * Normal keluar sebidang (2D) di tiap titik garis tepi bentuk, termasuk lubang (menghadap ke dalam lubang = menjauhi bahan).
@@ -137,6 +153,99 @@ function bladeGeometry(shape, { pangkal, tebal, thick, uv, color, holeSegments =
   g.computeVertexNormals();
   g.userData.outline = ol;
   return g;
+}
+
+/**
+ * Pelat bilah dari Shape (u, v dalam meter): ekstrusi tipis dengan bevel kecil. Muka pipih = siluet tepat (triangulasinya
+ * tidak terganggu sudut tajam siih/papatuk); dinding tepi melebar bevelLebar (< 1 mm) di luar siluet. Dipetakan ke kerangka
+ * kanonik seperti bladeGeometry (u → +Z, v → −Y mulai y = −pangkal, tebal → X). Muka pipih tetap rata (normal ±X); dinding
+ * tepi dan bevel diberi normal halus. color(u, v, rim) → [r,g,b] per titik (rim = titik dinding tepi, bukan muka pipih).
+ * userData.outline = lambung garis tepi dari plateOutlineGeometry.
+ */
+function bevelPlateGeometry(shape, { pangkal, tebal, bevel, bevelLebar, segments, color }) {
+  const depth = Math.max(1e-4, tebal - 2 * bevel);
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth, steps: 1, curveSegments: segments,
+    bevelEnabled: true, bevelThickness: bevel, bevelSize: bevelLebar, bevelOffset: 0, bevelSegments: 1,
+  });
+  g.deleteAttribute('uv');
+  const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count;
+  const cols = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = pos.getX(i), v = pos.getY(i), x = pos.getZ(i) - depth / 2;
+    cols.set(color(u, v, Math.abs(x) <= depth / 2 + 1e-7), i * 3);
+    pos.setXYZ(i, x, -(pangkal + v), u);
+    nor.setXYZ(i, nor.getZ(i), -nor.getY(i), nor.getX(i));
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  // Normal halus untuk dinding tepi & bevel (segitiga yang normalnya tidak searah X), dirata-rata per posisi.
+  const acc = new Map(), side = new Uint8Array(n / 3), key = (i) => `${Math.round(pos.getX(i) * 1e6)},${Math.round(pos.getY(i) * 1e6)},${Math.round(pos.getZ(i) * 1e6)}`;
+  for (let f = 0; f < n / 3; f++) {
+    if (Math.abs(nor.getX(f * 3)) > 0.95) continue;
+    side[f] = 1;
+    for (let k = 0; k < 3; k++) {
+      const i = f * 3 + k, kk = key(i);
+      const a = acc.get(kk) || [0, 0, 0];
+      a[0] += nor.getX(i); a[1] += nor.getY(i); a[2] += nor.getZ(i);
+      acc.set(kk, a);
+    }
+  }
+  for (let f = 0; f < n / 3; f++) {
+    if (!side[f]) continue;
+    for (let k = 0; k < 3; k++) {
+      const i = f * 3 + k, [x, y, z] = acc.get(key(i)), l = Math.hypot(x, y, z) || 1;
+      nor.setXYZ(i, x / l, y / l, z / l);
+    }
+  }
+  g.userData.outline = plateOutlineGeometry(shape, { pangkal, tebal: Math.max(2e-4, depth - 4e-4), segments });
+  g.userData.outlineDouble = true;
+  return g;
+}
+
+/**
+ * Garis tepi pelat rata: prisma tanpa bevel yang lebih tipis dari bilah (setebal tebal − 2·bevel − 0,4 mm) dengan normal
+ * sebidang bilah saja, digambar dua sisi (outlineMatDouble). Lambung tetap di dalam ketebalan bilah, jadi tidak pernah
+ * menutupi muka bilah; di luar siluet ia membentuk cincin garis tepi. Di bagian sempit (papatuk, siih, lubang mata)
+ * dorongan dari dua sisi bersilangan dan segitiganya terbalik — karena dua sisi, tetap tergambar tanpa celah.
+ */
+function plateOutlineGeometry(shape, { pangkal, tebal, segments }) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: tebal, bevelEnabled: false, curveSegments: segments });
+  // Normal sebidang tiap titik garis tepi (seperti contourNormals), dikunci dari nilai float32 = posisi BufferAttribute,
+  // agar setiap titik pasti mendapat normal (normal nol menjadi NaN di shader garis tepi dan segitiganya hilang).
+  const cn = new Map(), f = Math.fround, pts = [];
+  const ext = shape.extractPoints(segments);
+  const add = (P, outer) => {
+    if (P.length > 2 && P[0].equals(P[P.length - 1])) P = P.slice(0, -1);
+    const flip = outer ? THREE.ShapeUtils.isClockWise(P) : !THREE.ShapeUtils.isClockWise(P);
+    for (let i = 0, m = P.length; i < m; i++) {
+      const a = P[(i - 1 + m) % m], b = P[(i + 1) % m];
+      let nx = b.y - a.y, ny = -(b.x - a.x);
+      if (flip) { nx = -nx; ny = -ny; }
+      const l = Math.hypot(nx, ny) || 1;
+      cn.set(ckey(f(P[i].x), f(P[i].y)), [nx / l, ny / l]);
+      pts.push(P[i]);
+    }
+  };
+  add(ext.shape, true);
+  for (const h of ext.holes) add(h, false);
+  const near = (u, v) => {
+    let best = pts[0], bd = Infinity;
+    for (const p of pts) { const d = (p.x - u) ** 2 + (p.y - v) ** 2; if (d < bd) { bd = d; best = p; } }
+    return cn.get(ckey(f(best.x), f(best.y)));
+  };
+  const src = g.attributes.position, n = src.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = src.getX(i), v = src.getY(i), z = src.getZ(i) - tebal / 2;
+    pos.set([z, -(pangkal + v), u], i * 3);
+    const [nu, nv] = cn.get(ckey(u, v)) || near(u, v);
+    nor.set([0, -nv, nu], i * 3);
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  o.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.dispose();
+  return mergeVertices(o, 1e-6);
 }
 
 /** LatheGeometry dari profil [jari-jari, y]; bend(y) menggeser ke +Z (lengkung), sx memipihkan sumbu X. */
@@ -461,62 +570,73 @@ const BUILDERS = {
   },
 
   /**
-   * Kujang: bilah pipih melengkung dengan perut menonjol (beuteung), tadah di pangkal perut, ujung lancip (papatuk),
-   * gerigi di punggung (eluk), beberapa lubang kecil (mata); gagang kayu pendek dengan selut.
+   * Kujang ragam ciung. Siluet bilah (waruga) = titik hasil telusuran foto referensi (model.siluet.bilah, ≥ 40 titik;
+   * sumber foto: model.siluet.sumber & CREDITS.md) → THREE.Shape; lubang mata (model.siluet.mata) → holes yang diisi
+   * logam keemasan; diekstrusi tipis (model.tebal) dengan bevel kecil. Selut (cincin logam) dan gagang kayu yang sedikit
+   * melengkung mengikuti profil telusuran (model.siluet.selut / gagang: [u tengah, v, setengah lebar]).
+   * Satuan siluet = tali busur bilah: pangkal bilah di (0,0), ujung papatuk (bilah[ujung]) berjarak 1; +v = sumbu gagang
+   * menuju bilah, +u = sisi perut (beuteung, ke +Z). Skala = panjang bilah (jangkauan − pangkal), jadi kapsul hitbox
+   * weaponBase → weaponTip selalu sama dengan panjang bilah.
    */
   kujang(ctx) {
     const { w, M } = ctx;
-    const Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal;
-    const k = Lb / 0.3;
-    const C = (y) => -0.11 * Lb * Math.pow(clamp01(y / Lb), 2.2); // bilah condong ke belakang menuju ujung
-    const wf = (y) => {
-      const s = clamp01(y / Lb);
-      const belly = 0.036 * k * (0.3 + 0.7 * Math.pow(Math.sin(PI * Math.min(1, s / 0.92)), 1.1)) * Math.pow(Math.max(0, 1 - s * s * s), 0.75);
-      const tadah = 0.006 * k * Math.exp(-Math.pow((s - 0.14) / 0.045, 2));
-      return Math.max(0, belly - tadah);
-    };
-    const wb = (y) => 0.0105 * k * Math.pow(Math.max(0, 1 - Math.pow(clamp01(y / Lb), 1.6)), 0.8);
-    const F = (y) => C(y) + wf(y), B = (y) => C(y) - wb(y);
-
-    const pts = [V2(B(0), 0)];
-    const NF = 34;
-    for (let i = 0; i <= NF; i++) { const y = Lb * i / NF; pts.push(V2(i === NF ? C(Lb) : F(y), y)); }
-    // Punggung dari ujung ke pangkal, dengan gerigi (eluk) di bagian tengah-atas.
-    const gerigi = M.gerigi ?? 4, gTop = 0.78 * Lb, gBot = 0.42 * Lb;
-    const step = Lb / 22;
-    for (let y = Lb - step; y > gTop + 1e-6; y -= step) pts.push(V2(B(y), y));
-    for (let j = 0; j < gerigi; j++) {
-      const ya = lerp(gTop, gBot, j / gerigi), yb = lerp(gTop, gBot, (j + 0.55) / gerigi);
-      pts.push(V2(B(ya) - 0.0018 * k, ya), V2(B(yb) + 0.0045 * k, yb));
-    }
-    for (let y = gBot; y > 1e-6; y -= step) pts.push(V2(B(y), y));
-    const shape = new THREE.Shape(pts);
-    // Mata: lubang kecil di badan bilah, condong ke sisi perut.
-    const nHole = M.lubang ?? 3;
-    for (let i = 0; i < nHole; i++) {
-      const y = Lb * (0.3 + i * (0.28 / Math.max(1, nHole - 1)));
+    const S = M.siluet, Lb = bladeLength(w), P0 = M.pangkal, T = M.tebal;
+    const seg = M.segmenMata ?? 8;
+    const bev = Math.min(M.bevel ?? 0.001, T * 0.35), bevW = M.bevelLebar ?? bev;
+    const shape = new THREE.Shape(S.bilah.map(([u, v]) => V2(u * Lb, v * Lb)));
+    for (const [u, v, r] of S.mata) {
       const hole = new THREE.Path();
-      hole.absarc(C(y) + 0.42 * wf(y), y, 0.0042 * k, 0, PI * 2, true);
+      hole.absarc(u * Lb, v * Lb, r * Lb, 0, PI * 2, true);
       shape.holes.push(hole);
     }
-    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('mata'));
-    const rel = (u, y) => clamp01((u - B(y)) / Math.max(1e-4, F(y) - B(y)));
-    const blade = bladeGeometry(shape, {
-      pangkal: P0, tebal: T, holeSegments: 8,
-      thick: (u, y) => (1 - 0.7 * smooth(0.45, 1, rel(u, y))) * (1 - 0.5 * smooth(0.8 * Lb, Lb, y)),
-      color: (u, y) => mixRgb(cBody, cEdge, smooth(0.72, 0.96, rel(u, y))),
+    // Sisi tajam (beuteung sampai papatuk = titik siluet 0…ujung): dinding tepinya diberi warna tajam.
+    const cBody = rgb(ctx.col('bilah')), cEdge = rgb(ctx.col('tajam'));
+    const nearest = (u, v) => {
+      let best = 0, bd = Infinity;
+      S.bilah.forEach(([a, b], i) => { const d = (a * Lb - u) ** 2 + (b * Lb - v) ** 2; if (d < bd) { bd = d; best = i; } });
+      return best;
+    };
+    const blade = bevelPlateGeometry(shape, {
+      pangkal: P0, tebal: T, bevel: bev, bevelLebar: bevW, segments: seg,
+      color: (u, v, rim) => (rim && nearest(u, v) <= S.ujung ? cEdge : cBody),
     });
     ctx.mesh(blade, { color: 0xffffff, vertexColors: true });
-    // Selut (cincin logam) dan gagang kayu pendek.
-    ctx.mesh(latheGeometry([[0.009, -P0 - 0.0005], [0.0135, -P0 + 0.002], [0.0145, -P0 + 0.008], [0.0135, -P0 + 0.013], [0.0115, -P0 + 0.0155]], 10), { color: ctx.col('selut') }, { outline: 0.6 });
-    const yH = -P0 + 0.015;
-    ctx.mesh(latheGeometry([
-      [0.0115, yH], [0.0125, yH + 0.011], [0.0135, yH + 0.036], [0.0145, yH + 0.066], [0.0152, yH + 0.091],
-      [0.0135, yH + 0.102], [0.007, yH + 0.107], [0, yH + 0.108],
-    ], 10, { sx: 0.9 }), { color: ctx.col('gagang') }, { outline: 0.6 });
+
+    // Isi mata: cakram logam keemasan di kedua muka, di tengah bevel lubang (tepi bevel baja tetap terlihat).
+    const xd = T / 2 - bev / 2, gold = [];
+    for (const [u, v, r] of S.mata) {
+      for (const sg of [1, -1]) {
+        const c = new THREE.CircleGeometry(Math.max(2e-4, r * Lb - bevW / 2), seg);
+        c.rotateY(sg * PI / 2);
+        c.translate(sg * xd, -(P0 + v * Lb), u * Lb);
+        gold.push(c);
+      }
+    }
+    if (gold.length) ctx.mesh(mergeGeometries(gold), { color: ctx.col('emas') }, { outline: 0 });
+
+    // Selut: cincin logam di pangkal bilah (profil lebar dari foto), sedikit pipih ke arah tebal bilah.
+    const sx = M.pipihGagang ?? 0.8;
+    const uSel = S.selut.reduce((a, s) => a + s[0], 0) / S.selut.length;
+    const selut = latheGeometry(S.selut.map(([, v, r]) => [r * Lb, -(P0 + v * Lb)]), 12, { sx });
+    ctx.mesh(selut, { color: ctx.col('selut') }, { pos: [0, 0, uSel * Lb], outline: 0.6 });
+
+    // Gagang: tabung menyapu garis tengah gagang hasil telusuran (sedikit melengkung), jari-jari = setengah lebar.
+    const G = S.gagang;
+    const cum = [0];
+    for (let i = 1; i < G.length; i++) cum.push(cum[i - 1] + Math.hypot(G[i][0] - G[i - 1][0], G[i][1] - G[i - 1][1]));
+    const radius = (s) => {
+      const d = s * cum[cum.length - 1];
+      let i = 1;
+      while (i < cum.length - 1 && cum[i] < d) i++;
+      const t = clamp01((d - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]));
+      return lerp(G[i - 1][2], G[i][2], t) * Lb;
+    };
+    ctx.mesh(sweepGeometry(G.map(([u, v]) => [-(P0 + v * Lb), u * Lb]), radius, { segments: M.segmenGagang ?? 14, radial: 8, sx }),
+      { color: ctx.col('gagang') }, { outline: 0.6 });
 
     ctx.marker('base', [0, -P0, 0]);
-    ctx.marker('tip', [0, -(P0 + Lb), C(Lb)]);
+    const [ut, vt] = S.bilah[S.ujung];
+    ctx.marker('tip', [0, -(P0 + vt * Lb), ut * Lb]);
   },
 
   /** Golok: bilah tebal bermata satu yang melebar ke ujung, ujung sedikit melengkung; gagang kayu dengan cincin (sopal). */

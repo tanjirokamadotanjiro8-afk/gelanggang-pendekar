@@ -183,3 +183,16 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .tune-wsel { font: 700 13px/1.2 inherit; color: #fff4e0; background: #120a16; border: 2px solid var(--ink); border-radius: 8px; padding: 5px 8px; min-height: 32px; }
 .tune textarea { width: 100%; height: 92px; margin-top: 6px; font: 11px/1.3 monospace; background: #120a16; color: #fff4e0; border: 2px solid var(--ink); border-radius: 6px; user-select: text; -webkit-user-select: text; display: none; }
 .tune textarea.show { display: block; }
+
+/* ---------- mode uji bentuk kujang (?kujang=uji): latar polos, dua panel berdampingan ---------- */
+.kujang-uji { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; gap: 4px 8px; padding: 6px calc(8px + var(--safe-r)) 4px calc(8px + var(--safe-l)); background: #EEEBE4; color: #2A1E18; font-size: 13px; user-select: text; -webkit-user-select: text; }
+.kujang-uji header { grid-column: 1 / 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.kujang-uji .ku-info { opacity: .85; }
+.kujang-uji .ku-tombol { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.kujang-uji button, .kujang-uji a { font: inherit; font-weight: 700; color: #2A1E18; background: #F8F6F1; border: 1.5px solid #6B5B4B; border-radius: 8px; padding: 3px 9px; text-decoration: none; cursor: pointer; }
+.kujang-uji button[aria-pressed="true"] { background: #E2C77A; }
+.kujang-uji .ku-panel { position: relative; min-height: 0; border: 1px solid #D5D0C6; border-radius: 8px; }
+.kujang-uji canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.kujang-uji .ku-cap { position: absolute; left: 6px; top: 4px; font-size: 12px; opacity: .8; pointer-events: none; }
+.kujang-uji footer { grid-column: 1 / 3; font-size: 11px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+

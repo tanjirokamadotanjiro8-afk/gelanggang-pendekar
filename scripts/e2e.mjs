@@ -185,6 +185,32 @@ try {
     await pf.close();
   }
 
+  // 1b2) Mode uji bentuk kujang (?kujang=uji): siluet 2D hasil telusuran di samping model 3D, latar polos.
+  {
+    const kj = WEAPONS.senjata.find((w) => w.id === 'kujang'), S = kj.model.siluet;
+    const pk = await openPage('?kujang=uji');
+    await pk.waitForFunction(() => window.__kujangUji?.siap && window.__kujangUji.bingkai > 3, { timeout: 30000 });
+    const ku = await pk.evaluate(() => {
+      const c2 = document.querySelector('.kujang-uji .ku-2d'), c3 = document.querySelector('.kujang-uji .ku-3d');
+      const px = c2.getContext('2d').getImageData(0, 0, c2.width, c2.height).data;
+      let ink = 0;
+      for (let i = 3; i < px.length; i += 4) if (px[i] > 0) ink++;
+      const bg = getComputedStyle(document.querySelector('.kujang-uji')).backgroundColor;
+      const btn = document.querySelector('.kujang-uji button[data-k="cermin"]');
+      btn.click();
+      return { ...window.__kujangUji, ink: ink / (c2.width * c2.height), w3: c3.width, h3: c3.height, view: getComputedStyle(document.getElementById('view')).display, bg, cermin: btn.getAttribute('aria-pressed') };
+    });
+    const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
+    const Lb = kj.jangkauan - kj.model.pangkal, [ut, vt] = S.bilah[S.ujung];
+    ok(S.bilah.length >= 40 && ku.titik === S.bilah.length && ku.mata === S.mata.length && S.mata.length >= 1 && Math.abs(Math.hypot(ut, vt) - 1) < 0.002,
+      `kujang: siluet ${S.bilah.length} titik telusuran (≥ 40), ${S.mata.length} lubang mata, ujung papatuk berjarak 1 tali busur dari pangkal`);
+    ok(ku.tris <= 1500 && Math.abs(ku.taliBusur - Lb) < 1e-6, `?kujang=uji: model 3D ${ku.tris} segitiga, tali busur ${ku.taliBusur.toFixed(3)} m = panjang bilah/kapsul hitbox`);
+    ok(ku.ink > 0.02 && ku.w3 > 100 && ku.h3 > 100 && ku.view === 'none' && ku.bg !== 'rgb(0, 0, 0)' && ku.cermin === 'true',
+      `?kujang=uji: siluet 2D tergambar (${(ku.ink * 100).toFixed(1)}% kanvas) di samping kanvas 3D, latar polos ${ku.bg}, tombol Cermin`);
+    if (SHOTS) await pk.screenshot({ path: `${OUT}/kujang-uji.png` });
+    await pk.close();
+  }
+
   // 1c) Layar Pilih Senjata: judul → pilih karakter → pilih senjata (pratinjau 3D berputar) → arena → laga. CPU memilih acak.
   {
     const ps = await openPage('');
