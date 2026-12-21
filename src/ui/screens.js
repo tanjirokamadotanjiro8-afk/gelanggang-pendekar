@@ -65,9 +65,10 @@ export class Screens {
     this.clear();
     let p1 = defaults?.p1 || 'raka', p2 = defaults?.p2 || 'sekar', diff = defaults?.diff || 'sedang';
     let picking = 1;
-    const s = document.createElement('div'); s.className = 'screen';
+    const s = document.createElement('div'); s.className = 'screen csel';
     const title = document.createElement('h2'); title.className = 'screen-title';
     const cards = document.createElement('div'); cards.className = 'cards';
+    cards.style.setProperty('--n', ROSTER.length); // semua kartu pendekar dalam satu baris (layar mendatar)
     const info = document.createElement('div'); info.className = 'info';
     const row = document.createElement('div'); row.className = 'menu-row';
     const seg = document.createElement('div'); seg.className = 'seg';

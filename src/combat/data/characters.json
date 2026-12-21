@@ -287,7 +287,7 @@
       "jenis": "pendekar",
       "perguruan": "Perguruan Pucuk Angin",
       "latar": "Murid termuda Perguruan Pucuk Angin yang besar di kebun teh lereng gunung. Sejak kecil ia berlatih melompat dari dahan ke dahan dan turun selembut daun; kini ia jarang menapak tanah lebih lama dari perlu.",
-      "ringkas": "Ringan dan cepat, tetapi rapuh. Lompat dua kali, melayang sebentar, lalu meluncur dari udara sambil menebas.",
+      "ringkas": "Ringan dan paling tangkas, tetapi badannya mudah terdorong. Lompat dua kali, melayang sebentar, lalu meluncur dari udara sambil menebas.",
       "modelDasar": { "badan": "pria", "proporsi": "remaja", "rambut": "cepak" },
       "skalaTulang": { "tinggi": 0.96, "bahu": 0.94, "lengan": 1.0, "kaki": 1.06, "kepala": 0.96, "badan": 0.88 },
       "palet": { "utama": "#262A33", "kedua": "#7A5230", "aksen": "#E6D3A3", "kulit": "#C99368", "rambut": "#1E1A18", "senjata": "#7E868E", "ilmu": "#A8E6C8" },
@@ -303,7 +303,7 @@
         { "jenis": "kuncir", "warna": "rambut", "warnaIkat": "kedua", "panjang": 0.32, "tebal": 0.04 }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Ilalang", "rendah": 0.1, "lebar": 0.08, "condong": 0.26, "bungkuk": 0.06 },
-      "statistik": { "nyawa": 860, "jalan": 3.7, "lari": 7.7, "lompat": 8.6, "berat": 0.8, "tempo": 1.0, "badan": { "jari": 0.4, "tinggi": 1.38 } },
+      "statistik": { "nyawa": 1000, "jalan": 3.7, "lari": 7.7, "lompat": 8.6, "berat": 0.8, "tempo": 1.2, "badan": { "jari": 0.4, "tinggi": 1.38 } },
       "senjataBawaan": "kerambit",
       "ilmu": {
         "nama": "Ilmu Peringan Tubuh",
@@ -313,7 +313,7 @@
       },
       "jurus": {"name": "Tapak Daun Jatuh", "anim": "jurus", "kelas": "berat", "type": "luncur", "cost": 100, "damage": 78, "startup": 18, "active": 24, "recovery": 16, "luncur": {"naik": 7.0, "maju": 1.0, "angkat": 1.2, "laju": 11, "jarak": 5, "udara": true}, "hitbox": {"offset": [0, 0.55, 0.55], "radius": 0.62}, "hitstun": 28, "blockstun": 16, "push": 5.0, "lunge": 0, "meterGain": 0, "next": null, "cancel": [], "trail": true, "sfx": "jurus"},
       "pamungkas": {"name": "Seribu Langkah Angin", "jenis": "langkahAngin", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 236, "dashes": 8, "bintang": 3, "jari": 2.4, "dashFrame": 4, "dashDamage": 19, "finalDamage": 126, "firstDashFrame": 70, "dashInterval": 14, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40},
-      "cpu": { "gaya": "melompat-lompat, meluncur dari udara", "agresi": 1.05, "jarakJauh": 0.9, "jurusJauh": 0.0, "jurusDekat": 0.7, "lompat": 3.0 },
+      "cpu": { "gaya": "menerjang cepat, sesekali melompat dan meluncur dari udara", "agresi": 1.25, "jarakJauh": 0.9, "jurusJauh": 0.0, "jurusDekat": 1.0, "lompat": 0.4, "rapat": true },
       "placeholder": {
         "bulk": 0.84,
         "warnaKaki": "kulit",

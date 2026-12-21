@@ -21,8 +21,19 @@ export class CpuController {
     this.rnd = mulberry(Math.floor(seed * 1e9));
   }
 
-  /** Mengembalikan {wx, wz, mag, pressed, blockHeld} */
+  /** Mengembalikan {wx, wz, mag, pressed, blockHeld, jumpHeld} */
   think(me, opp) {
+    const out = this._think(me, opp);
+    // Senjata pendek (characters.json → cpu.rapat): mendekat dengan berlari agar cepat melewati jangkauan lawan.
+    if (me.def.cpu?.rapat && out.mag >= 0.65) {
+      const dx = opp.pos.x - me.pos.x, dz = opp.pos.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+      const w = Math.hypot(out.wx, out.wz) || 1;
+      if (d > 1.1 && d < 4.5 && (out.wx * dx + out.wz * dz) / (d * w) > 0.7) out.mag = 1;
+    }
+    return out;
+  }
+
+  _think(me, opp) {
     const r = this.rnd, p = this.p;
     // Profil CPU per karakter (characters.json → cpu): pengali agresi & serangan jarak jauh, jurus dari jauh/dekat.
     const prof = me.def.cpu || {};
