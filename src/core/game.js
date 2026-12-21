@@ -23,6 +23,7 @@ import { audio } from '../fx/audio.js';
 import { Hud } from '../ui/hud.js';
 import { Screens } from '../ui/screens.js';
 import { TouchControls, isTouchDevice } from '../ui/touch.js';
+import { RosterView } from '../ui/rosterView.js';
 
 const STEP = 1 / 60;
 const STEP_MS = 1000 / 60;
@@ -232,6 +233,9 @@ export class Game {
       const pick = (v, k) => { const id = v && v !== 'acak' ? v : randomWeapon(); return [isWeapon(id) ? id : null, k || randomVariant(id)]; };
       const [s1, k1] = pick(params.get('s1'), params.get('k1')), [s2, k2] = pick(params.get('s2'), params.get('k2'));
       this.startMatch({ p1: params.get('p1') || 'raka', p2: params.get('p2') || 'sekar', diff: params.get('diff') || 'sulit', mode: 'watch', rounds: parseInt(params.get('rounds') || '1', 10), s1, s2, k1, k2 });
+    } else if (params.get('roster')) {
+      // Mode uji roster: ?roster=siluet (siluet gelap) atau ?roster=warna.
+      new RosterView(this, params.get('roster'));
     } else this.showTitle();
   }
 
@@ -531,6 +535,12 @@ export class Game {
 
   /** Satu frame render. */
   frame(dt) {
+    if (this.mode === 'roster') {
+      const cam = this.rosterView.frame(dt);
+      this.renderer.render(this.scene, cam);
+      this.perf.frame(dt, `${this.renderer.info.render.calls} draw`);
+      return;
+    }
     // Logika langkah tetap 60 Hz. Hit-stop memakan waktu nyata lebih dulu (tepat sesuai ms),
     // sisanya menjadi waktu game (dikali skala gerak lambat). Mode uji 'speed' mempercepat semuanya.
     let ts = this.slow ? this._slowScale(0) : 1;

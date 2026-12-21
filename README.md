@@ -70,6 +70,12 @@ Tombol kecil **Setel** di pojok kanan atas (keyboard: **T**) membuka panel pengg
 
 Jurus, serangan jarak jauh, dan Pamungkas milik pendekar, bukan milik senjata, jadi tetap sama dengan senjata apa pun. Panah Sekar adalah **panah cahaya** (ilmu) yang muncul dari tangan, bukan anak panah dari busur.
 
+### Roster & mode uji siluet
+
+Semua data karakter ada di **`src/combat/data/characters.json`**: nama, latar singkat, jenis (`pendekar` / `makhluk`), model dasar Quaternius (badan, proporsi, rambut), skala tulang, palet warna, warna wilayah tubuh, potongan pakaian, kuda-kuda, statistik (nyawa, jalan, lari, lompat, berat, tempo serangan, hurtbox), senjata bawaan, ilmu (unsur + serangan jarak jauh), jurus, Pamungkas, profil CPU, dan pose cadangan placeholder. Menambah pendekar cukup lewat file ini (plus peta klip di `models.config.json`); tampilannya dibuat lewat kode (lihat [Tampilan karakter lewat kode](#tampilan-karakter-lewat-kode)).
+
+Mode uji **`?roster=siluet`** menampilkan semua karakter berjajar sebagai siluet gelap di latar terang — tiap karakter harus bisa dikenali dari siluetnya saja. `?roster=warna` menampilkan warna aslinya. Tombol di atas: Siluet/Warna, sudut pandang (depan, ¾, samping), nama, keluar. Tambahan URL: `&fokus=<id>` (dekat ke satu karakter, mis. `&fokus=raka`), `&sudut=samping`. Uji e2e mengukur siluet tiap karakter dan tumpang-tindihnya (`window.__roster.ukur()`).
+
 ### Senjata Nusantara
 
 Setelah memilih pendekar, layar **Pilih Senjata** menampilkan pratinjau 3D yang berputar, nama, asal, teks info, 3 bar statistik (**jangkauan**, **kecepatan**, **kekuatan**), dan properti khusus. Senjata bawaan diberi tanda *Bawaan*. Senjata hanya menentukan **serangan ringan dan berat** (jangkauan, kecepatan, kerusakan, kombo); semua data di **`src/combat/data/weapons.json`**.
@@ -240,7 +246,7 @@ Bila ingin memakai berkas **CC0**, letakkan di `assets/audio/`, daftarkan di `as
 
 Semua data serangan ada di JSON, tidak perlu menyentuh kode:
 - `src/combat/data/weapons.json` — serangan ringan & berat per **kelas senjata** (kerusakan, frame awal/aktif/pulih, hitbox `offset` [kanan, atas, depan] + `radius`, **kelas** `ringan` / `berat`, `antisipasi`, dorongan, Tenaga, cancel) dan statistik tiap senjata (jangkauan, kecepatan, kerusakan, properti khusus, model, pegangan, warna jejak, bunyi).
-- `src/combat/data/raka.json`, `src/combat/data/sekar.json` — jurus, serangan jarak jauh, dan Pamungkas tiap pendekar (format yang sama, kelas `pamungkas` untuk Pamungkas).
+- `src/combat/data/characters.json` — data semua pendekar: jurus, serangan jarak jauh, dan Pamungkas (format yang sama, kelas `pamungkas` untuk Pamungkas), statistik, tempo, kuda-kuda, tampilan, profil CPU.
 - `src/combat/data/common.json` — Tenaga, jendela Tepis, skala kombo, gravitasi, lama ronde.
 - `src/combat/data/rasa-pukulan.json` — rasa pukulan per kelas: hit-stop, getaran & sentakan kamera, kecepatan serangan, input buffer, reaksi, ancang-ancang, jejak, percikan, cincin kejut, gerak lambat (lihat [Rasa pukulan](#rasa-pukulan)).
 
@@ -260,8 +266,8 @@ npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, senjata, s
 ```
 src/core        mesin, loop 60 Hz, kamera, input (buffer), tabrakan, arena, gaya, fps/kualitas
 src/combat      petarung, sistem serangan, proyektil, Pamungkas, CPU, tuning.js (nilai rasa pukulan), weapons.js (senjata), data/*.json
-src/characters  definisi Raka & Sekar, palet, rig placeholder, animator pose, pose kelas senjata, model senjata prosedural, pemuat model GLTF (klip, transisi, warna, senjata, hitbox)
-src/ui          layar menu, Pilih Senjata (pratinjau 3D), HUD, kontrol sentuh, Panel Setel, CSS
+src/characters  roster (dari characters.json), palet, pakaian prosedural & skala tulang, rig placeholder, animator pose, pose kelas senjata, model senjata prosedural, pemuat model GLTF (klip, transisi, warna, kuda-kuda, senjata, hitbox)
+src/ui          layar menu, Pilih Senjata (pratinjau 3D), HUD, kontrol sentuh, Panel Setel, mode uji roster (rosterView.js), CSS
 src/fx          cel-shading & garis tepi, partikel instanced, jejak senjata, efek, audio
 assets/         disajikan apa adanya: models.config.json, characters/*.glb, animations/*.glb, audio/
 scripts/        uji e2e, siapkan-model.mjs (pipeline gltf-transform), unduh-quaternius.sh
