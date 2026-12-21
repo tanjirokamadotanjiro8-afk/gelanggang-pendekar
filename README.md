@@ -63,12 +63,23 @@ Tombol kecil **Setel** di pojok kanan atas (keyboard: **T**) membuka panel pengg
 ### Pendekar
 | Pendekar | Senjata bawaan & ilmu | Jurus (1 bar) | Jarak jauh | Pamungkas (3 bar) |
 |---|---|---|---|---|
-| **Raka Wisesa** — Perguruan Watu Ruas (cokelat-hijau) | Tongkat bambu, ilmu batu | **Perisai Cadas**: gelombang kejut + lapisan batu (zirah, kerusakan masuk 30%, menahan proyektil) | **Serpih Batu** | **Gempa Tujuh Lapis** |
+| **Raka Wisesa** — Perguruan Watu Ruas (cokelat-hijau) | Tongkat bambu, ilmu batu | **Perisai Cadas**: gelombang kejut + lapisan batu (zirah ±1 detik: kerusakan masuk 60%, tidak terhuyung, menahan proyektil) | **Serpih Batu** | **Gempa Tujuh Lapis** |
 | **Sekar Lintang** — Perguruan Rasi Perak (biru-perak) | Busur, ilmu cahaya bintang | **Panah Rasi**: 3 panah cahaya menyebar | **Panah Tunggal** (panah cahaya) | **Hujan Bintang** |
-| Bara Geni (menyusul) | Rantai berbandul, ilmu api | – | – | – |
-| Nyi Kabut (menyusul) | Selendang besi, ilmu kabut | – | – | – |
+| **Bara Geni** — Perguruan Tungku Wesi (merah tua-hitam) | Rantai berbandul, ilmu api | **Cambuk Bara**: rantai menyala menyapu busur lebar di depan badan (±2,7 m) | **Lontar Bara** (bola bara) | **Pusaran Bara**: rantai berputar membentuk pusaran api, lawan terseret berputar lalu terlempar |
+| **Nyi Kabut** — Perguruan Lembah Halimun (abu-ungu) | Selendang besi, ilmu kabut | **Langkah Kabut**: larut dalam kabut (tak terlihat & kebal), muncul di samping lawan, lalu memukul | **Kabut Merayap** (gumpalan kabut lambat yang memperlambat lawan) | **Kabut Pekat**: gelanggang tertutup kabut, Nyi Kabut menyerang dari beberapa arah |
 
 Jurus, serangan jarak jauh, dan Pamungkas milik pendekar, bukan milik senjata, jadi tetap sama dengan senjata apa pun. Panah Sekar adalah **panah cahaya** (ilmu) yang muncul dari tangan, bukan anak panah dari busur.
+
+**Statistik & keseimbangan pendekar** (nilai dari `characters.json`; kerusakan jurus, jarak jauh, dan Pamungkas diukur oleh `npm run test:e2e`, yang juga mencetak tabel ini). Tempo serangan mengalikan kecepatan serangan ringan & berat senjata apa pun yang dipakai.
+
+| Pendekar | Nyawa | Jalan / lari (m/dtk) | Lompat | Berat | Tempo serangan | Jurus | Jarak jauh | Pamungkas (total) | Menang vs CPU sulit / sedang |
+|---|---|---|---|---|---|---|---|---|---|
+| Raka Wisesa | 900 | 2,9 / 6,4 | 7,6 | 1,15 | 0,95× | Perisai Cadas 45 + zirah ±1 dtk | Serpih Batu 42 | Gempa Tujuh Lapis 279 | 61% / 44% |
+| Sekar Lintang | 920 | 3,5 / 7,2 | 8,4 | 0,90 | 1,04× | Panah Rasi 3 × 44 | Panah Tunggal 30 | Hujan Bintang 285 | 51% / 45% |
+| Bara Geni | 1.100 | 2,8 / 6,0 | 7,0 | 1,40 | 0,93× | Cambuk Bara 76 | Lontar Bara 46 | Pusaran Bara 268 | 42% / 67% |
+| Nyi Kabut | 1.050 | 2,4 / 5,8 | 6,8 | 0,80 | 1,15× | Langkah Kabut 75 | Kabut Merayap 34 + lambat | Kabut Pekat 238 | 46% / 45% |
+
+Persentase menang: **`npm run imbang`** — CPU vs CPU untuk tiap pasangan pendekar (kedua sisi, senjata bawaan, benih CPU acak per laga, 100 laga per pasangan per sisi), di tingkat CPU sulit dan sedang. Rata-rata kedua tingkat: Raka 53%, Sekar 48%, Bara 55%, Nyi Kabut 46%. Bara unggul melawan CPU yang jarang menangkis (sedang) dan lebih lemah melawan CPU yang sering menangkis dan menepis (sulit) — wajar untuk petarung lambat yang memukul keras. Nyi Kabut paling lambat berjalan, tetapi kibasan selendangnya cepat dan ia tahan pukulan.
 
 ### Roster & mode uji siluet
 
@@ -84,6 +95,8 @@ Setelah memilih pendekar, layar **Pilih Senjata** menampilkan pratinjau 3D yang 
 |---|---|---|---|---|---|---|---|
 | **Tongkat Bambu** (bawaan Raka) | Tongkat · Nusantara | 1,48 m | 1,00× | 1,00× | 4 | – | kayu |
 | **Busur Perak** (bawaan Sekar) | Busur · Nusantara | 0,65 m | 1,00× | 1,00× | 4 (dengan tendangan) | – | kayu |
+| **Rantai Berbandul** (bawaan Bara) | Rantai · rekaan | 1,25 m | 1,00× | 1,00× | 3 lecutan | **Ayunan Putar**: serangan berat memutar rantai di sekeliling badan — kena dari segala arah sejauh ±1,5 m | rantai |
+| **Selendang Besi** (bawaan Nyi Kabut) | Selendang · rekaan | 1,90 m (panjang, lentur) | 1,00× (lambat) | 1,00× | 3 kibasan | **Lentur**: selendang melilit tangkisan — 35% kerusakan tetap masuk walau ditangkis (Tepis tetap menahan semuanya) | selendang |
 | **Keris** (lurus, luk 5, luk 7) | Belati · Jawa | 0,40 m | 1,25× (cepat) | 0,85× | 4 tusukan | **Serang Balik**: +30% bila mengenai lawan yang sedang menyerang | tusuk |
 | **Kujang** | Bilah kait · Sunda, Jawa Barat | 0,36 m | 1,00× | 1,10× | 4 sabetan | **Kaitan**: serangan berat mengait dan menjatuhkan lawan | sabet |
 | **Golok** | Parang · Jawa Barat, Banten, Betawi | 0,48 m | 0,85× (lambat) | 1,30× | 3 bacokan | **Pecah Tangkis**: serangan berat yang ditangkis membuat lawan terbuka 50 frame | bacok |
@@ -101,6 +114,8 @@ Setelah memilih pendekar, layar **Pilih Senjata** menampilkan pratinjau 3D yang 
 |---|---|---|---|---|
 | Tongkat Bambu | 1,48 m | 2,3 | 52 | 4 |
 | Busur Perak | 0,65 m | 2,7 | 44 | 4 |
+| Rantai Berbandul | 1,25 m | 1,9 | 57 | 3 |
+| Selendang Besi | 1,90 m | 1,8 | 43 | 3 |
 | Keris | 0,40 m | 3,5 | 35 | 4 |
 | Kujang | 0,36 m | 2,5 | 48 | 4 |
 | Golok | 0,48 m | 1,8 | 72 | 3 |
@@ -256,10 +271,11 @@ Semua data serangan ada di JSON, tidak perlu menyentuh kode:
 npm install
 npm run dev          # server pengembangan (buka alamat jaringan di HP untuk uji langsung)
 npm run build        # hasil di dist/
-npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, senjata, satu ronde CPU vs CPU
+npm run test:e2e     # uji Chrome: termuat tanpa error, mekanik inti, senjata, roster & siluet, satu ronde CPU vs CPU
+npm run imbang       # keseimbangan pendekar: CPU vs CPU tiap pasangan (N=laga, TINGKAT=sulit,sedang)
 ```
 
-`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, model Quaternius termuat (klip lengkap, senjata di `hand_r`/`hand_l`, hitbox dari tulang) dan cadangan placeholder bila berkas .glb tidak ada, tiap senjata & varian (keris, tombak) terpasang di tulang tangan model dan di tangan placeholder (≤ 1.500 segitiga, kapsul hitbox sepanjang bilah), layar Pilih Senjata (pratinjau berputar, teks info, 3 bar, varian keris, laga dimulai dengan senjata pilihan, CPU memilih acak), keseimbangan (tabel statistik; tidak ada senjata yang unggul di semua statistik), kombo keris 4 / kujang 4 / golok 3 / kerambit 5 / mandau 4 / rencong 4 / badik 3 dengan bunyinya, Serang Balik keris, Kaitan kujang, Pecah Tangkis golok, Tebasan Lebar mandau (jari-jari ×1,45, jangkauan kena lebih jauh), Serang Sisi rencong (+50% dari samping/belakang, tanpa bonus dari depan), Balas Tepis badik (+100% hanya untuk pukulan pertama dalam jendela), kombo celurit 4 / tombak 3 / sumpit 2 tiupan dengan bunyinya, Kait Tarik celurit (lawan tertarik dari 1,9 m ke ±0,95 m, tidak menarik di tengah kombo), Ujung Tombak (kerusakan ×0,5 dari jarak sangat dekat), anak sumpit (kena dari 5 m, lawan diperlambat 90 frame dengan laju jalan ×0,55, dari dekat ×0,5, ditangkis tanpa lambat), rantai 4 pukulan (terhuyung, hit-stop 50 ms), serangan berat (ancang-ancang, 90 ms, terpental), input buffer (dan penggeser buffer 0/6 frame), penggeser kecepatan serangan, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik (150 ms, terlempar → rebah → bangun), hit-stop nyata 50/90/150 ms ≈ 3/6/9 frame, gerak lambat pukulan penentu, Panel Setel (laga berhenti, penggeser senjata, Salin Nilai, Bawaan), Panah Rasi 3 panah, dan satu ronde CPU vs CPU (senjata acak) sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`; tambahkan `&s1=keris&k1=luk7&s2=golok` untuk memilih senjata (`acak` = bawaan uji).
+`npm run test:e2e` memakai **puppeteer-core** dengan Chrome di `$CHROME_PATH`. Uji ini memeriksa: layar judul tanpa error konsol, tombol gaya, model Quaternius termuat (klip lengkap, senjata di `hand_r`/`hand_l`, hitbox dari tulang) dan cadangan placeholder bila berkas .glb tidak ada, tiap senjata & varian (keris, tombak) terpasang di tulang tangan model dan di tangan placeholder (≤ 1.500 segitiga, kapsul hitbox sepanjang bilah), layar Pilih Senjata (pratinjau berputar, teks info, 3 bar, varian keris, laga dimulai dengan senjata pilihan, CPU memilih acak), keseimbangan (tabel statistik; tidak ada senjata yang unggul di semua statistik), kombo keris 4 / kujang 4 / golok 3 / kerambit 5 / mandau 4 / rencong 4 / badik 3 dengan bunyinya, Serang Balik keris, Kaitan kujang, Pecah Tangkis golok, Tebasan Lebar mandau (jari-jari ×1,45, jangkauan kena lebih jauh), Serang Sisi rencong (+50% dari samping/belakang, tanpa bonus dari depan), Balas Tepis badik (+100% hanya untuk pukulan pertama dalam jendela), kombo celurit 4 / tombak 3 / sumpit 2 tiupan dengan bunyinya, Kait Tarik celurit (lawan tertarik dari 1,9 m ke ±0,95 m, tidak menarik di tengah kombo), Ujung Tombak (kerusakan ×0,5 dari jarak sangat dekat), anak sumpit (kena dari 5 m, lawan diperlambat 90 frame dengan laju jalan ×0,55, dari dekat ×0,5, ditangkis tanpa lambat), rantai 4 pukulan (terhuyung, hit-stop 50 ms), serangan berat (ancang-ancang, 90 ms, terpental), input buffer (dan penggeser buffer 0/6 frame), penggeser kecepatan serangan, cancel ringan → jurus, Tepis, tangkis biasa, Pamungkas sinematik (150 ms, terlempar → rebah → bangun), hit-stop nyata 50/90/150 ms ≈ 3/6/9 frame, gerak lambat pukulan penentu, Panel Setel (laga berhenti, penggeser senjata, Salin Nilai, Bawaan), Panah Rasi 3 panah, roster (semua pendekar di `characters.json` termuat sebagai model dan sebagai placeholder dengan senjata bawaannya; `?roster=siluet`: siluet tiap pasangan pendekar harus cukup berbeda — tumpang-tindih (IoU) < 0,7 di tampak depan dan samping, tabel ukuran & IoU dicetak), tiap pendekar (jurus, jarak jauh, dan Pamungkas kena dengan senjata bawaannya; tabel statistik pendekar dicetak), Ayunan Putar rantai (kena lawan di belakang badan), Lentur selendang (35% tembus tangkisan), Langkah Kabut (larut & kebal, muncul ±1,1 m di samping lawan, memukul), Kabut Merayap (memperlambat lawan), dan satu ronde CPU vs CPU (senjata acak) sampai selesai. Mode uji juga bisa dibuka manual: `?autotest=1&speed=4&rounds=1`; tambahkan `&s1=keris&k1=luk7&s2=golok` untuk memilih senjata (`acak` = bawaan uji).
 
 ### Struktur
 

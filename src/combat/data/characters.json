@@ -40,14 +40,14 @@
         { "jenis": "pelindungBahu", "warna": "aksen", "sisi": "kiri", "ukuran": 0.085 }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Watu", "rendah": 0.07, "lebar": 0.12, "condong": 0.05, "bungkuk": 0 },
-      "statistik": { "nyawa": 1000, "jalan": 3.1, "lari": 6.4, "lompat": 7.6, "berat": 1.15, "tempo": 0.97, "badan": { "jari": 0.42, "tinggi": 1.5 } },
+      "statistik": { "nyawa": 900, "jalan": 2.9, "lari": 6.4, "lompat": 7.6, "berat": 1.15, "tempo": 0.95, "badan": { "jari": 0.42, "tinggi": 1.5 } },
       "senjataBawaan": "tongkat-bambu",
       "ilmu": {
         "nama": "Ilmu Batu",
         "unsur": "batu",
         "jarakJauh": {"name": "Serpih Batu", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 80, "damage": 0, "startup": 12, "active": 2, "recovery": 18, "projectile": {"kind": "rock", "kelas": "ringan", "count": 1, "spread": 0, "speed": 17, "life": 50, "radius": 0.38, "height": 1.2, "damage": 42, "hitstun": 20, "blockstun": 12, "push": 2.2, "meterGain": 6}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
       },
-      "jurus": {"name": "Perisai Cadas", "anim": "jurus", "kelas": "berat", "type": "shield", "cost": 100, "damage": 55, "startup": 10, "active": 6, "recovery": 16, "hitbox": {"offset": [0, 1.0, 0.0], "radius": 2.5}, "hitstun": 30, "blockstun": 16, "push": 7.5, "lunge": 0, "meterGain": 0, "armorFrames": 150, "armorDamageScale": 0.3, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
+      "jurus": {"name": "Perisai Cadas", "anim": "jurus", "kelas": "berat", "type": "shield", "cost": 100, "damage": 45, "startup": 10, "active": 6, "recovery": 16, "hitbox": {"offset": [0, 1.0, 0.0], "radius": 2.5}, "hitstun": 30, "blockstun": 16, "push": 7.5, "lunge": 0, "meterGain": 0, "armorFrames": 60, "armorDamageScale": 0.6, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
       "pamungkas": {"name": "Gempa Tujuh Lapis", "jenis": "gempaLapis", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 250, "layers": 7, "layerDamage": 28, "finalDamage": 124, "firstLayerFrame": 80, "layerInterval": 16, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40},
       "cpu": { "gaya": "bertahan lalu memukul berat", "agresi": 1.0, "jarakJauh": 1.0, "jurusJauh": 0.0, "jurusDekat": 1.0 },
       "placeholder": {
@@ -173,16 +173,16 @@
         { "jenis": "rambutKasar", "warna": "rambut", "jumlah": 26, "panjang": 0.05 }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Tungku", "rendah": 0.08, "lebar": 0.18, "condong": 0.09, "bungkuk": 0.04 },
-      "statistik": { "nyawa": 1100, "jalan": 2.8, "lari": 6.0, "lompat": 7.0, "berat": 1.4, "tempo": 0.92, "badan": { "jari": 0.47, "tinggi": 1.62 } },
+      "statistik": { "nyawa": 1100, "jalan": 2.8, "lari": 6.0, "lompat": 7.0, "berat": 1.4, "tempo": 0.93, "badan": { "jari": 0.47, "tinggi": 1.62 } },
       "senjataBawaan": "rantai-berbandul",
       "ilmu": {
         "nama": "Ilmu Api",
         "unsur": "api",
         "jarakJauh": {"name": "Lontar Bara", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 85, "damage": 0, "startup": 13, "active": 2, "recovery": 19, "projectile": {"kind": "ember", "kelas": "ringan", "count": 1, "spread": 0, "speed": 15, "life": 52, "radius": 0.45, "height": 1.15, "damage": 46, "hitstun": 22, "blockstun": 13, "push": 2.6, "meterGain": 6}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
       },
-      "jurus": {"name": "Cambuk Bara", "anim": "jurus", "kelas": "berat", "type": "sapuan", "cost": 100, "damage": 86, "startup": 12, "active": 8, "recovery": 20, "hitbox": {"offset": [0, 1.05, 1.7], "radius": 0.38}, "sapuan": {"jari": 2.7, "pangkal": 0.5, "dari": 75, "ke": -75}, "hitstun": 30, "blockstun": 16, "push": 6.5, "lunge": 0.6, "meterGain": 0, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
+      "jurus": {"name": "Cambuk Bara", "anim": "jurus", "kelas": "berat", "type": "sapuan", "cost": 100, "damage": 76, "startup": 12, "active": 8, "recovery": 20, "hitbox": {"offset": [0, 1.05, 1.7], "radius": 0.38}, "sapuan": {"jari": 2.7, "pangkal": 0.5, "dari": 75, "ke": -75}, "hitstun": 30, "blockstun": 16, "push": 6.5, "lunge": 0.6, "meterGain": 0, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
       "pamungkas": {"name": "Pusaran Bara", "jenis": "pusaranBara", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 9, "duration": 250, "turns": 8, "turnDamage": 22, "finalDamage": 132, "firstTurnFrame": 92, "turnInterval": 14, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7.5, "finalHitstun": 40},
-      "cpu": { "gaya": "menekan dari jarak menengah", "agresi": 1.15, "jarakJauh": 0.8, "jurusJauh": 0.0, "jurusDekat": 1.2 },
+      "cpu": { "gaya": "menekan dari jarak menengah", "agresi": 1.05, "jarakJauh": 0.8, "jurusJauh": 0.0, "jurusDekat": 1.2 },
       "placeholder": {
         "bulk": 1.3,
         "warnaKaki": "kulit",
@@ -237,16 +237,16 @@
         { "jenis": "sanggul", "warna": "rambut", "ukuran": 0.064, "warnaTusuk": "senjata" }
       ],
       "kudaKuda": { "nama": "Kuda-kuda Halimun", "rendah": 0.03, "lebar": 0.02, "condong": 0.06, "bungkuk": 0.3 },
-      "statistik": { "nyawa": 900, "jalan": 2.4, "lari": 5.8, "lompat": 6.8, "berat": 0.8, "tempo": 0.95, "badan": { "jari": 0.4, "tinggi": 1.36 } },
+      "statistik": { "nyawa": 1050, "jalan": 2.4, "lari": 5.8, "lompat": 6.8, "berat": 0.8, "tempo": 1.15, "badan": { "jari": 0.4, "tinggi": 1.36 } },
       "senjataBawaan": "selendang-besi",
       "ilmu": {
         "nama": "Ilmu Kabut",
         "unsur": "kabut",
         "jarakJauh": {"name": "Kabut Merayap", "anim": "ranged", "kelas": "ringan", "type": "projectile", "cost": 0, "cooldown": 80, "damage": 0, "startup": 14, "active": 2, "recovery": 20, "projectile": {"kind": "kabut", "kelas": "ringan", "count": 1, "spread": 0, "speed": 9, "life": 80, "radius": 0.55, "height": 0.95, "damage": 34, "hitstun": 22, "blockstun": 12, "push": 1.0, "meterGain": 6, "perlambat": {"kali": 0.6, "frame": 75}}, "next": null, "cancel": [], "trail": false, "sfx": "throw"}
       },
-      "jurus": {"name": "Langkah Kabut", "anim": "jurus", "kelas": "berat", "type": "teleport", "cost": 100, "damage": 62, "startup": 24, "active": 5, "recovery": 20, "teleport": {"larut": 0.12, "muncul": 0.6, "jarak": 1.1}, "hitbox": {"offset": [0, 1.0, 0.8], "radius": 0.5}, "hitstun": 28, "blockstun": 15, "push": 4.2, "lunge": 0, "meterGain": 0, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
+      "jurus": {"name": "Langkah Kabut", "anim": "jurus", "kelas": "berat", "type": "teleport", "cost": 100, "damage": 75, "startup": 24, "active": 5, "recovery": 20, "teleport": {"larut": 0.12, "muncul": 0.6, "jarak": 1.1}, "hitbox": {"offset": [0, 1.0, 0.8], "radius": 0.5}, "hitstun": 28, "blockstun": 15, "push": 4.2, "lunge": 0, "meterGain": 0, "next": null, "cancel": [], "trail": false, "sfx": "jurus"},
       "pamungkas": {"name": "Kabut Pekat", "jenis": "kabutPekat", "anim": "ultimate", "kelas": "pamungkas", "type": "ultimate", "cost": 300, "range": 10, "duration": 236, "strikes": 6, "strikeDamage": 24, "finalDamage": 130, "firstStrikeFrame": 84, "strikeInterval": 18, "startup": 20, "active": 1, "recovery": 30, "next": null, "cancel": [], "sfx": "ultimate", "holdHitstun": 90, "finalPush": 7, "finalHitstun": 40},
-      "cpu": { "gaya": "larut dalam kabut, menyerang dari samping", "agresi": 0.9, "jarakJauh": 1.0, "jurusJauh": 0.55, "jurusDekat": 0.5 },
+      "cpu": { "gaya": "larut dalam kabut, menyerang dari samping", "agresi": 1.0, "jarakJauh": 1.0, "jurusJauh": 0.55, "jurusDekat": 0.8 },
       "placeholder": {
         "bulk": 0.86,
         "warnaKaki": "utama",
