@@ -10,7 +10,8 @@
 //   makhluk   aturan makhluk (CLAUDE.md §8): tab Makhluk, teks info, super armor, cengkeraman, Hentak Bumi, Lesat, wujud api
 //   panel     Panel Setel & Salin Nilai
 //   laga      satu ronde CPU vs CPU (senjata acak) sampai selesai
-// Setiap bagian gagal bila ada galat konsol.
+// Setiap bagian gagal bila ada galat konsol. Uji menunggu kejadian sebenarnya (__tunggu, __gambar), bukan lama waktu tetap;
+// LAMBAT=600 menahan tiap gambar 600 md untuk meniru mesin lambat (server GitHub bisa selambat itu saat shader dirakit).
 import { execSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -106,9 +107,27 @@ if (ada('senjata')) {
   else console.log(`✓ keseimbangan: tidak ada senjata yang unggul di semua statistik (${S.length} senjata)`);
 }
 
-async function openPage(query) {
+/** Halaman kosong dengan alat tunggu: __tunggu(cek) = sampai cek() benar (hasil: benar/tidak), __gambar(n) = n gambar berikutnya. */
+async function halaman() {
   const page = await browser.newPage();
   await page.setViewport({ width: 960, height: 540 });
+  await page.evaluateOnNewDocument(() => {
+    window.__tunggu = async (cek, batas = 15000) => {
+      for (const t = performance.now(); !cek();) { if (performance.now() - t > batas) return false; await new Promise((r) => setTimeout(r, 20)); }
+      return true;
+    };
+    window.__gambar = (n = 3) => new Promise((r) => { const lagi = () => (n-- > 0 ? requestAnimationFrame(lagi) : r()); lagi(); });
+  });
+  if (process.env.LAMBAT) await page.evaluateOnNewDocument((ms) => {
+    const raf = window.requestAnimationFrame.bind(window), batal = new Set(); let n = 0;
+    window.requestAnimationFrame = (f) => { const id = ++n; setTimeout(() => raf((t) => { if (!batal.delete(id)) f(t); }), ms); return id; };
+    window.cancelAnimationFrame = (id) => { batal.add(id); };
+  }, +process.env.LAMBAT);
+  return page;
+}
+
+async function openPage(query) {
+  const page = await halaman();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`[console] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   await page.goto(`http://localhost:${PORT}/${query}`, { waitUntil: 'load' });
@@ -199,8 +218,7 @@ try {
     await pq.close();
 
     // Cadangan: bila berkas .glb tidak ada, karakter placeholder prosedural dipakai.
-    const pf = await browser.newPage();
-    await pf.setViewport({ width: 960, height: 540 });
+    const pf = await halaman();
     const fbErrors = [];
     pf.on('pageerror', (e) => fbErrors.push(e.message));
     await pf.setRequestInterception(true);
@@ -220,7 +238,7 @@ try {
       for (const [i, id] of ids.entries()) {
         g.startMatch({ p1: id, p2: ids[(i + 1) % ids.length], mode: 'training', diff: 'mudah' });
         for (let k = 0; k < 30; k++) g.step();
-        await new Promise((res) => setTimeout(res, 150)); // beberapa frame gambar
+        await window.__gambar();
         out.push({ id, model: !!g.f1.rig.isModel, tip: !!g.f1.rig.weaponTip, w: g.f1.weaponId });
       }
       return out;
@@ -256,12 +274,12 @@ try {
       const r = await ps.evaluate(async (id) => {
         document.querySelector(`.wcard[data-id="${id}"]`).click();
         const f0 = window.__weaponPreview.frames;
-        await new Promise((res) => setTimeout(res, 400));
+        const spin = await window.__tunggu(() => window.__weaponPreview.id === id && window.__weaponPreview.frames > f0 + 1); // dua gambar baru
         const q = (sel) => document.querySelector(`.screen.wsel ${sel}`);
         return {
           id: window.__weaponPreview.id, nama: q('h3').textContent, asal: q('.asal').textContent, info: q('.txt').textContent,
           bars: [...document.querySelectorAll('.wbar')].map((b) => [b.children[0].textContent, parseFloat(b.querySelector('i').style.width)]),
-          varian: [...document.querySelectorAll('.wvar button')].map((b) => b.dataset.v), tris: window.__weaponPreview.tris, spin: window.__weaponPreview.frames > f0,
+          varian: [...document.querySelectorAll('.wvar button')].map((b) => b.dataset.v), tris: window.__weaponPreview.tris, spin,
         };
       }, w.id);
       ui.push(r);
@@ -277,11 +295,11 @@ try {
     const fight = await ps.evaluate(async () => {
       document.querySelector('.wcard[data-id="keris"]').click();
       document.querySelector('.wvar button[data-v="luk7"]').click();
-      await new Promise((res) => setTimeout(res, 300));
+      await window.__tunggu(() => window.__weaponPreview.variant === 'luk7');
       const prev = window.__weaponPreview.variant;
       [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === 'Pilih Arena').click();
       [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === 'Mulai!').click();
-      await new Promise((res) => setTimeout(res, 500));
+      await window.__gambar();
       const g = window.__game;
       return { prev, mode: g.mode, w1: g.f1.weaponId, k1: g.f1.weaponVariant, w2: g.f2.weaponId, hud: document.querySelector('.pbar .wpn')?.textContent, freed: window.__weaponPreview === null };
     });
@@ -764,7 +782,7 @@ try {
       }
       btn('Lanjut').click(); const tombol = !!btn('Pilih Arena') && !btn('Pilih Senjata');
       btn('Pilih Arena').click(); btn('Mulai!').click();
-      await new Promise((r) => setTimeout(r, 400));
+      await window.__gambar();
       const g = window.__game;
       return { pendekar, out, tombol, mode: g.mode, id: g.f1.def.id, w: g.f1.weaponId, lompat: document.querySelector('.touch [data-a="jump"], .touch .jump')?.textContent ?? [...document.querySelectorAll('.touch *')].map((x) => x.textContent.trim()).find((x) => x === 'Lesat') };
     }, MK.map((c) => c.nama));
@@ -914,7 +932,7 @@ try {
     ew.value = '1.2'; ew.dispatchEvent(new Event('input', { bubbles: true }));
     const wdmg = [base, g.f1.moves.light1.damage];
     document.querySelector('.tune [data-act="copy"]').click();
-    await new Promise((r) => setTimeout(r, 300));
+    await window.__tunggu(() => document.querySelector('.tune textarea').value && document.querySelector('.tune-msg').textContent);
     const text = document.querySelector('.tune textarea').value;
     const copyMsg = document.querySelector('.tune-msg').textContent;
     const saved = localStorage.getItem('gp.setel');
@@ -926,7 +944,7 @@ try {
     };
   });
   await pt.evaluate(() => document.querySelector('.tune [data-act="close"]').click());
-  await new Promise((r) => setTimeout(r, 600));
+  await pt.evaluate((st) => window.__tunggu(() => window.__game.stateT !== st), t2.st);
   const t3 = await pt.evaluate(() => ({ open: !!document.querySelector('.tune.open'), st: window.__game.stateT }));
   let json = null, wjson = null;
   try { json = JSON.parse(t2.text.split('JSON rasa-pukulan: ')[1].split('\n')[0]); } catch { /* diperiksa di bawah */ }
