@@ -1,7 +1,9 @@
 // Uji e2e: bangun → sajikan dist/ → buka di Chrome (puppeteer-core, $CHROME_PATH).
 // 1) Layar judul & gaya; model karakter & cadangan placeholder; tiap senjata di tangan; layar Pilih Senjata.
+// 1d) Roster ?roster=siluet: semua karakter characters.json berjajar; siluet tiap pasangan harus cukup berbeda.
 // 0) Keseimbangan senjata: tidak ada senjata yang unggul di semua statistik (tabel statistik dicetak).
 // 2) Mekanik + rasa pukulan (hit-stop, reaksi, buffer, cancel, properti senjata, Panel Setel).
+// 2a) Tiap pendekar (senjata bawaan): jurus, ilmu, Pamungkas, mekanik khasnya; tabel statistik karakter dicetak.
 // 3) Satu ronde CPU vs CPU (senjata acak) berjalan sampai selesai, tanpa error konsol.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs';
@@ -21,6 +23,9 @@ const WLIST = WEAPONS.senjata.flatMap((w) => (w.model?.varian?.length ? w.model.
   lights: Object.keys(WEAPONS.kelas[w.kelas].serangan).filter((x) => /^light\d+$/.test(x)).length,
   proj: Object.values(WEAPONS.kelas[w.kelas].serangan).filter((x) => x.type === 'projectile').length,
 })));
+// Roster dari data (CLAUDE.md §5). Siluet dua karakter dianggap terlalu mirip bila tumpang-tindihnya (IoU) ≥ batas ini.
+const CHARS = JSON.parse(readFileSync('src/combat/data/characters.json', 'utf8')).karakter;
+const SILUET_MAKS = 0.7;
 
 if (!process.env.SKIP_BUILD) execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_BASE: './' } });
 // Server statis kecil untuk dist/ (tanpa proses tambahan).
@@ -122,7 +127,7 @@ try {
     });
     console.log('  model:', JSON.stringify(r));
     const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
-    ok(r.karakter.raka === 'model' && r.karakter.sekar === 'model' && r.model[0] && r.model[1], 'model Raka & Sekar (Quaternius) termuat');
+    ok(CHARS.every((c) => r.karakter[c.id] === 'model') && r.model[0] && r.model[1], `model semua karakter (Quaternius) termuat: ${CHARS.map((c) => c.id).join(', ')}`);
     ok(r.kurang.length === 0 && r.klip >= 20, `semua klip yang dipetakan tersedia (${r.klip} klip)`);
     ok(r.tongkat === 'hand_r' && r.busur === 'hand_l', 'tongkat di tulang hand_r, busur di tulang hand_l');
     ok(['light1', 'light2', 'light3', 'light4', 'heavy', 'air'].every((k) => r.hitbox.includes(k) && r.hitbox2.includes(k)), 'hitbox serangan jarak dekat dari posisi tulang');
@@ -135,7 +140,8 @@ try {
         g.startMatch({ p1: 'raka', p2: 'sekar', mode: 'training', diff: 'mudah', s1: id, k1: k });
         const r = g.f1.rig, m = g.f1.moves, V = r.root.position.constructor;
         const attacks = Object.keys(m).filter((x) => /^(light\d+|heavy|air)$/.test(x));
-        const melee = attacks.filter((x) => m[x].hitbox); // serangan jarak dekat (anak sumpit = proyektil, tanpa hitbox)
+        // serangan jarak dekat berkapsul tulang (anak sumpit = proyektil tanpa hitbox; Ayunan Putar = bola di sekeliling badan)
+        const melee = attacks.filter((x) => m[x].hitbox && !m[x].putaran);
         const L = r.weaponTip.getWorldPosition(new V()).distanceTo(r.weaponBase.getWorldPosition(new V()));
         return {
           id, k, senjata: g.f1.weaponId, varian: g.f1.weaponVariant, bone: boneOf(r.weaponTip), tris: r.weaponTris,
@@ -170,8 +176,20 @@ try {
       await new Promise((res) => setTimeout(res, 1500));
       return { karakter: window.__modelInfo.karakter, model: [!!g.f1.rig.isModel, !!g.f2.rig.isModel], tip: !!g.f1.rig.weaponTip, mode: g.mode };
     });
-    ok(fb.karakter.raka === 'placeholder' && fb.karakter.sekar === 'placeholder' && !fb.model[0] && !fb.model[1] && fb.tip && fb.mode === 'fight' && !fbErrors.length,
+    ok(CHARS.every((c) => fb.karakter[c.id] === 'placeholder') && !fb.model[0] && !fb.model[1] && fb.tip && fb.mode === 'fight' && !fbErrors.length,
       `tanpa berkas model → karakter placeholder tetap jalan ${fbErrors.length ? JSON.stringify(fbErrors) : ''}`);
+    const fbAll = await pf.evaluate(async (ids) => {
+      const g = window.__game, out = [];
+      for (const [i, id] of ids.entries()) {
+        g.startMatch({ p1: id, p2: ids[(i + 1) % ids.length], mode: 'training', diff: 'mudah' });
+        for (let k = 0; k < 30; k++) g.step();
+        await new Promise((res) => setTimeout(res, 150)); // beberapa frame gambar
+        out.push({ id, model: !!g.f1.rig.isModel, tip: !!g.f1.rig.weaponTip, w: g.f1.weaponId });
+      }
+      return out;
+    }, CHARS.map((c) => c.id));
+    ok(fbAll.every((x, i) => !x.model && x.tip && x.w === CHARS[i].senjataBawaan) && !fbErrors.length,
+      `placeholder tiap karakter dengan senjata bawaannya: ${fbAll.map((x) => `${x.id} → ${x.w}`).join(', ')}`);
     const pw = await pf.evaluate((wl) => {
       const g = window.__game;
       return wl.map(({ id, k }) => {
@@ -246,6 +264,34 @@ try {
     await ps.close();
   }
 
+  // 1d) Mode uji ?roster=siluet: semua karakter berjajar sebagai siluet; tiap karakter harus bisa dikenali dari siluetnya.
+  // window.__roster.ukur() menggambar tiap karakter sendiri (pose diam, tampak depan & samping) dan menghitung
+  // tumpang-tindih (IoU) siluet tiap pasangan; pasangan dengan IoU ≥ SILUET_MAKS di salah satu tampak = terlalu mirip.
+  {
+    const pr = await openPage('?roster=siluet');
+    await pr.waitForFunction(() => window.__roster?.items?.length, { timeout: 30000 });
+    await new Promise((r) => setTimeout(r, 800));
+    if (SHOTS) await pr.screenshot({ path: `${OUT}/roster-siluet.png` });
+    const R = await pr.evaluate(() => {
+      const v = window.__roster;
+      return { ids: v.items.map((it) => it.def.id), model: v.items.map((it) => !!it.rig.isModel), ...v.ukur() };
+    });
+    const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
+    console.log('  siluet (tinggi × lebar, m)      depan        samping');
+    for (const id of R.ids) {
+      const k = R.karakter[id], f = (x) => `${x.tinggi.toFixed(2)} × ${x.lebar.toFixed(2)}`;
+      console.log(`    ${id.padEnd(28)} ${f(k.depan)}  ${f(k.samping)}`);
+    }
+    console.log('  tumpang-tindih siluet (IoU)    depan  samping   (makin kecil makin mudah dibedakan)');
+    for (const p of R.pasangan) console.log(`    ${`${p.a} – ${p.b}`.padEnd(28)} ${p.depan.toFixed(3)}  ${p.samping.toFixed(3)}`);
+    ok(R.ids.join() === CHARS.map((c) => c.id).join() && R.model.every(Boolean), `?roster=siluet: ${R.ids.length} karakter berjajar (${R.ids.join(', ')})`);
+    const mirip = R.pasangan.filter((p) => p.depan >= SILUET_MAKS || p.samping >= SILUET_MAKS);
+    const maks = Math.max(...R.pasangan.flatMap((p) => [p.depan, p.samping]));
+    ok(R.pasangan.length === (R.ids.length * (R.ids.length - 1)) / 2 && !mirip.length,
+      `siluet tiap pasangan karakter cukup berbeda (IoU < ${SILUET_MAKS}, tertinggi ${maks.toFixed(3)})${mirip.length ? `; terlalu mirip: ${mirip.map((p) => `${p.a}–${p.b}`).join(', ')}` : ''}`);
+    await pr.close();
+  }
+
   // 2) Mekanik pertarungan (deterministik, langkah logika dipanggil langsung)
   const pm = await openPage('');
   await pm.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
@@ -296,7 +342,7 @@ try {
     // c2) kecepatan serangan 1,5× memendekkan ancang-ancang
     slider('kecepatanSerangan', 1.5);
     setup(); press('heavy'); release('heavy'); steps(1);
-    R.speed = { st: g.f1.ph?.st, base: g.f1.moves.heavy.startup };
+    R.speed = { st: g.f1.ph?.st, base: g.f1.moves.heavy.startup, k: g.f1.moves.heavy.kecepatan || 1 }; // k = kecepatan senjata × tempo karakter
     resetTune();
     setup(); press('heavy'); release('heavy'); steps(1);
     R.speedBack = g.f1.ph?.st;
@@ -425,7 +471,9 @@ try {
     };
     R.balas = { badik: balas('badik'), lambat: balas('badik', 50), keris: balas('keris') };
     const dist = () => Math.hypot(g.f2.pos.x - g.f1.pos.x, g.f2.pos.z - g.f1.pos.z);
-    const at = (s1, d) => { setup('raka', 'sekar', s1); g.f1.reset(0, 0, Math.PI / 2); g.f2.reset(d, 0, -Math.PI / 2); hits.length = 0; };
+    // Uji properti senjata: tempo serangan karakter (characters.json) dinetralkan agar hasilnya hanya bergantung pada senjata.
+    setup('raka', 'sekar'); const rakaStats = g.f1.def.stats, tempoRaka = rakaStats.tempo;
+    const at = (s1, d) => { rakaStats.tempo = 1; setup('raka', 'sekar', s1); g.f1.reset(0, 0, Math.PI / 2); g.f2.reset(d, 0, -Math.PI / 2); hits.length = 0; };
     // celurit: Kait Tarik — serangan berat pembuka menarik lawan sampai ±jarak tarikan; di tengah kombo tidak menarik
     at('celurit', 1.9);
     press('heavy'); release('heavy');
@@ -459,6 +507,7 @@ try {
       return Math.hypot(g.f1.pos.x - x0, g.f1.pos.z - z0);
     };
     R.anakSumpit.laju = +(jalan(true) / jalan(false)).toFixed(2);
+    rakaStats.tempo = tempoRaka;
     // h) Sekar: Panah Rasi menembakkan 3 panah
     setup('sekar', 'raka'); g.f1.reset(-5, 0, Math.PI / 2); g.f2.reset(5, 0, -Math.PI / 2); g.f1.meter = 100;
     press('jurus'); release('jurus'); steps(g.f1.moves.jurus.startup + 2);
@@ -473,7 +522,7 @@ try {
   expect(mech.heavy.reaction === 'knockback' && mech.heavy.ms === 90 && mech.heavy.anticip === 1, 'serangan berat: ancang-ancang, hit-stop 90 ms, terpental');
   expect(mech.bufferedChain === 'light2', 'input buffer 6 frame meneruskan rantai');
   expect(mech.noBufferChain !== 'light2' && mech.bufferBack === 'light2', 'penggeser buffer 0 frame memutus rantai, 6 frame memulihkan');
-  expect(mech.speed.st === Math.round(mech.speed.base / 1.5) && mech.speedBack === mech.speed.base, 'penggeser kecepatan serangan 1,5× memendekkan ancang-ancang; Bawaan memulihkan');
+  expect(mech.speed.st === Math.round(mech.speed.base / (1.5 * mech.speed.k)) && mech.speedBack === Math.round(mech.speed.base / mech.speed.k), 'penggeser kecepatan serangan 1,5× memendekkan ancang-ancang; Bawaan memulihkan');
   expect(mech.cancel.moveId === 'jurus' && mech.cancel.cancels === 1, 'cancel dari serangan ringan ke jurus');
   expect(mech.parry.p1 === 'parried' && mech.parry.parries === 1, 'tepis membuat penyerang terhuyung');
   expect(mech.block.p2 === 'blockstun' && mech.block.parries === 0, 'tangkis biasa tanpa tepis');
@@ -521,6 +570,94 @@ try {
       `sumpit: anak sumpit dari 5 m memperlambat lawan ${sumpit.khusus.frame} frame (laju ×${A.laju}), dari dekat kerusakan ×${sumpit.khusus.kali}, ditangkis tanpa lambat (${JSON.stringify(A)})`);
   }
   await pm.close();
+
+  // 2a) Tiap pendekar dengan senjata bawaannya: jurus, ilmu (jarak jauh), Pamungkas; mekanik khas tiap karakter.
+  {
+    const pc = await openPage('');
+    await pc.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
+    const C = await pc.evaluate((ids) => {
+      const g = window.__game, R = { jurus: {}, ilmu: {}, ult: {} }, ev = [];
+      const setup = (p1, d = 1.4, s1 = null) => {
+        g.startMatch({ p1, p2: 'raka', mode: 'training', diff: 'sedang', s1 });
+        g.f1.reset(-d / 2, 0, Math.PI / 2); g.f2.reset(d / 2, 0, -Math.PI / 2);
+        g.f1.meter = 300; g.hitstopMs = 0; g.slow = null; g.cpu2 = null; ev.length = 0;
+      };
+      const steps = (n, until = null) => { let k = 0, guard = 0; while (k < n && guard++ < 3000) { const u = g.ultimate; g.step(); if (!u) k++; if (until?.()) break; } };
+      const press = (a) => { g.input.pressAction(a); g.input.releaseAction(a); };
+      const who = (f) => (f === g.f1 ? 1 : 2);
+      const dist = () => +Math.hypot(g.f1.pos.x - g.f2.pos.x, g.f1.pos.z - g.f2.pos.z).toFixed(2);
+      g.on('hit', (e) => ev.push({ k: 'hit', p: who(e.att), dmg: e.dmg, proj: !!e.isProjectile }));
+      g.on('block', (e) => ev.push({ k: 'block', p: who(e.att), chip: e.chip, lentur: e.lentur, dmg: e.h?.damage }));
+      g.on('larut', (e) => ev.push({ k: 'larut', p: who(e.f), fr: e.f.stateFrame, larut: e.f.larut, kebal: e.f.invulnerable }));
+      g.on('muncul', (e) => ev.push({ k: 'muncul', p: who(e.f), fr: e.f.stateFrame, larut: e.f.larut, d: dist() }));
+      const kena = () => ev.filter((e) => e.k === 'hit' && e.p === 1);
+      const JARAK = { projectile: 5, teleport: 5, sapuan: 2.3 };
+      for (const id of ids) {
+        setup(id);
+        const J = g.f1.moves.jurus, d = JARAK[J.type] ?? 1.4;
+        setup(id, d); press('jurus'); steps(120);
+        R.jurus[id] = { nama: J.name, type: J.type, d, kena: kena().length, dmg: kena().reduce((a, h) => a + h.dmg, 0) };
+        // Tenaga kosong: tombol Jurus melepas ilmu jarak jauh.
+        setup(id, 5); g.f1.meter = 0; press('jurus'); steps(90, () => kena().length > 0);
+        R.ilmu[id] = { nama: g.f1.moves.ranged.name, proj: !!kena()[0]?.proj, dmg: kena()[0]?.dmg ?? 0, lambat: g.f2.lambat, kali: g.f2.slowMul };
+        setup(id); const hp0 = g.f2.hp;
+        press('ultimate'); for (let i = 0; i < 4 && !g.ultimate; i++) g.step();
+        const started = !!g.ultimate; let fr = 0;
+        while (g.ultimate && fr < 600) { g.step(); fr++; }
+        R.ult[id] = { nama: g.f1.moves.ultimate.name, started, fr, kena: kena().length, dmg: Math.round(hp0 - g.f2.hp), def: g.f2.state, larut: g.f1.larut };
+      }
+      // Bara Geni: Ayunan Putar (serangan berat rantai) kena lawan di belakang badan; senjata biasa (golok) tidak.
+      const putar = (s1) => {
+        setup('bara', 1.4, s1); press('heavy'); steps(1);
+        const fx = Math.sin(g.f1.yaw), fz = Math.cos(g.f1.yaw);
+        g.f2.pos.set(g.f1.pos.x - fx * 1.25, 0, g.f1.pos.z - fz * 1.25);
+        steps(90);
+        return kena().length;
+      };
+      R.putaran = { rantai: putar(null), golok: putar('golok') };
+      // Nyi Kabut: selendang besi melilit tangkisan (sebagian kerusakan tetap masuk); keris memakai chip biasa.
+      const tembus = (s1) => {
+        setup('kabut', 1.4, s1);
+        g.cpu2 = { think: () => ({ wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: true }) };
+        steps(20); const hp = g.f2.hp; ev.length = 0;
+        press('light'); steps(40);
+        return { ...ev.find((e) => e.k === 'block' && e.p === 1), hilang: Math.round(hp - g.f2.hp), kena: kena().length };
+      };
+      R.lentur = { selendang: tembus(null), keris: tembus('keris') };
+      // Langkah Kabut dari 5 m: larut (tak terlihat & kebal) → muncul di samping lawan → memukul.
+      setup('kabut', 5); press('jurus'); steps(80);
+      R.teleport = { larut: ev.find((e) => e.k === 'larut'), muncul: ev.find((e) => e.k === 'muncul'), kena: kena().length, dmg: kena()[0]?.dmg, akhir: g.f1.larut };
+      g.showTitle();
+      return R;
+    }, CHARS.map((c) => c.id));
+    console.log('  pendekar:', JSON.stringify(C));
+    const ok = (c, m) => { if (c) console.log('✓', m); else fail(m); };
+    for (const c of CHARS) {
+      const j = C.jurus[c.id], i = C.ilmu[c.id], u = C.ult[c.id];
+      ok(j.kena >= 1 && j.dmg > 0, `${c.nama}: jurus ${j.nama} (${j.type ?? 'jarak dekat'}) kena dari ${j.d} m (${j.dmg})`);
+      ok(i.proj && i.dmg > 0, `${c.nama}: ilmu ${i.nama} kena dari 5 m (${i.dmg})`);
+      ok(u.started && u.fr >= 180 && u.fr <= 300 && u.dmg > 200 && ['launch', 'koAir'].includes(u.def) && !u.larut,
+        `${c.nama}: Pamungkas ${u.nama} — ${u.fr} frame, ${u.kena} pukulan, ${u.dmg} kerusakan, lawan terlempar`);
+    }
+    ok(C.putaran.rantai >= 1 && C.putaran.golok === 0, `Bara Geni: Ayunan Putar (berat rantai) kena lawan di belakang badan (golok: ${C.putaran.golok ? 'kena' : 'tidak'})`);
+    const kab = CHARS.find((c) => c.id === 'kabut'), chipK = WEAPONS.senjata.find((w) => w.id === 'selendang-besi').khusus.chip, L = C.lentur;
+    ok(L.selendang.lentur && L.selendang.chip === Math.round(L.selendang.dmg * chipK) && L.selendang.hilang === L.selendang.chip && !L.selendang.kena
+      && !L.keris.lentur && L.keris.chip < L.selendang.chip,
+      `Nyi Kabut: selendang besi menembus tangkisan ${Math.round(chipK * 100)}% (${L.selendang.chip} dari ${L.selendang.dmg}; keris: ${L.keris.chip} dari ${L.keris.dmg})`);
+    const T = C.teleport, Tj = kab.jurus.teleport;
+    ok(T.larut?.larut && T.larut.kebal && T.muncul && !T.muncul.larut && Math.abs(T.muncul.d - Tj.jarak) < 0.2 && T.kena === 1 && !T.akhir,
+      `Nyi Kabut: Langkah Kabut — larut & kebal di frame ${T.larut?.fr}, muncul ${T.muncul?.d} m di samping lawan di frame ${T.muncul?.fr}, kena ${T.dmg}`);
+    const pk = kab.ilmu.jarakJauh.projectile.perlambat, ik = C.ilmu.kabut;
+    ok(ik.lambat > 0 && ik.kali === pk.kali && CHARS.filter((c) => c.id !== 'kabut').every((c) => C.ilmu[c.id].kali === 1),
+      `Nyi Kabut: Kabut Merayap memperlambat lawan (laju ×${ik.kali}, sisa ${ik.lambat} frame); ilmu lain tidak`);
+    // Tabel statistik karakter (data characters.json + kerusakan terukur di atas).
+    console.log('  statistik karakter: nyawa · jalan/lari (m/dtk) · lompat · berat · tempo · senjata bawaan · jurus · ilmu · Pamungkas (kerusakan terukur)');
+    for (const c of CHARS) {
+      const s = c.statistik, j = C.jurus[c.id], i = C.ilmu[c.id], u = C.ult[c.id];
+      console.log(`    ${c.nama.padEnd(15)} ${String(s.nyawa).padStart(5)}  ${s.jalan.toFixed(1)}/${s.lari.toFixed(1)}  ${s.lompat.toFixed(1)}  ${s.berat.toFixed(2)}  ${s.tempo.toFixed(2)}  ${c.senjataBawaan.padEnd(17)} ${`${j.nama} ${j.dmg}`.padEnd(22)} ${`${i.nama} ${i.dmg}`.padEnd(20)} ${u.nama} ${u.dmg}`);
+    }
+    await pc.close();
+  }
 
   // 2b) Panel Setel: tombol kecil membuka panel, laga berhenti selama panel terbuka, Salin Nilai.
   const pt = await openPage('');
