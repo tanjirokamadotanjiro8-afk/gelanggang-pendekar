@@ -282,6 +282,9 @@ class GltfRig {
       hips: bone(T.panggul, 'pelvis'), uArmL: bone(T.lenganAtasKiri, 'upperarm_l'), uArmR: bone(T.lenganAtasKanan, 'upperarm_r'),
     };
     this.headAnchor = bone(T.kepala, 'Head');
+    // Ukuran tangan model dasar (pergelangan → buku jari tengah) dibanding tangan wanita (8,67 cm): skala balutan Tangan Kosong.
+    const mid = this.bones.middle_01_r;
+    this.ukuranTangan = mid ? THREE.MathUtils.clamp(mid.position.length() / 0.0867, 0.7, 1.6) : 1;
     this._mountWeapon();
     // Jejak tendangan mengikuti ujung kaki kanan & betis (menimpa titik placeholder).
     this.footTip = bone(T.ujungKakiKanan, 'ball_leaf_r');
@@ -303,7 +306,8 @@ class GltfRig {
   _mountWeapon() {
     const w = this.weapon;
     const b = this.bones[w.tulang] || (/_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR);
-    mountWeapon(this, b, w.pegangan);
+    const kiri = w.kiri ? { parent: this.bones[w.kiri.tulang] || this.j.handL, socket: w.kiri.pegangan } : null;
+    mountWeapon(this, b, w.pegangan, kiri);
   }
 
   /**
@@ -772,14 +776,17 @@ class GltfRig {
         if (o[2] < 0.3) continue; // serangan area di sekitar badan (mis. Perisai Cadas) tetap dari data
         const ph = phaseFrames(m), dur = getClip(spec).duration, rows = [];
         const kick = !!(m.tendang || spec.tendang);
+        // Pukulan tangan kiri (senjata dua tangan, mis. Tangan Kosong): kapsul dari penanda tangan kiri.
+        const kiri = m.tangan === 'kiri' && this.weaponTipL && this.weaponBaseL;
+        const tipM = kiri ? this.weaponTipL : this.weaponTip, baseM = kiri ? this.weaponBaseL : this.weaponBase;
         for (const p of [0, 0.5, 1]) {
           const fr = ph.st + p * Math.max(0, ph.ac - 1);
           pose(spec, attackTime(spec, ph, fr, 0, dur), 1);
-          if (kick || !this.weaponTip || !this.weaponBase) {
-            const pt = local((kick ? this.footTip : this.j.handR).getWorldPosition(_v));
+          if (kick || !tipM || !baseM) {
+            const pt = local((kick ? this.footTip : m.tangan === 'kiri' ? this.j.handL : this.j.handR).getWorldPosition(_v));
             rows.push(o.map((x, i) => r3(x + THREE.MathUtils.clamp(pt[i] - x, -lim, lim))));
           } else {
-            const A = local(this.weaponBase.getWorldPosition(_v)), B = local(this.weaponTip.getWorldPosition(_v2));
+            const A = local(baseM.getWorldPosition(_v)), B = local(tipM.getWorldPosition(_v2));
             const d = A.map((a, i) => { const c = a + (B[i] - a) * tPt; return THREE.MathUtils.clamp(c - o[i], -lim, lim) + o[i] - c; });
             rows.push([...A.map((a, i) => r3(a + d[i])), ...B.map((b, i) => r3(b + d[i]))]);
           }

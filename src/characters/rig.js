@@ -152,7 +152,7 @@ export class ProceduralRig {
   _mountWeapon() {
     const w = this.weapon;
     const hand = /_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR;
-    mountWeapon(this, hand, w.peganganPlaceholder);
+    mountWeapon(this, hand, w.peganganPlaceholder, w.kiri ? { parent: this.j.handL, socket: w.kiri.peganganPlaceholder } : null);
   }
 
   /** Ganti senjata (layar/Panel Setel): model lama dilepas, pose kelas baru dipakai. */
@@ -214,19 +214,41 @@ export class ProceduralRig {
 /**
  * Memasang model senjata ke objek tangan/soket. Dipakai rig placeholder & rig model.
  * Material senjata ikut daftar material rig (kilat saat terkena). Penanda weaponTip/weaponBase diisi.
+ * Senjata dua tangan (Tangan Kosong): bagian kiri dipasang pada `kiri.parent` dengan soket `kiri.socket`
+ * (penanda weaponTipKiri/weaponBaseKiri). Balutan tangan mengikuti ukuran tangan pemakai: rig.ukuranTangan
+ * (tangan model dasar dibanding tangan wanita) × skala tulang lengan, atau `skala` soket untuk tangan placeholder.
  */
-export function mountWeapon(rig, parent, socket = {}) {
+export function mountWeapon(rig, parent, socket = {}, kiri = null) {
   const mats = [];
   const built = createWeaponModel(rig.weapon, { palette: rig.palette, variant: rig.weaponVariant, materials: mats });
-  if (socket?.posisi) built.group.position.set(...socket.posisi);
-  if (socket?.rotasi) built.group.rotation.set(...socket.rotasi);
-  // Skala balik skala tulang tangan (lengan & tinggi karakter): ukuran senjata tetap menurut weapons.json.
-  built.group.scale.setScalar(rig.weaponScale ?? 1);
+  const place = (g, sk) => {
+    if (sk?.posisi) g.position.set(...sk.posisi);
+    if (sk?.rotasi) g.rotation.set(...sk.rotasi);
+    // Skala balik skala tulang tangan (lengan & tinggi karakter): ukuran senjata tetap menurut weapons.json.
+    g.scale.setScalar(rig.weaponScale ?? 1);
+  };
+  place(built.group, socket);
   parent.add(built.group);
   rig.weaponGroup = built.group;
   rig.weaponMaterials = mats;
   rig.weaponTip = built.tip;
   rig.weaponBase = built.base;
+  rig.weaponGroupL = rig.weaponTipL = rig.weaponBaseL = null;
+  if (built.kiri && kiri?.parent) {
+    place(built.kiri.group, kiri.socket);
+    kiri.parent.add(built.kiri.group);
+    rig.weaponGroupL = built.kiri.group;
+    rig.weaponTipL = built.kiri.tip;
+    rig.weaponBaseL = built.kiri.base;
+  }
+  const balut = built.group.userData.balut;
+  if (balut) {
+    const inv = 1 / (rig.weaponScale ?? 1), sk = socket?.skala, k = rig.ukuranTangan ?? 1;
+    for (const b of balut) {
+      if (sk) b.scale.set(sk[0] * inv, sk[1] * inv, sk[2] * inv);
+      else b.scale.setScalar(k * inv);
+    }
+  }
   rig.weaponTris = built.tris;
   rig.materials.push(...mats);
   return built;
@@ -236,12 +258,16 @@ export function mountWeapon(rig, parent, socket = {}) {
 export function unmountWeapon(rig) {
   const g = rig.weaponGroup;
   if (!g) return;
-  g.parent?.remove(g);
-  g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  for (const x of [g, rig.weaponGroupL]) {
+    if (!x) continue;
+    x.parent?.remove(x);
+    x.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  }
   for (const m of rig.weaponMaterials || []) m.dispose();
   const gone = new Set(rig.weaponMaterials || []);
   rig.materials = rig.materials.filter((m) => !gone.has(m));
   rig.weaponGroup = rig.weaponTip = rig.weaponBase = null;
+  rig.weaponGroupL = rig.weaponTipL = rig.weaponBaseL = null;
   rig.weaponMaterials = [];
 }
 

@@ -255,6 +255,23 @@
           "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } }
         }
       }
+    },
+    "tanganKosong": {
+      "_catatan": "Tangan Kosong (Ratri): siaga = awal Punch_Jab (kepalan di depan wajah); pukulan kiri = Punch_Jab (serangan bertanda tangan: kiri di weapons.json, kapsul dari balutan tangan kiri), pukulan kanan = Punch_Cross, sodokan rendah = Melee_Hook; tendangan = kaki kanan diangkat kode di atas pose siaga (tidak ada klip tendangan).",
+      "klip": {
+        "diam": { "klip": "Punch_Jab", "mulai": 0, "akhir": 0.1 },
+        "tangkis": { "klip": "Sword_Block", "mulai": 0, "akhir": 0.35 },
+        "tangkisKena": { "klip": "Sword_Block", "mulai": 0.12, "akhir": 0.4, "pas": true },
+        "menang": "Idle_FoldArms_Loop",
+        "serangan": {
+          "light1": { "klip": "Punch_Jab", "mulai": 0.1, "dampak": 0.2, "akhir": 0.8 },
+          "light2": { "klip": "Punch_Cross", "mulai": 0.14, "dampak": 0.27, "akhir": 0.95 },
+          "light3": { "klip": "Punch_Jab", "mulai": 0, "dampak": 0.04, "akhir": 0.1, "tendang": { "arah": [0.35, 0.55, 1] } },
+          "light4": { "klip": "Melee_Hook", "mulai": 0.03, "puncak": 0.2, "dampak": 0.27, "aktif": 0.06, "akhir": 0.47 },
+          "heavy": { "klip": "Punch_Jab", "mulai": 0, "puncak": 0.04, "dampak": 0.06, "aktif": 0.02, "akhir": 0.1, "tendang": { "arah": [0, 0.35, 1] } },
+          "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0, "dampak": 0.3, "akhir": 0.8, "tendang": { "arah": [0, -0.45, 1] } }
+        }
+      }
     }
   },
   "characters": {

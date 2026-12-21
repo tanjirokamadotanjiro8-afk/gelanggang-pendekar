@@ -4,6 +4,7 @@
 // Tongkat & busur = pose lama Raka & Sekar (tidak berubah); kelas lain = tangan kanan.
 // Cakar (Kerambit) dipegang terbalik: bilah searah lengan bawah ke arah siku (soket peganganPlaceholder).
 // Tiup (Sumpit): tabung di depan wajah lewat tekukan pergelangan (handR), anak sumpit lepas dari mulut tabung.
+// Tangan Kosong: balutan kain di kedua tangan; pukulan kiri memakai tangan kiri (serangan bertanda tangan: kiri).
 
 const CLASS_POSES = {
   tongkat: {
@@ -367,6 +368,37 @@ const CLASS_POSES = {
       air: {
         windup: { thighR: [0.2, 0, 0], shinR: [2.0, 0, 0], uArmR: [-0.6, 0, -0.6] },
         strike: { lean: 0.45, thighR: [-1.3, 0, 0], shinR: [0.1, 0, 0], footR: [0.4, 0, 0], uArmR: [-0.4, 0, -0.9] },
+      },
+    },
+  },
+  // Tangan Kosong: siaga kepalan di depan dada; pukulan lurus kiri lalu kanan, tendangan sabit & samping (kaki kanan),
+  // sodokan rendah kanan; udara = tendangan menukik.
+  tanganKosong: {
+    siaga: { uArmR: [-0.6, 0, -0.25], lArmR: [-1.9, 0, 0], uArmL: [-0.75, 0, 0.25], lArmL: [-1.8, 0, 0] },
+    anims: {
+      light1: {
+        windup: { twist: 0.25, uArmL: [-0.9, 0, 0.3], lArmL: [-1.9, 0, 0] },
+        strike: { twist: -0.35, lean: 0.1, uArmL: [-1.55, 0, -0.05], lArmL: [-0.05, 0, 0], thighL: [-0.4, 0, 0.1], shinL: [0.35, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.3, uArmR: [-0.8, 0, -0.3], lArmR: [-2.0, 0, 0] },
+        strike: { twist: 0.45, lean: 0.12, uArmR: [-1.55, 0, 0.05], lArmR: [-0.05, 0, 0], thighL: [-0.5, 0, 0.1], shinL: [0.4, 0, 0] },
+      },
+      light3: {
+        windup: { lean: -0.1, twist: 0.3, thighR: [0.2, 0, -0.5], shinR: [1.6, 0, 0] },
+        strike: { lean: -0.25, twist: 0.6, thighR: [-1.3, 0, -0.6], shinR: [0.15, 0, 0], footR: [0.4, 0, 0] },
+      },
+      light4: {
+        windup: { twist: -0.6, y: -0.05, uArmR: [-0.2, 0, -0.6], lArmR: [-1.6, 0, 0] },
+        strike: { twist: 0.5, y: -0.18, lean: 0.3, uArmR: [-1.1, 0, 0.3], lArmR: [-0.9, 0, 0], thighL: [-0.8, 0, 0.1], shinL: [0.7, 0, 0], thighR: [0.4, 0, -0.1] },
+      },
+      heavy: {
+        windup: { lean: -0.2, twist: 0.4, thighR: [-0.6, 0, -0.2], shinR: [2.0, 0, 0], thighL: [-0.2, 0, 0.1], shinL: [0.4, 0, 0] },
+        strike: { lean: -0.5, twist: 0.7, y: 0.05, thighR: [-1.6, 0, -0.3], shinR: [0, 0, 0], footR: [0.3, 0, 0], thighL: [0.2, 0, 0.1], shinL: [0.5, 0, 0] },
+      },
+      air: {
+        windup: { thighR: [0.2, 0, 0], shinR: [2.0, 0, 0] },
+        strike: { lean: 0.45, thighR: [-1.3, 0, 0], shinR: [0.1, 0, 0], footR: [0.4, 0, 0] },
       },
     },
   },

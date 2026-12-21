@@ -7,7 +7,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const vary = (amt = 0.06) => 1 + (Math.random() * 2 - 1) * amt;   // variasi pitch acak ±6%
 // Jenis bunyi senjata (src/combat/data/weapons.json → bunyi). kayu = bunyi lama (tongkat, busur); tiup = anak sumpit;
 // rantai = rantai berbandul (hantaman besi berat + gemerincing mata rantai); selendang = selendang besi (lecutan kain
-// + gemerisik lempeng besi).
+// + gemerisik lempeng besi); tangan = Tangan Kosong (pukulan/tendangan: debam tumpul, tanpa denting).
 const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit', 'rantai', 'selendang']);
 // Desir: [frek awal, frek akhir, lama ringan, lama berat, gain ringan, gain berat, Q]
 const WHOOSH = {
@@ -19,6 +19,7 @@ const WHOOSH = {
   sabit: [1500, 3600, 0.15, 0.24, 0.24, 0.36, 1.3],
   rantai: [380, 1100, 0.18, 0.3, 0.3, 0.42, 0.9],
   selendang: [650, 2300, 0.17, 0.27, 0.22, 0.34, 0.8],
+  tangan: [520, 1700, 0.07, 0.13, 0.17, 0.28, 0.9],
 };
 
 export class AudioEngine {
@@ -128,11 +129,19 @@ export class AudioEngine {
   }
 
   // ---------- Efek suara ----------
-  /** Bunyi kena. bunyi = jenis senjata (weapons.json → bunyi): kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup; kosong = kayu/ilmu. */
+  /** Bunyi kena. bunyi = jenis senjata (weapons.json → bunyi): kayu | tusuk | sabet | bacok | cakar | tebas | sabit | tiup | tangan; kosong = kayu/ilmu. */
   hit(strength = 'light', bunyi = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, v = vary();
     if (strength !== 'ultimate' && METAL.has(bunyi)) { this._metalHit(t, v, strength === 'heavy', bunyi); return; }
+    if (strength !== 'ultimate' && bunyi === 'tangan') {
+      // Tangan Kosong: debam tumpul kepalan/telapak + tepukan pendek; berat = debam lebih dalam dan panjang.
+      const heavy = strength === 'heavy';
+      this._noiseHit(t, { freq: 1300 * v, q: 0.7, gain: heavy ? 0.6 : 0.45, dur: heavy ? 0.09 : 0.05 });
+      this._noiseHit(t, { freq: 3100 * v, q: 1.4, gain: 0.22, dur: 0.025 });
+      this._tone(t, { freq: (heavy ? 92 : 135) * v, type: 'sine', gain: heavy ? 0.95 : 0.65, dur: heavy ? 0.22 : 0.12, slide: 0.5 });
+      return;
+    }
     if (strength !== 'ultimate' && bunyi === 'tiup') {
       // Anak sumpit menancap: ketukan kecil yang tajam, tanpa dentum.
       this._noiseHit(t, { freq: 3400 * v, q: 2.2, gain: 0.3, dur: 0.035 });
@@ -280,13 +289,19 @@ export class AudioEngine {
     src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.1);
   }
 
-  /** Tangkis: bunyi = senjata penyerang. Logam (rantai, selendang besi, keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik. */
+  /** Tangkis: bunyi = senjata penyerang. Logam (rantai, selendang besi, keris, kujang, golok, kerambit, mandau, rencong, badik, celurit, tombak) berdenting, kayu/ilmu beradu tumpul, anak sumpit berdetik, tangan kosong bertepuk tumpul. */
   block(bunyi = null) {
     if (!this.ok) return;
     const t = this.ctx.currentTime, v = vary(0.05);
     if (bunyi === 'tiup') {
       this._tone(t, { freq: 1900 * v, type: 'triangle', gain: 0.12, dur: 0.04 });
       this._noiseHit(t, { freq: 4600 * v, q: 2.5, gain: 0.16, dur: 0.03 });
+      return;
+    }
+    if (bunyi === 'tangan') {
+      // Pukulan/tendangan tertahan lengan: tepukan tumpul pendek.
+      this._noiseHit(t, { freq: 1700 * v, q: 0.9, gain: 0.3, dur: 0.04 });
+      this._tone(t, { freq: 240 * v, type: 'triangle', gain: 0.2, dur: 0.06, slide: 0.6 });
       return;
     }
     if (METAL.has(bunyi)) {

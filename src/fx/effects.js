@@ -110,7 +110,7 @@ export class Effects {
     g.on('anticipate', (e) => {
       const f = e.f, rig = f.rig;
       const kick = e.move?.tendang && rig.footTip;
-      const obj = kick ? rig.footTip : rig.weaponTip;
+      const obj = kick ? rig.footTip : e.move?.tangan === 'kiri' && rig.weaponTipL ? rig.weaponTipL : rig.weaponTip;
       if (!obj) return;
       const flex = !kick && rig.weaponGroup?.userData.flex;
       if (flex?.ready) flex.trailPoints(_t, _b); else obj.getWorldPosition(_t);
@@ -214,9 +214,13 @@ export class Effects {
         tr?.setIntensity(J.terang);
       }
       const kick = f.state === 'attack' && f.move?.tendang && rig.footTip;
-      const tipObj = kick ? rig.footTip : rig.weaponTip;
-      const baseObj = kick ? rig.footBase : rig.weaponBase;
+      // Pukulan tangan kiri (Tangan Kosong): jejak dari balutan tangan kiri.
+      const kiri = !kick && f.state === 'attack' && f.move?.tangan === 'kiri' && rig.weaponTipL;
+      const tipObj = kick ? rig.footTip : kiri ? rig.weaponTipL : rig.weaponTip;
+      const baseObj = kick ? rig.footBase : kiri ? rig.weaponBaseL : rig.weaponBase;
       if (tr && tipObj && baseObj) {
+        // Sumber jejak berganti (kaki ↔ tangan kanan ↔ tangan kiri): jejak lama dihapus agar tidak tersambung melintang.
+        if (tr.sumber !== tipObj) { tr.pts.length = 0; tr.sumber = tipObj; }
         // Senjata lentur (rantai): jejak mengikuti ujung & pertengahan rantai yang disimulasikan.
         const flex = !kick && rig.weaponGroup?.userData.flex;
         if (flex?.ready) flex.trailPoints(_t, _b);

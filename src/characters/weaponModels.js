@@ -28,21 +28,23 @@ export const triCount = (geo) => (geo.index ? geo.index.count : geo.attributes.p
 /**
  * Membangun model senjata dari entri weapons.json.
  * @param {object} w entri senjata
- * @param {{palette?:object, variant?:string, materials?:THREE.Material[]}} opts materials: daftar material rig (untuk kilat kena)
- * @returns {{group:THREE.Group, tip:THREE.Object3D, base:THREE.Object3D, tris:number}}
+ * @param {{palette?:object, variant?:string, materials?:THREE.Material[], pratinjau?:boolean}} opts materials: daftar material
+ *   rig (untuk kilat kena); pratinjau: model untuk layar Pilih Senjata (Tangan Kosong: kepalan sederhana di dalam balutan)
+ * @returns {{group:THREE.Group, tip:THREE.Object3D, base:THREE.Object3D, tris:number, kiri?:{group, tip, base}}}
+ *   kiri = bagian tangan kiri senjata dua tangan (Tangan Kosong), dipasang pada soket `kiri` di weapons.json
  */
-export function createWeaponModel(w, { palette, variant, materials = [] } = {}) {
+export function createWeaponModel(w, { palette, variant, materials = [], pratinjau = false } = {}) {
   const build = BUILDERS[w.model.bentuk];
   if (!build) throw new Error(`Bentuk senjata tidak dikenal: ${w.model.bentuk}`);
-  const ctx = new Ctx(w, palette, materials, variant);
+  const ctx = new Ctx(w, palette, materials, variant, pratinjau);
   build(ctx);
   ctx.group.userData.tris = ctx.tris;
-  return { group: ctx.group, tip: ctx.tip, base: ctx.base, tris: ctx.tris };
+  return { group: ctx.group, tip: ctx.tip, base: ctx.base, tris: ctx.tris, kiri: ctx.kiri || null };
 }
 
 class Ctx {
-  constructor(w, P, materials, variant) {
-    this.w = w; this.M = w.model; this.P = P; this.materials = materials; this.variant = variant;
+  constructor(w, P, materials, variant, pratinjau = false) {
+    this.w = w; this.M = w.model; this.P = P; this.materials = materials; this.variant = variant; this.pratinjau = pratinjau;
     this.group = new THREE.Group();
     this.group.name = `senjata:${w.id}`;
     this.tris = 0;
@@ -534,6 +536,52 @@ export function spinAngle(f, fr = f?.stateFrame) {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * Balutan kain tangan (Tangan Kosong): tabung lonjong tertutup tepinya, dari lengan bawah (+lengan) sampai buku jari
+ * (−panjang) di kerangka senjata (−Y = arah jari, ±X = telapak/punggung tangan, ±Z = lebar telapak). Lilitan kain =
+ * garis miring warna kain/lipit (warna verteks) sebanyak `lilitan` putaran.
+ */
+function balutGeometry(B, cKain, cLipit, radial = 14) {
+  const L0 = B.lengan ?? 0.035, L1 = B.panjang ?? 0.095;
+  const a0 = B.tebal ?? 0.028, b0 = B.lebar ?? 0.05, bw = B.pergelangan ?? 0.034, n = B.lilitan ?? 4;
+  // [t, tebal (X), lebar (Z), geser y] — t 0 = ujung lengan, 1 = buku jari; baris pertama & terakhir = tepi melipat ke dalam
+  const rows = [[0, 0.8 * a0, 0.62 * bw, 0.004], [0, 0.86 * a0, 0.82 * bw, 0], [0.12, 0.84 * a0, 0.9 * bw, 0], [0.24, 0.82 * a0, bw, 0],
+    [0.38, 0.92 * a0, 0.86 * b0, 0], [0.52, a0, 0.97 * b0, 0], [0.66, a0, b0, 0], [0.8, a0, b0, 0], [0.9, 0.96 * a0, 0.98 * b0, 0],
+    [1, 0.9 * a0, 0.93 * b0, 0], [1, 0.66 * a0, 0.7 * b0, -0.008]];
+  const pos = [], col = [], idx = [], row = radial + 1;
+  for (const [t, a, b, dy] of rows) {
+    const y = lerp(L0, -L1, t) + dy;
+    for (let j = 0; j <= radial; j++) {
+      const th = (j / radial) * PI * 2;
+      pos.push(Math.cos(th) * a, y, Math.sin(th) * b);
+      // lilitan miring: fase menurut keliling + panjang; tepi lipatan sedikit lebih gelap
+      const f = (j / radial + t * n) % 1, band = smooth(0.0, 0.12, f) * (1 - smooth(0.62, 0.74, f));
+      col.push(...mixRgb(cLipit, cKain, band));
+    }
+  }
+  for (let i = 0; i < rows.length - 1; i++) {
+    for (let j = 0; j < radial; j++) {
+      const p = i * row + j, q = p + row;
+      idx.push(p, p + 1, q, p + 1, q + 1, q); // sisi depan menghadap ke luar
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Cermin geometri pada sumbu X (urutan segitiga dibalik agar sisi depan tetap di luar). */
+function cerminX(g) {
+  g.scale(-1, 1, 1);
+  const ix = g.index.array;
+  for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+  g.computeVertexNormals();
+  return g;
+}
 
 const BUILDERS = {
   /** Tongkat bambu (senjata bawaan Raka): digenggam di sepertiga, ujung panjang searah −Y. */
@@ -1132,5 +1180,46 @@ const BUILDERS = {
 
     ctx.marker('base', [0, -M.pangkal, 0]);
     ctx.marker('tip', [0, -J, 0]);
+  },
+
+  /**
+   * Tangan Kosong (senjata bawaan Ratri): balutan kain di kedua tangan, bukan senjata. Kapsul hitbox = pergelangan
+   * (pangkal) → depan kepalan (jangkauan) searah jari; bagian & penanda tangan kiri di ctx.kiri (soket `kiri`).
+   * Balutan (`userData.balut`) diskalakan menurut ukuran tangan pemakai (rig.js mountWeapon); penanda tidak.
+   * Pratinjau (layar Pilih Senjata): kepalan sederhana berwarna kulit di dalam balutan, tangan kiri dicerminkan.
+   */
+  tanganKosong(ctx) {
+    const { w, M } = ctx;
+    const B = M.balut || {}, kain = rgb(ctx.col('kain')), lipit = rgb(ctx.col('lipit'));
+    const sisi = (parent, kiri) => {
+      const bal = new THREE.Group();
+      bal.name = 'balut';
+      parent.add(bal);
+      // Dua sisi: bagian dalam balutan yang tampak dari ujung terbuka berwarna kain, bukan garis tepi hitam.
+      ctx.mesh(balutGeometry(B, kain, lipit), { color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }, { parent: bal });
+      if (ctx.pratinjau) {
+        // Kepalan: badan tangan lonjong + jari tergenggam (menonjol ke sisi telapak, +X) + ibu jari melintang di depan.
+        const k = (g) => (kiri ? cerminX(g) : g);
+        const tangan = new THREE.SphereGeometry(1, 12, 8);
+        tangan.scale(0.024, 0.066, 0.043); tangan.translate(0.002, -0.06, 0.002);
+        ctx.mesh(k(tangan), { color: ctx.col('kulit') }, { parent: bal, outline: 0.6 });
+        const jari = new THREE.SphereGeometry(1, 10, 6);
+        jari.scale(0.02, 0.024, 0.042); jari.translate(0.016, -0.106, 0.001);
+        ctx.mesh(k(jari), { color: ctx.col('kulit') }, { parent: bal, outline: 0.6 });
+        const ibu = new THREE.CapsuleGeometry(0.0095, 0.034, 3, 8);
+        ibu.rotateX(0.95); ibu.translate(0.03, -0.088, 0.022);
+        ctx.mesh(k(ibu), { color: ctx.col('kulit') }, { parent: bal, outline: 0.6 });
+      }
+      return bal;
+    };
+    const balR = sisi(ctx.group, false);
+    ctx.marker('base', [0, -M.pangkal, 0]);
+    ctx.marker('tip', [0, -w.jangkauan, 0]);
+    const G = new THREE.Group();
+    G.name = `senjata:${w.id}:kiri`;
+    const balL = sisi(G, true);
+    const pen = (name, y) => { const o = new THREE.Object3D(); o.name = name; o.position.set(0, y, 0); G.add(o); return o; };
+    ctx.kiri = { group: G, base: pen('weaponBaseKiri', -M.pangkal), tip: pen('weaponTipKiri', -w.jangkauan) };
+    ctx.group.userData.balut = [balR, balL];
   },
 };

@@ -37,8 +37,10 @@ export class WeaponPreview {
   show(w, { palette, variant } = {}) {
     this._clear();
     this.mats = [];
-    const built = createWeaponModel(w, { palette, variant, materials: this.mats });
+    const built = createWeaponModel(w, { palette, variant, materials: this.mats, pratinjau: true });
     const g = built.group;
+    // Senjata dua tangan (Tangan Kosong): kepalan kiri di samping kepalan kanan.
+    if (built.kiri) { built.kiri.group.position.set(0, 0, -0.11); g.add(built.kiri.group); }
     // Kerangka kanonik: bilah ke −Y (busur: lengan sepanjang Z) → sumbu panjang ditegakkan, ujung di atas.
     if (w.model.bentuk === 'busur') g.rotation.x = -Math.PI / 2; else g.rotation.z = Math.PI;
     g.updateMatrixWorld(true);
