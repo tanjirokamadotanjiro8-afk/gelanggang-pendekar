@@ -46,11 +46,16 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .card .el { font-size: 12px; margin-top: 4px; }
 .card .lock { position: absolute; top: 6px; right: 8px; font-size: 11px; background: var(--ink); padding: 2px 6px; border-radius: 6px; }
 .card .tag { position: absolute; top: -10px; left: 8px; font-size: 11px; font-weight: 900; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 0 6px; border-radius: 6px; }
+/* Pilih petarung: judul + tab Pendekar / Makhluk dalam satu baris. */
+.csel-head { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.csel-head .tabs button { padding: 6px 14px; font-size: 14px; }
+.info .asal-info { color: #ffe6c0; }
 /* Pilih Pendekar: lebar kartu mengikuti jumlah pendekar (--n) agar semuanya muat satu baris di HP mendatar. */
 .screen.csel .card { width: clamp(96px, calc((100vw - 32px - var(--safe-l) - var(--safe-r)) / var(--n, 4) - 10px), 170px); }
 @media (max-height: 430px) {
   .screen.csel { gap: 10px; }
   .screen.csel h2.screen-title { font-size: 21px; }
+  .csel-head .tabs button { padding: 4px 12px; font-size: 13px; }
   .screen.csel .card { padding: 8px; }
   .screen.csel .card .nm { font-size: 14px; }
   .screen.csel .card .el { font-size: 11px; }
@@ -199,5 +204,5 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .roster-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 6; }
 .roster-bar button, .roster-out { font-family: var(--font); font-size: 13px; font-weight: 900; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 8px; background: rgba(255,240,210,.92); color: var(--ink); cursor: pointer; text-decoration: none; }
 .roster-names { position: absolute; inset: 0; pointer-events: none; }
-.roster-name { position: absolute; transform: translate(-50%, 4px); text-align: center; font-weight: 900; font-size: 13px; color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; white-space: nowrap; pointer-events: none; }
-.roster-name small { display: block; font-size: 10px; font-weight: 700; -webkit-text-stroke: 1px var(--ink); opacity: .9; }
+.roster-name { position: absolute; transform: translate(-50%, 4px); text-align: center; font-weight: 900; font-size: clamp(9.5px, 1.3vw, 13px); color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; white-space: nowrap; pointer-events: none; }
+.roster-name small { display: block; width: min(104px, 9.5vw); margin: 1px auto 0; white-space: normal; line-height: 1.15; font-size: .78em; font-weight: 700; -webkit-text-stroke: 1px var(--ink); opacity: .9; }

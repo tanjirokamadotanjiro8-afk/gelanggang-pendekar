@@ -15,6 +15,15 @@ export function saltoAngle(f, sub = 0) {
 /** Pusat putar salto: tinggi panggul (m) dikali tinggi badan. */
 export const SALTO_PUSAT = 0.9;
 
+/**
+ * Putaran seluruh badan di sekitar panggul (sumbu melintang, rad; positif = ke depan) dan turunnya badan (m):
+ * salto lompatan kedua, atau telentang saat dicengkeram dan dibanting makhluk besar (Fighter.heldTilt, heldTurun).
+ */
+export function putarBadan(f, sub = 0) {
+  if (f?.state === 'held') return { sudut: -(f.heldTilt || 0), turun: f.heldTurun || 0 };
+  return { sudut: saltoAngle(f, sub), turun: 0 };
+}
+
 /** def = set pose { poses, anims } (weaponPoses.js → buildPoseSet: karakter + kelas senjata). */
 export function computePose(f, def, time) {
   const P = def.poses;
@@ -30,8 +39,15 @@ export function computePose(f, def, time) {
     const { st, ac, rc } = f.ph || { st: m.startup, ac: m.active, rc: m.recovery };
     if (s === 'ultimate' && f.ultPose) {
       // 'penutup' = pukulan penutup Pamungkas (mis. tebasan turun Seribu Langkah Angin); cadangan: pukulan biasa.
-      pose = f.ultPose === 'strike' ? a.strike : f.ultPose === 'penutup' ? (a.penutup || a.strike) : a.windup;
+      // Bagian lain (mis. 'cabut', 'ayunA' Amuk Alas) memakai pose bernama sama bila ada.
+      pose = a[f.ultPose] || (f.ultPose === 'penutup' ? a.strike : a.windup);
       sharp = f.ultPose === 'windup' ? 10 : 30;
+    } else if ((f.grab || f.sudahBanting) && a.angkat) {
+      // Cengkeraman makhluk besar: lawan diangkat, ditahan, dibanting; lalu pulih.
+      const G = f.grab;
+      if (G) pose = G.fase === 'banting' ? lerpPose(a.angkat, a.banting, G.p) : lerpPose(a.strike, a.angkat, G.fase === 'tahan' ? 1 : ease.inOut(G.p));
+      else pose = lerpPose(a.banting, base, ease.inOut(Math.min(1, Math.max(0, (fr - st - ac) / Math.max(1, rc)))));
+      sharp = 34;
     } else if (fr < st) {
       // Antisipasi: tarik ke belakang dengan perlambatan di akhir (terasa "mengumpulkan tenaga").
       // Serangan berat mencapai ancang-ancang lebih awal lalu MENAHANNYA beberapa frame (tegang, bergetar).
@@ -79,6 +95,13 @@ export function computePose(f, def, time) {
     sharp = 16;
   } else if (s === 'air') {
     pose = P.jump; sharp = 12;
+  } else if (s === 'lesat') {
+    pose = { ...P.idle, lean: 0.45 }; sharp = 24;
+  } else if (s === 'held') {
+    // Dicengkeram makhluk besar: meronta; badan diputar rig (putarBadan).
+    const w = Math.sin(fr * 0.8) * 0.35;
+    pose = { ...P.launch, y: 0, lean: 0, uArmL: [-2.0 + w, 0, 0.8], uArmR: [-2.0 - w, 0, -0.8], thighL: [-0.5 - w, 0, 0.1], thighR: [-0.3 + w, 0, -0.1] };
+    sharp = 24;
   } else if (s === 'block' || s === 'blockstun') {
     pose = P.block; sharp = s === 'blockstun' ? 40 : 28;
   } else if (s === 'stagger') {
@@ -109,7 +132,7 @@ export function computePose(f, def, time) {
     pose = { ...P.down, y: (P.down.y ?? 0) + bounce }; sharp = fr < B ? 30 : 14;
   } else if (s === 'getup') {
     // BANGUN: rebah → berlutut → berdiri.
-    const t = Math.min(1, fr / Math.max(1, feel.terlempar.bangunFrame));
+    const t = Math.min(1, fr / Math.max(1, f.bangunFrame ?? feel.terlempar.bangunFrame));
     pose = t < 0.45 ? lerpPose(P.down, P.getup, ease.out(t / 0.45)) : lerpPose(P.getup, P.idle, ease.inOut((t - 0.45) / 0.55));
     sharp = 28;
   } else if (s === 'landing') {

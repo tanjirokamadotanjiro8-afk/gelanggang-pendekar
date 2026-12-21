@@ -24,7 +24,7 @@ export class Effects {
     const scene = game.scene;
     this.add = new ParticleSystem(scene, 700, { additive: true });
     this.dust = new ParticleSystem(scene, 400, { additive: false });
-    this.rings = [];
+    this.rings = []; this.ringPool = [];
     this.ringGeo = new THREE.RingGeometry(0.8, 1.0, 40);
     this.trails = new Map();
     this.trailsEnabled = true;
@@ -58,6 +58,14 @@ export class Effects {
     this.lempengMesh.frustumCulled = this.lempengGaris.frustumCulled = false;
     scene.add(this.lempengMesh, this.lempengGaris);
     this.lempengList = [];
+    // Amuk Alas: potongan batang pohon yang pecah (ikut dihitung di _lempengUpdate; warna dari palet saat dipakai).
+    const kayuGeo = new THREE.CylinderGeometry(0.5, 0.56, 1, 7);
+    this.kayuMax = 12;
+    this.kayuMesh = new THREE.InstancedMesh(kayuGeo, makeToon({ color: 0x5e4a32, fog: false }), this.kayuMax);
+    this.kayuGaris = new THREE.InstancedMesh(smoothNormalGeometry(kayuGeo), outlineMat(1.4, false), this.kayuMax);
+    this.kayuMesh.count = 0; this.kayuGaris.count = 0;
+    this.kayuMesh.frustumCulled = this.kayuGaris.frustumCulled = false;
+    scene.add(this.kayuMesh, this.kayuGaris);
     // Perisai Cadas: batu-batu mengorbit.
     this.shields = new Map();
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
@@ -98,10 +106,23 @@ export class Effects {
     this.retak = null;
     this.retakAlur.count = this.retakPendar.count = this.retakCahaya.count = 0;
     this.lempengMesh.count = this.lempengGaris.count = 0;
+    this.kayuMesh.count = this.kayuGaris.count = 0;
   }
 
-  ring(pos, color, { size = 3, life = 0.35, y = 0.05, flat = true, additive = true, hadap = null, alpha = 1 } = {}) {
-    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
+  /**
+   * Cincin siap pakai (ujung simpanan). Cincin dipakai ulang, bukan dibuang: material baru tiap pukulan membuat shader-nya
+   * dikompilasi ulang (HP tersendat). Cincin pipih cukup digambar sekali (forceSinglePass).
+   */
+  cincin() {
+    if (!this.ringPool.length) this.ringPool.push(new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false })));
+    return this.ringPool[this.ringPool.length - 1];
+  }
+
+  /** Cincin melebar sampai jari-jari 0,3 + size m selama life dtk; pudar = pangkat pemudaran (besar = terang sampai akhir). */
+  ring(pos, color, { size = 3, life = 0.35, y = 0.05, flat = true, additive = true, hadap = null, alpha = 1, pudar = 1 } = {}) {
+    const m = this.cincin(), M = m.material;
+    this.ringPool.pop();
+    M.color.set(color); M.opacity = 1; M.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
     m.position.set(pos.x, flat ? y : pos.y, pos.z);
     // hadap = arah tegak lurus bidang cincin (gelombang kejut yang melaju), selain itu menghadap kamera.
     if (flat) m.rotation.x = -Math.PI / 2;
@@ -109,7 +130,7 @@ export class Effects {
     else m.lookAt(this.game.camera.cam.position);
     m.renderOrder = 6;
     this.game.scene.add(m);
-    this.rings.push({ m, t: 0, life, size, alpha });
+    this.rings.push({ m, t: 0, life, size, alpha, pudar });
   }
 
   _bind() {
@@ -172,6 +193,8 @@ export class Effects {
     g.on('shieldBlock', (e) => this.dust.burst(e.pos, this.n(10), { speed: 4, color: 0x9c9a8e, life: 0.5, size: 0.14, gravity: 12, drag: 1 }));
     g.on('projectileEnd', (e) => {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
+      else if (e.kind === 'bongkah') this.bongkahPecah(e.pos, e.palette);
+      else if (e.kind === 'apiKejar' || e.kind === 'letik') this.apiPucat(e.pos, e.palette, e.kind === 'letik' ? 0.5 : 0.7);
       else if (e.kind === 'kabut') this.mistPuff(e.pos, e.palette, 0.7);
       else if (e.kind === 'ember') {
         // Bola bara pecah: percik api + asap tipis.
@@ -198,13 +221,25 @@ export class Effects {
       this.game.camera.shake(feel.getaran.jatuhKeras);
     });
     g.on('land', (e) => {
-      const p = e.f.pos;
-      this.dust.burst({ x: p.x, y: 0.1, z: p.z }, this.n(e.hard ? 16 : 6), { speed: e.hard ? 3.5 : 2, spread: 1.4, color: 0xc8a070, life: 0.6, size: 0.3, endSize: 0.6, drag: 3, alpha: 0.6 });
-      if (e.hard) this.game.camera.shake(feel.getaran.jatuhKeras);
+      const p = e.f.pos, B = e.f.besar ? 1.6 : 1;
+      this.dust.burst({ x: p.x, y: 0.1, z: p.z }, this.n((e.hard ? 16 : 6) * B), { speed: (e.hard ? 3.5 : 2) * B, spread: 1.4, color: 0xc8a070, life: 0.6, size: 0.3 * B, endSize: 0.6 * B, drag: 3, alpha: 0.6 });
+      if (e.hard || e.f.besar) this.game.camera.shake(feel.getaran.jatuhKeras);
     });
+    // Makhluk besar: cengkeraman (debu tersentak), bantingan (tanah retak terangkat di sekeliling lawan).
+    g.on('grab', (e) => {
+      this.add.emit({ pos: e.pos, life: 0.14, size: 1.1, endSize: 0.2, color: 0xffffff, alpha: 0.8 });
+      this.dust.burst({ x: e.def.pos.x, y: 0.15, z: e.def.pos.z }, this.n(8), { speed: 2.5, spread: 1.4, color: 0xc8a070, life: 0.45, size: 0.26, endSize: 0.6, drag: 3, alpha: 0.55 });
+    });
+    g.on('banting', (e) => this.hantamTanah(e.pos, e.att.palette, 0.8));
+    g.on('bolaLepas', (e) => this.apiPucat(e.pos, e.f.palette, 0.35));
     g.on('step', (e) => {
-      if (!e.run || this.quality < 1) return;
       const p = e.f.pos;
+      if (e.f.besar) { // derap raksasa: kepulan debu di telapak yang mendarat
+        const s = Math.sin(e.f.walkPhase) >= 0 ? 1 : -1, q = e.f.localToWorld([s * 0.3, 0.08, 0.25], _t);
+        this.dust.burst(q, this.n(5), { speed: 1.6, spread: 1.5, color: 0xc8a070, life: 0.5, size: 0.28, endSize: 0.7, drag: 3, alpha: 0.5 });
+        return;
+      }
+      if (!e.run || this.quality < 1) return;
       this.dust.emit({ pos: { x: p.x, y: 0.08, z: p.z }, vel: { x: -e.f.vel.x * 0.1, y: 0.6, z: -e.f.vel.z * 0.1 }, life: 0.45, size: 0.22, endSize: 0.5, color: 0xc8a070, alpha: 0.5, drag: 2 });
     });
     g.on('active', (e) => {
@@ -224,6 +259,7 @@ export class Effects {
         this.add.burst(_t, this.n(10), { speed: 4.5, color: P.glow, life: 0.28, size: 0.14, drag: 3 });
         this.game.camera.shake(feel.getaran.tapakDorong);
       }
+      if (e.move.hentak) this._hentakKaki(f, e.move);
       if (e.move.type === 'shield') {
         const p = f.pos;
         this.ring(p, 0xe0a040, { size: 5.2, life: 0.4 });
@@ -241,6 +277,7 @@ export class Effects {
       if (!f || !f.rig) continue;
       const tr = this.trails.get(f);
       const rig = f.rig;
+      if (f.hover) this._kobar(f, dt);
       let active = false;
       if (f.state === 'ultimate' && f.ultJejak) { active = true; tr?.setIntensity(feel.jejak.berat.terang); }
       else if (f.state === 'attack' && f.move?.trail && f.ph) {
@@ -275,6 +312,8 @@ export class Effects {
       if (f.state === 'attack' && f.move?.sapuan && f.ph) this._sweep(f);
       // Tapak Dorong (jurus dorong): tenaga berkumpul di telapak, lalu gelombang kejut melaju di depan badan.
       if (f.state === 'attack' && f.move?.dorong && f.ph) this._gelombang(f);
+      // Hentak Bumi (jurus hentak): gelombang tanah melebar dari kaki yang menghentak.
+      if (f.state === 'attack' && f.move?.hentak && f.ph) this._gelombangTanah(f);
       // Ilmu peringan tubuh: melayang (angin tipis di bawah kaki) dan menukik (Tapak Daun Jatuh: angin tersibak).
       if (f.melayang && Math.random() < 0.7 * (this.quality + 1) / 3) {
         const a = Math.random() * Math.PI * 2, P = f.palette;
@@ -318,9 +357,9 @@ export class Effects {
       r.t += dt;
       const k = r.t / r.life;
       r.m.scale.setScalar(0.3 + k * r.size);
-      r.m.material.opacity = (r.alpha ?? 1) * (1 - k);
+      r.m.material.opacity = (r.alpha ?? 1) * (1 - (r.pudar === 1 ? k : Math.pow(k, r.pudar)));
     }
-    this.rings = this.rings.filter((r) => { if (r.t >= r.life) { g.scene.remove(r.m); r.m.material.dispose(); return false; } return true; });
+    this.rings = this.rings.filter((r) => { if (r.t >= r.life) { g.scene.remove(r.m); this.ringPool.push(r.m); return false; } return true; });
     // Duri batu
     let n = 0;
     for (const s of this.spikeList) {
@@ -494,10 +533,10 @@ export class Effects {
     const n = this.n(4);
     for (let i = 0; i < n; i++) {
       const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-      const r = 2.4 * (1 - t * 0.5);
+      const r = 2.4 * (1 - t * 0.5) * Math.sqrt(f.ukuran);
       const ox = Math.sin(ph) * Math.cos(th) * r, oy = Math.cos(ph) * r * 0.7, oz = Math.sin(ph) * Math.sin(th) * r;
       const life = 0.28;
-      this.add.emit({ pos: { x: f.pos.x + ox, y: f.pos.y + 1.1 + oy, z: f.pos.z + oz }, vel: { x: -ox / life, y: -oy / life, z: -oz / life }, life, size: 0.22, endSize: 0.05, color: i % 2 ? 0xffffff : f.palette.glow });
+      this.add.emit({ pos: { x: f.pos.x + ox, y: f.pos.y + 1.1 * f.ukuran + oy, z: f.pos.z + oz }, vel: { x: -ox / life, y: -oy / life, z: -oz / life }, life, size: 0.22, endSize: 0.05, color: i % 2 ? 0xffffff : f.palette.glow });
     }
   }
 
@@ -615,27 +654,41 @@ export class Effects {
 
   /**
    * Lempeng tanah arena di (x, z): mode 'sentak' = terangkat miring menjauhi pusat (cx, cz) lalu tertahan mencuat;
-   * 'lontar' = terlempar ke atas sambil berputar, lalu jatuh.
+   * 'lontar' = terlempar ke atas sambil berputar, lalu jatuh. lama = pengali umur lempeng.
    */
-  lempeng(x, z, mode, cx, cz) {
+  lempeng(x, z, mode, cx, cz, lama = 1) {
     if (this.lempengList.length >= this.lempengMax) return;
     const R = Math.random, arah = Math.atan2(x - cx, z - cz), lontar = mode === 'lontar';
     this.lempengList.push({
-      x, z, y: lontar ? 0.02 : -0.12, ry: R() * Math.PI, mode, t: 0, life: lontar ? 1.4 : 1.5 + R() * 0.4,
+      x, z, y: lontar ? 0.02 : -0.12, ry: R() * Math.PI, mode, t: 0, life: lontar ? 1.4 : (1.5 + R() * 0.4) * lama,
       w: 0.36 + R() * 0.3, d: 0.32 + R() * 0.28, h: 0.12 + R() * 0.06, tilt: 0.25 + R() * 0.35, arah,
       vx: lontar ? Math.sin(arah) * (1 + R() * 2.2) : 0, vz: lontar ? Math.cos(arah) * (1 + R() * 2.2) : 0, vy: lontar ? 6 + R() * 4 : 0,
       rx: 0, rz: 0, avx: lontar ? (R() - 0.5) * 12 : 0, avz: lontar ? (R() - 0.5) * 12 : 0,
     });
   }
 
+  /** Potongan kayu di sepanjang batang pohon yang pecah: terlempar berputar, jatuh, lalu tergeletak sebentar. */
+  kayu(batang, P) {
+    this.kayuMesh.material.color.set(P.primary);
+    const N = [6, 8, 10][this.quality], R = Math.random;
+    for (let i = 0; i < N && i < this.kayuMax; i++) {
+      const p = _t.set(0, 0.2 + 2.5 * (i + 0.5) / N, 0).applyMatrix4(batang.matrixWorld), a = R() * Math.PI * 2, v = 1.2 + R() * 2.4;
+      this.lempengList.push({
+        kayu: true, mode: 'lontar', x: p.x, y: Math.max(0.2, p.y), z: p.z, ry: R() * Math.PI, t: 0, life: 1.7, w: 0.2 + R() * 0.12, d: 0.2 + R() * 0.12, h: 0.32 + R() * 0.4,
+        vx: Math.sin(a) * v, vz: Math.cos(a) * v, vy: 3.5 + R() * 4, rx: R() * 3, rz: R() * 3, avx: (R() - 0.5) * 14, avz: (R() - 0.5) * 14,
+      });
+    }
+  }
+
   _lempengUpdate(dt) {
-    let n = 0;
+    let n = 0, nk = 0;
     for (const s of this.lempengList) {
       s.t += dt;
       if (s.t > s.life) continue;
       let y;
       if (s.mode === 'lontar') {
         s.vy -= 20 * dt; s.y += s.vy * dt; s.x += s.vx * dt; s.z += s.vz * dt; s.rx += s.avx * dt; s.rz += s.avz * dt;
+        if (s.kayu && s.y < 0.12 && s.vy < 0) { s.y = 0.12; s.vy *= -0.3; s.vx *= 0.6; s.vz *= 0.6; s.avx *= 0.35; s.avz *= 0.35; }
         if (s.y < -0.3) { s.t = s.life + 1; continue; }
         y = s.y;
         this._q.setFromEuler(_e.set(s.rx, s.ry, s.rz));
@@ -649,6 +702,13 @@ export class Effects {
       }
       this._p.set(s.x, y, s.z);
       this._s.set(s.w, s.h, s.d);
+      if (s.kayu) {
+        if (nk >= this.kayuMax) continue;
+        this._s.multiplyScalar(Math.min(1, (s.life - s.t) / 0.25)); // menyusut sebelum hilang
+        this._m.compose(this._p, this._q, this._s);
+        this.kayuMesh.setMatrixAt(nk, this._m); this.kayuGaris.setMatrixAt(nk++, this._m);
+        continue;
+      }
       this._m.compose(this._p, this._q, this._s);
       this.lempengMesh.setMatrixAt(n, this._m); this.lempengGaris.setMatrixAt(n, this._m);
       n++;
@@ -656,6 +716,10 @@ export class Effects {
     this.lempengList = this.lempengList.filter((s) => s.t <= s.life);
     this.lempengMesh.count = this.lempengGaris.count = n;
     this.lempengMesh.instanceMatrix.needsUpdate = this.lempengGaris.instanceMatrix.needsUpdate = true;
+    if (nk || this.kayuMesh.count) {
+      this.kayuMesh.count = this.kayuGaris.count = nk;
+      this.kayuMesh.instanceMatrix.needsUpdate = this.kayuGaris.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /** Tapak Gunung — ancang-ancang: tenaga berkumpul ke telapak kanan yang diangkat (t = 0→1). */
@@ -722,6 +786,85 @@ export class Effects {
     this.ring(pos, P.glow, { size: 3.2, flat: false, hadap: dir, life: 0.35 });
     this.ring(pos, 0xffffff, { size: 1.8, flat: false, hadap: dir, life: 0.22 });
     this.add.burst(pos, this.n(30), { speed: 9, color: P.glow, life: 0.4, size: 0.24, drag: 3 });
+  }
+
+  /** Hentak Bumi, kaki menghantam: tanah di bawah telapak pecah dan cincin gelombang mulai melebar. */
+  _hentakKaki(f, m) {
+    const H = m.hentak, P = f.palette, kaki = f.localToWorld([0.25, 0, 0.5], _t);
+    const lama = (H.jari - 0.2) / ((H.jari - H.dari) / (f.ph.ac / 60)); // cincin seiring laju gelombang
+    this.ring(f.pos, P.glow, { size: H.jari - 0.2, life: lama, y: 0.07, alpha: 0.35, pudar: 4 });
+    this.ring(f.pos, 0xc8a070, { size: H.jari - 0.5, life: lama, y: 0.05, alpha: 0.9, pudar: 4, additive: false });
+    for (let k = 0, n = this.n(6); k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = 0.2 + Math.random() * 0.4;
+      this.lempeng(kaki.x + Math.sin(a) * r, kaki.z + Math.cos(a) * r, 'lontar', kaki.x, kaki.z);
+    }
+    this.dust.burst({ x: kaki.x, y: 0.2, z: kaki.z }, this.n(16), { speed: 4, spread: 1.6, up: 1.6, color: 0xc8a070, life: 0.7, size: 0.4, endSize: 1.0, drag: 2.5, alpha: 0.6 });
+  }
+
+  /**
+   * Hentak Bumi, tiap frame aktif: gundukan tanah terangkat di lingkaran gelombang (jari-jari sama dengan hitbox di
+   * CombatSystem._hentak) bersama debu dan sobekan lumut.
+   */
+  _gelombangTanah(f) {
+    const fr = f.stateFrame, { st, ac } = f.ph, H = f.move.hentak, P = f.palette;
+    if (fr < st || fr >= st + ac || f._hentakFr === fr) return; // sekali per frame logika
+    f._hentakFr = fr;
+    const p = Math.min(1, (fr - st + 1) / ac), R = H.dari + (H.jari - H.dari) * p, n = this.n(3 + 3 * p);
+    for (let k = 0; k < n; k++) {
+      const a = fr * 2.4 + (k / n) * Math.PI * 2 + Math.random() * 0.3, x = f.pos.x + Math.sin(a) * R, z = f.pos.z + Math.cos(a) * R;
+      this.lempeng(x, z, 'sentak', f.pos.x, f.pos.z, 0.42);
+      this.dust.emit({ pos: { x, y: 0.12, z }, vel: { x: Math.sin(a) * 2.2, y: 1.6, z: Math.cos(a) * 2.2 }, life: 0.45, size: 0.3, endSize: 0.8, color: 0xc8a070, alpha: 0.5, drag: 3 });
+      if (k % 2 === 0) this.dust.emit({ pos: { x, y: 0.15, z }, vel: { x: Math.sin(a) * 1.5, y: 3 + Math.random() * 1.5, z: Math.cos(a) * 1.5 }, life: 0.6, size: 0.13, endSize: 0.08, color: P.secondary, gravity: 11, alpha: 1 });
+    }
+  }
+
+  /** Benda sangat berat menghantam tanah di pos (bantingan, batang Amuk Alas): lempeng tersentak, debu, cincin; k = besar. */
+  hantamTanah(pos, P, k = 1) {
+    this.ring({ x: pos.x, y: 0.06, z: pos.z }, 0xc8a070, { size: 3.2 * k, life: 0.4, y: 0.06, additive: false, alpha: 0.8 });
+    this.add.emit({ pos: { x: pos.x, y: 0.4, z: pos.z }, life: 0.16, size: 1.9 * k, endSize: 0.3, color: 0xffffff, alpha: 0.7 });
+    for (let i = 0, n = this.n(9 * k); i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, r = (0.6 + Math.random() * 0.5) * k;
+      this.lempeng(pos.x + Math.sin(a) * r, pos.z + Math.cos(a) * r, i % 3 ? 'sentak' : 'lontar', pos.x, pos.z, 0.8);
+    }
+    this.dust.burst({ x: pos.x, y: 0.2, z: pos.z }, this.n(20 * k), { speed: 4 * k, spread: 1.7, up: 1.4, color: 0xc8a070, life: 0.8, size: 0.4 * k, endSize: 1.1 * k, drag: 2.5, alpha: 0.6 });
+    this.dust.burst({ x: pos.x, y: 0.3, z: pos.z }, this.n(8 * k), { speed: 5, spread: 1.2, up: 2, color: P.secondary, life: 0.7, size: 0.13, gravity: 12, drag: 1 });
+  }
+
+  /** Lempar Bongkah pecah: tanah, akar, dan lumut berhamburan. */
+  bongkahPecah(pos, P) {
+    this.dust.burst(pos, this.n(12), { speed: 4, color: P.primary, life: 0.6, size: 0.18, gravity: 11, drag: 1 });
+    this.dust.burst(pos, this.n(5), { speed: 3.5, color: P.secondary, life: 0.6, size: 0.14, gravity: 11, drag: 1 });
+    this.dust.burst(pos, this.n(6), { speed: 1.8, color: 0xc8a070, life: 0.6, size: 0.35, endSize: 0.8, drag: 2.5, alpha: 0.5 });
+  }
+
+  /**
+   * Api pucat kebiruan (Banaspati) menyembur di pos: lidah api biru (campuran biasa, tetap biru di depan langit senja),
+   * inti putih, dan percik aditif; k = besar.
+   */
+  apiPucat(pos, P, k = 1) {
+    const cols = [P.glow, P.skin, P.primary, P.skin];
+    for (let i = 0, n = this.n(14 * k); i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (1.2 + Math.random() * 2.6) * k;
+      this.dust.emit({ pos: { x: pos.x + Math.cos(a) * 0.1, y: pos.y + (Math.random() - 0.5) * 0.2, z: pos.z + Math.sin(a) * 0.1 }, vel: { x: Math.cos(a) * sp, y: 1 + Math.random() * 2.4, z: Math.sin(a) * sp }, life: 0.3 + Math.random() * 0.25, size: 0.36 * k + 0.08, endSize: 0.04, color: cols[i % 4], alpha: 0.85, drag: 2.5 });
+    }
+    this.add.burst(pos, this.n(8 * k), { speed: 4 * k + 1, color: P.glow, life: 0.3, size: 0.13, drag: 3 });
+    this.add.emit({ pos, life: 0.14, size: 1.3 * k, endSize: 0.1, color: 0xffffff, alpha: 0.75 });
+  }
+
+  /** Badan api yang melayang (Banaspati): serpih nyala naik dan tertinggal di belakang; lebih rapat saat bergerak cepat. */
+  _kobar(f, dt) {
+    const r = f.rig;
+    if (!r.isApi || f.state === 'ultimate' && r.geni?.wujud > 0.5) return;
+    const redup = r.P.redup, laju = r.lajuDunia.length(), cepat = f.state === 'lesat' || (f.state === 'attack' && ['heavy', 'air'].includes(f.moveId));
+    this.kobarT = (this.kobarT || 0) + dt * (redup > 0.5 ? 5 : cepat ? 70 : 13 + laju * 3) * this.quality;
+    if (this.kobarT < 1) return;
+    const P = f.palette, c = r.kepala.getWorldPosition(_t);
+    for (; this.kobarT >= 1; this.kobarT--) {
+      const a = Math.random() * Math.PI * 2, s = 0.24 * r.P.sx, x = c.x + Math.cos(a) * s, y = c.y + (Math.random() - 0.2) * 0.3, z = c.z + Math.sin(a) * s;
+      if (redup > 0.5) { this.dust.emit({ pos: { x, y: c.y + 0.1, z }, vel: { x: 0, y: 0.7, z: 0 }, life: 0.8, size: 0.14, endSize: 0.4, color: P.primary, alpha: 0.3, drag: 1 }); continue; }
+      this.dust.emit({ pos: { x, y, z }, vel: { x: r.tiup.x * 1.6 + (Math.random() - 0.5) * 0.4, y: 0.5 + r.tiup.y * 1.3, z: r.tiup.z * 1.6 + (Math.random() - 0.5) * 0.4 }, life: cepat ? 0.4 : 0.32, size: cepat ? 0.26 : 0.15, endSize: 0.02, color: [P.primary, P.glow, P.skin, P.glow][(Math.random() * 4) | 0], alpha: 0.85, drag: 1.2 });
+      if (Math.random() < 0.3) this.add.emit({ pos: { x, y, z }, vel: { x: (Math.random() - 0.5) * 0.8, y: 1.4, z: (Math.random() - 0.5) * 0.8 }, life: 0.45, size: 0.06, endSize: 0.01, color: P.glow, drag: 0.6 });
+    }
   }
 
   /** Satu lapis gempa: lingkaran duri batu di sekitar pusat. */

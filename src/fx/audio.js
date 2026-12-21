@@ -8,6 +8,7 @@ const vary = (amt = 0.06) => 1 + (Math.random() * 2 - 1) * amt;   // variasi pit
 // Jenis bunyi senjata (src/combat/data/weapons.json → bunyi). kayu = bunyi lama (tongkat, busur); tiup = anak sumpit;
 // rantai = rantai berbandul (hantaman besi berat + gemerincing mata rantai); selendang = selendang besi (lecutan kain
 // + gemerisik lempeng besi); tangan = Tangan Kosong (pukulan/tendangan: debam tumpul, tanpa denting).
+// Makhluk (serangan bawaan, tanpa senjata): raksasa = kepalan besar (debam sangat dalam); jilat = kibasan & gigitan api.
 const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit', 'rantai', 'selendang']);
 // Desir: [frek awal, frek akhir, lama ringan, lama berat, gain ringan, gain berat, Q]
 const WHOOSH = {
@@ -20,6 +21,8 @@ const WHOOSH = {
   rantai: [380, 1100, 0.18, 0.3, 0.3, 0.42, 0.9],
   selendang: [650, 2300, 0.17, 0.27, 0.22, 0.34, 0.8],
   tangan: [520, 1700, 0.07, 0.13, 0.17, 0.28, 0.9],
+  raksasa: [150, 680, 0.2, 0.32, 0.4, 0.55, 0.8],
+  jilat: [420, 2300, 0.13, 0.24, 0.26, 0.4, 0.7],
 };
 
 export class AudioEngine {
@@ -142,6 +145,22 @@ export class AudioEngine {
       this._tone(t, { freq: (heavy ? 92 : 135) * v, type: 'sine', gain: heavy ? 0.95 : 0.65, dur: heavy ? 0.22 : 0.12, slide: 0.5 });
       return;
     }
+    if (strength !== 'ultimate' && bunyi === 'raksasa') {
+      // Kepalan raksasa: debam rendah yang berat dan panjang.
+      const heavy = strength === 'heavy';
+      this._noiseHit(t, { freq: 520 * v, q: 0.6, type: 'lowpass', gain: heavy ? 0.95 : 0.75, dur: heavy ? 0.24 : 0.15 });
+      this._noiseHit(t, { freq: 1500 * v, q: 0.9, gain: 0.3, dur: 0.04 });
+      this._tone(t, { freq: (heavy ? 58 : 76) * v, type: 'sine', gain: heavy ? 1.0 : 0.85, dur: heavy ? 0.36 : 0.22, slide: 0.5 });
+      return;
+    }
+    if (strength !== 'ultimate' && bunyi === 'jilat') {
+      // Sambaran api: letupan nyala pendek + gemeretak, dentum kecil.
+      const heavy = strength === 'heavy';
+      this._roar(t, heavy ? 0.34 : 0.2, heavy ? 0.7 : 0.5, 500, heavy ? 3000 : 2400);
+      this._tone(t, { freq: (heavy ? 120 : 190) * v, type: 'sine', gain: heavy ? 0.6 : 0.36, dur: heavy ? 0.2 : 0.09, slide: 0.5 });
+      this._crackle(t, heavy ? 5 : 3, 0.08);
+      return;
+    }
     if (strength !== 'ultimate' && bunyi === 'tiup') {
       // Anak sumpit menancap: ketukan kecil yang tajam, tanpa dentum.
       this._noiseHit(t, { freq: 3400 * v, q: 2.2, gain: 0.3, dur: 0.035 });
@@ -257,8 +276,9 @@ export class AudioEngine {
     const g = c.createGain(); this._env(g, t, 0.07, 0.16, 0.05);
     src.connect(f).connect(g).connect(this.sfx);
     src.start(t, Math.random() * 0.5); src.stop(t + 0.2);
-    this._tone(t, { freq: (unsur === 'bintang' ? 660 : unsur === 'api' ? 165 : unsur === 'kabut' ? 294 : 220) * v, type: 'triangle', gain: 0.08, a: 0.05, dur: 0.08, slide: 1.5 });
-    if (unsur === 'api') this._crackle(t, 3, 0.06);
+    const nada = { bintang: 660, api: 165, kabut: 294, alas: 82, apiBiru: 494 }[unsur] || 220;
+    this._tone(t, { freq: nada * v, type: 'triangle', gain: unsur === 'alas' ? 0.2 : 0.08, a: 0.05, dur: unsur === 'alas' ? 0.16 : 0.08, slide: 1.5 });
+    if (unsur === 'api' || unsur === 'apiBiru') this._crackle(t, 3, 0.06);
   }
 
   /** Desah kabut: derau pita lebar yang naik (muncul) atau turun (larut), lembut dan berembus. */
@@ -296,6 +316,17 @@ export class AudioEngine {
     if (bunyi === 'tiup') {
       this._tone(t, { freq: 1900 * v, type: 'triangle', gain: 0.12, dur: 0.04 });
       this._noiseHit(t, { freq: 4600 * v, q: 2.5, gain: 0.16, dur: 0.03 });
+      return;
+    }
+    if (bunyi === 'raksasa') {
+      // Kepalan raksasa tertahan: debam tumpul yang mendorong.
+      this._noiseHit(t, { freq: 480 * v, q: 0.7, type: 'lowpass', gain: 0.6, dur: 0.12 });
+      this._tone(t, { freq: 98 * v, type: 'sine', gain: 0.6, dur: 0.18, slide: 0.6 });
+      return;
+    }
+    if (bunyi === 'jilat') {
+      this._roar(t, 0.16, 0.32, 600, 1800);
+      this._tone(t, { freq: 260 * v, type: 'triangle', gain: 0.14, dur: 0.06, slide: 0.6 });
       return;
     }
     if (bunyi === 'tangan') {
@@ -398,6 +429,22 @@ export class AudioEngine {
       this._noiseHit(t, { freq: 300 * vary(), type: 'lowpass', gain: 0.4, dur: 0.18 });
       this._tone(t, { freq: 440 * vary(), type: 'triangle', gain: 0.06, dur: 0.3, slide: 0.7, dest: this.verb });
     }
+    else if (kind === 'bongkah') {
+      // Lempar Bongkah: ayunan berat + tanah yang rontok.
+      this.whoosh('heavy', 'raksasa');
+      this._retak(t + 0.05, 4, 0.14);
+    }
+    else if (kind === 'apiKejar') {
+      // Semburan Banaspati: tiap bola api kecil melenting keluar dengan letupan lembut.
+      this._roar(t, 0.24, 0.3, 500, 2600);
+      this._tone(t, { freq: 494 * vary(0.12), type: 'sine', gain: 0.12, dur: 0.16, slide: 1.5, dest: this.verb });
+    }
+    else if (kind === 'letik') {
+      // Letik Api: percikan kecil yang melesat.
+      this._noiseHit(t, { freq: 2600 * vary(), q: 1.1, gain: 0.26, dur: 0.1 });
+      this._tone(t, { freq: 740 * vary(), type: 'triangle', gain: 0.12, dur: 0.09, slide: 1.4 });
+      this._crackle(t, 2, 0.06);
+    }
     else if (kind === 'dart') {
       // Tiupan sumpit: embusan napas pendek + desis anak sumpit yang melesat.
       this._noiseHit(t, { freq: 520 * vary(), q: 0.7, type: 'lowpass', gain: 0.35, dur: 0.07 });
@@ -424,6 +471,17 @@ export class AudioEngine {
       this._tone(t, { freq: 70, gain: 0.85, dur: 0.45, slide: 0.6 });
       this._noiseHit(t, { freq: 240, type: 'lowpass', gain: 0.55, dur: 0.35 });
       this._roar(t + 0.03, 0.4, 0.35, 260, 1100);
+    } else if (unsur === 'alas') {
+      // Hentak Bumi: kaki raksasa menghantam tanah, gelombang tanah bergemuruh menjauh.
+      this._tone(t, { freq: 38, gain: 1.0, dur: 0.8, slide: 0.55 });
+      this._noiseHit(t, { freq: 170, type: 'lowpass', gain: 0.95, dur: 0.5 });
+      this._roar(t + 0.04, 0.6, 0.5, 90, 420);
+      this._retak(t + 0.03, 9, 0.24); this._retak(t + 0.22, 6, 0.14);
+    } else if (unsur === 'apiBiru') {
+      // Semburan Banaspati: tarikan api yang mengembang sebelum bola-bola api lepas.
+      this._roar(t, 0.55, 0.42, 380, 2400);
+      this._tone(t, { freq: 370, type: 'sine', gain: 0.09, a: 0.08, dur: 0.45, slide: 1.33, dest: this.verb });
+      this._crackle(t + 0.1, 4, 0.07);
     } else if (unsur === 'api') {
       // Cambuk Bara: lecutan api yang menyapu.
       this._roar(t, 0.45, 0.6, 320, 2600);
@@ -450,6 +508,16 @@ export class AudioEngine {
       // Tapak Gunung: gemuruh dalam dari tanah.
       this._roar(t + 0.3, 2.0, 0.45, 110, 520);
       this._tone(t + 0.3, { freq: 49, gain: 0.5, a: 0.3, dur: 1.6, slide: 0.8 });
+    }
+    if (unsur === 'alas') {
+      // Amuk Alas: gemuruh hutan rendah (raungan & batang yang tercabut dibunyikan adegannya lewat raksasa()).
+      this._roar(t + 0.2, 1.8, 0.4, 80, 380);
+    }
+    if (unsur === 'apiBiru') {
+      // Geni Sungsang: api mengembang dengan nada kaca yang menggantung.
+      this._roar(t + 0.3, 1.8, 0.42, 320, 1900);
+      for (let i = 0; i < 3; i++) this._tone(t + 0.35 + i * 0.2, { freq: [494, 659, 740][i] * vary(0.01), gain: 0.08, a: 0.12, dur: 0.9, dest: this.verb });
+      this._crackle(t + 0.5, 6, 0.06);
     }
     if (unsur === 'kabut') {
       // Kabut Pekat: kabut bergulung menebal (gemuruh lembut rendah) dengan nada pelog yang menggantung.
@@ -499,6 +567,97 @@ export class AudioEngine {
       this._tone(t, { freq: 75 * vary(0.03), gain: 0.85, dur: 0.4, slide: 0.55 });
       this._noiseHit(t, { freq: 320, type: 'lowpass', gain: 0.6, dur: 0.25 });
       this._tone(t, { freq: 523, type: 'triangle', gain: 0.07, dur: 0.6, dest: this.verb });
+    }
+  }
+
+  /**
+   * Raksasa (Buto Alas): langkah (derap berat), cengkeram, banting (lawan menghantam tanah); Amuk Alas: raung (geraman
+   * panjang), cabut (akar-akar putus saat batang ditarik), ayun (batang menyapu), hantam (batang menghantam tanah).
+   */
+  raksasa(jenis, last = false) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, v = vary(0.06);
+    if (jenis === 'langkah') {
+      if (t - this.lastStep < 0.16) return;
+      this.lastStep = t;
+      this._noiseHit(t, { freq: 170 * v, type: 'lowpass', gain: 0.5, dur: 0.16 });
+      this._tone(t, { freq: 54 * v, gain: 0.55, dur: 0.2, slide: 0.6 });
+    } else if (jenis === 'cengkeram') {
+      this._noiseHit(t, { freq: 800 * v, q: 0.8, gain: 0.5, dur: 0.07 });
+      this._tone(t, { freq: 105 * v, type: 'triangle', gain: 0.5, dur: 0.16, slide: 0.7 });
+      this._geram(t + 0.03, 0.32, 0.2, 82 * v);
+    } else if (jenis === 'banting') {
+      this._tone(t, { freq: 44 * v, gain: 1.0, dur: 0.55, slide: 0.55 });
+      this._noiseHit(t, { freq: 300, type: 'lowpass', gain: 0.9, dur: 0.32 });
+      this._retak(t + 0.03, 6, 0.2);
+    } else if (jenis === 'raung') {
+      this._geram(t, 1.05, 0.5, 74);
+      this._roar(t, 1.1, 0.35, 180, 900);
+    } else if (jenis === 'cabut') {
+      this._roar(t, 0.7, 0.5, 90, 340);
+      for (let i = 0; i < 4; i++) this._retak(t + i * 0.13, 4, 0.26);
+      this._tone(t, { freq: 62, type: 'triangle', gain: 0.4, a: 0.2, dur: 0.5, slide: 1.5 });
+    } else if (jenis === 'ayun') {
+      const c = this.ctx, src = c.createBufferSource(); src.buffer = this.noiseBuf;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.7;
+      f.frequency.setValueAtTime(130 * v, t); f.frequency.exponentialRampToValueAtTime(760 * v, t + 0.2);
+      f.frequency.exponentialRampToValueAtTime(160 * v, t + 0.42);
+      const g = c.createGain(); this._env(g, t, 0.18, 0.75, 0.24);
+      src.connect(f).connect(g).connect(this.sfx); src.start(t, Math.random() * 0.4); src.stop(t + 0.5);
+    } else if (jenis === 'hantam') {
+      this._tone(t, { freq: last ? 36 : 52, gain: 1.0, dur: last ? 0.95 : 0.4, slide: 0.5 });
+      this._noiseHit(t, { freq: last ? 420 : 620, type: 'lowpass', gain: 0.9, dur: last ? 0.6 : 0.25 });
+      this._noiseHit(t, { freq: 900 * v, q: 1.2, gain: 0.35, dur: 0.06 }); // kayu
+      this._retak(t + 0.02, last ? 10 : 4, 0.24);
+    }
+  }
+
+  /** Geraman raksasa: dua gelombang gergaji rendah yang bergetar lewat tapis suara (bukan rekaman). */
+  _geram(t, dur, gain, f0) {
+    const c = this.ctx, f = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(260, t);
+    f.frequency.linearRampToValueAtTime(620, t + dur * 0.35); f.frequency.linearRampToValueAtTime(240, t + dur);
+    f2.type = 'lowpass'; f2.frequency.value = 1500;
+    this._env(g, t, dur * 0.22, gain, dur * 0.78);
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 27; lg.gain.value = f0 * 0.12; lfo.connect(lg);
+    for (const m of [1, 1.51]) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0 * m, t); o.frequency.linearRampToValueAtTime(f0 * m * 1.35, t + dur * 0.35); o.frequency.linearRampToValueAtTime(f0 * m * 0.8, t + dur);
+      lg.connect(o.frequency);
+      o.connect(f); o.start(t); o.stop(t + dur + 0.08);
+    }
+    f.connect(f2).connect(g).connect(this.sfx);
+    lfo.start(t); lfo.stop(t + dur + 0.08);
+  }
+
+  /**
+   * Api pucat Banaspati: lesat (menerjang cepat); Geni Sungsang: wujud (berubah menjadi manusia api / kembali),
+   * langkah (telapak tangan api menyentuh tanah), lidah (lidah api terjulur), jilat (kena), sembur (penutup).
+   */
+  apiBiru(jenis, last = false) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, v = vary(0.06);
+    if (jenis === 'lesat') {
+      this._roar(t, 0.3, 0.4, 420, 3000);
+      this._tone(t, { freq: 587 * v, type: 'sine', gain: 0.06, dur: 0.2, slide: 1.5, dest: this.verb });
+    } else if (jenis === 'wujud') {
+      this._roar(t, last ? 0.5 : 0.9, 0.6, 260, 2600);
+      this._crackle(t + 0.05, 7, 0.08);
+      this._tone(t, { freq: 185, type: 'triangle', gain: 0.18, a: 0.1, dur: 0.6, slide: last ? 0.6 : 1.8 });
+    } else if (jenis === 'langkah') {
+      this._noiseHit(t, { freq: 420 * v, type: 'lowpass', gain: 0.32, dur: 0.08 });
+      this._crackle(t, 2, 0.05);
+    } else if (jenis === 'lidah') {
+      this._roar(t, 0.42, 0.55, 500, 3400);
+      this._tone(t, { freq: 330 * v, type: 'sawtooth', gain: 0.05, dur: 0.3, slide: 1.8 });
+    } else if (jenis === 'jilat') {
+      this._roar(t, 0.18, 0.45, 700, 2600);
+      this._crackle(t, 3, 0.08);
+      this._tone(t, { freq: 170 * v, type: 'sine', gain: 0.4, dur: 0.1, slide: 0.55 });
+    } else if (jenis === 'sembur') {
+      this._roar(t, 0.95, 0.85, 260, 2600);
+      this._tone(t, { freq: 60, gain: 0.85, dur: 0.6, slide: 0.55 });
+      this._crackle(t, 9, 0.08);
     }
   }
 

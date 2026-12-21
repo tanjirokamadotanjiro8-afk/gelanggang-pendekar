@@ -26,6 +26,12 @@
     "gempaLapis": 0.3,
     "tapakDorong": 0.24,
     "tapakGunung": 0.26,
+    "langkahBesar": 0.07,
+    "cengkeram": 0.12,
+    "banting": 0.5,
+    "hentakBumi": 0.42,
+    "amukAlas": 0.3,
+    "geniSungsang": 0.26,
     "dorongKamera": { "ringan": 0.0, "berat": 0.14, "pamungkas": 0.3 },
     "fovKick": { "ringan": 0, "berat": 2.5, "pamungkas": 5 }
   },

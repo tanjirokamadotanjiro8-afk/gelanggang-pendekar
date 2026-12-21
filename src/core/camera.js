@@ -24,6 +24,7 @@ export class DuelCamera {
     this.fovPunch = 0;                    // sentakan zoom (derajat)
     this.baseFov = 48;
     this.focus = null;                    // { f, zoom } saat gerak lambat pukulan penentu
+    this.besar = { jarak: 0, tinggi: 0, pandang: 0 }; // tambahan karena ada makhluk besar (characters.json → besar.kamera)
   }
 
   /** Getaran 'trauma' (0–1). Besar simpangan dikali getaran.kekuatan dari rasa-pukulan.json / Panel Setel. */
@@ -38,6 +39,8 @@ export class DuelCamera {
     this.time += dt;
     const k = (rate) => (instant ? 1 : 1 - Math.exp(-dt * rate));
     if (this.cinematic) {
+      // potong = pindah sudut kamera seketika (potongan adegan), tanpa gerakan antara.
+      if (this.cinematic.potong) { this.cinematic.potong = false; this.pos.copy(this.cinematic.pos); this.look.copy(this.cinematic.look); }
       this.pos.lerp(this.cinematic.pos, k(7));
       this.look.lerp(this.cinematic.look, k(9));
     } else {
@@ -56,20 +59,26 @@ export class DuelCamera {
       let px = -az, pz = ax;
       const cx = this.pos.x - _mid.x, cz = this.pos.z - _mid.z;
       if (px * cx + pz * cz < 0) { px = -px; pz = -pz; }
+      // Makhluk besar di gelanggang: kamera otomatis menjauh, naik, dan memandang lebih tinggi (masuk/keluar halus).
+      const B = this.besar, kb = k(2.6);
+      for (const key of ['jarak', 'tinggi', 'pandang']) {
+        const to = Math.max(f1.besar?.kamera?.[key] ?? 0, f2.besar?.kamera?.[key] ?? 0);
+        B[key] += (to - B[key]) * kb;
+      }
       // Zoom halus mengikuti jarak petarung.
-      let targetDist = THREE.MathUtils.clamp(3.6 + sep * 0.9, 5.0, 14.5);
+      let targetDist = THREE.MathUtils.clamp(3.6 + sep * 0.9, 5.0, 14.5) + B.jarak;
       if (this.focus) targetDist *= this.focus.zoom;
       this.dist += (targetDist - this.dist) * k(2.6);
-      const height = 1.6 + this.dist * 0.15;
+      const height = 1.6 + this.dist * 0.15 + B.tinggi;
       // Sedikit di belakang pemain 1 (sudut 3/4) agar arah depan terasa.
       _desired.set(
         _mid.x + px * this.dist - ax * this.dist * 0.22,
         height,
         _mid.z + pz * this.dist - az * this.dist * 0.22
       );
-      _look.set(_mid.x, 1.05 + Math.max(f1.pos.y, f2.pos.y) * 0.35, _mid.z);
+      _look.set(_mid.x, 1.05 + B.pandang + Math.max(f1.pos.y, f2.pos.y) * 0.35, _mid.z);
       // Gerak lambat pukulan penentu: pandangan condong ke petarung yang kalah.
-      if (this.focus) { const p = this.focus.f.pos; _look.lerp(_tmp.set(p.x, 0.9 + p.y * 0.6, p.z), 0.45); }
+      if (this.focus) { const F = this.focus.f, p = F.pos; _look.lerp(_tmp.set(p.x, 0.9 * (F.ukuran ?? 1) + p.y * 0.6, p.z), 0.45); }
 
       // Tidak menembus objek: tarik kamera ke depan rintangan, lepas perlahan.
       const t = segmentVsCylinders(_look, _desired, this.colliders, 0.35);

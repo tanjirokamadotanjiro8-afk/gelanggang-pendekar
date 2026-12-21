@@ -11,6 +11,7 @@ import { Fighter } from '../combat/fighter.js';
 import { CombatSystem } from '../combat/system.js';
 import { ProjectileManager } from '../combat/projectiles.js';
 import { UltimateScene } from '../combat/ultimate.js';
+import { buangMakhluk, selesaiMakhluk, siapkanMakhluk } from '../combat/adeganMakhluk.js';
 import { CpuController } from '../combat/ai.js';
 import { getChar } from '../characters/roster.js';
 import { PALETTES, mirrorPalette } from '../characters/palette.js';
@@ -92,6 +93,8 @@ export class Game {
       // Properti khusus senjata: teks singkat di atas benturan.
       if (e.counter) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'SERANG BALIK', 'special', 0.45); }
       if (e.trip) this.hud.damageNumber(e.pos, this.camera.cam, 'TERKAIT', 'special', 0.45);
+      if (e.banting) this.hud.damageNumber(e.pos, this.camera.cam, 'DIBANTING', 'special', 0.45);
+      if (e.tumbang) this.hud.damageNumber(e.pos, this.camera.cam, 'TUMBANG', 'special', 0.45);
       if (e.sisi) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, e.sisi === 'belakang' ? 'DARI BELAKANG' : 'DARI SAMPING', 'special', 0.45); }
       if (e.balas) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'BALAS TEPIS', 'special', 0.45); }
       if (e.tarik) { audio.pull(); this.hud.damageNumber(e.pos, this.camera.cam, 'TERTARIK', 'special', 0.45); }
@@ -102,16 +105,21 @@ export class Game {
     this.on('guardBreak', (e) => { audio.guardBreak(); this.hud.damageNumber(e.pos, this.camera.cam, 'TANGKISAN PECAH', 'special', 0.3); });
     this.on('parry', (e) => { audio.parry(); this.hud.damageNumber(e.pos, this.camera.cam, 'TEPIS!', 'heavy'); });
     this.on('armorHit', (e) => { audio.block(); this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, 'block'); });
-    this.on('step', (e) => audio.step(e.run));
-    this.on('jump', (e) => (e.ganda ? audio.angin('ganda') : audio.jump()));
+    this.on('step', (e) => {
+      if (!e.f.besar) { audio.step(e.run); return; }
+      audio.raksasa('langkah'); // makhluk besar: derap berat yang sedikit menggetarkan kamera
+      if (this.mode === 'fight') this.camera.shake(feel.getaran.langkahBesar);
+    });
+    this.on('jump', (e) => (e.lesat ? audio.apiBiru('lesat') : e.ganda ? audio.angin('ganda') : audio.jump()));
     this.on('land', (e) => audio.land(e.hard));
     this.on('active', (e) => {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
-      else if (m.type === 'shield' || m.type === 'sapuan' || m.type === 'luncur' || m.type === 'dorong') audio.jurus(e.f.def.unsur);
+      else if (['shield', 'sapuan', 'luncur', 'dorong', 'hentak'].includes(m.type)) audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
+    this.on('bolaLepas', (e) => audio.throw(e.kind)); // Semburan Banaspati: bola api lepas satu per satu
     this.on('ultimateStart', (e) => { audio.ultimate(e.f.def.unsur); this.hud.flash(0.85); this.hud.showUltimate(e.name, e.f.def.name, true); });
     this.on('ultimateEnd', () => this.hud.showUltimate('', '', false));
     this.on('quake', (e) => audio.quake(e.layer));
@@ -130,6 +138,13 @@ export class Game {
     this.on('tapakDenyut', (e) => audio.tapak('denyut', e.i));
     this.on('tapakLedak', () => audio.tapak('ledak'));
     this.on('tapakPukul', () => audio.tapak('pukul'));
+    // Makhluk besar: Hentak Bumi menggetarkan kamera saat kaki menghantam tanah; cengkeraman & bantingan.
+    this.on('active', (e) => { if (e.move.hentak) this.camera.shake(feel.getaran.hentakBumi); });
+    this.on('grab', () => audio.raksasa('cengkeram'));
+    this.on('banting', () => { audio.raksasa('banting'); this.camera.shake(feel.getaran.banting); });
+    // Amuk Alas (Buto Alas): batang pohon tercabut, ayunan, hantaman. Geni Sungsang (Banaspati): berubah wujud, lidah api.
+    this.on('amuk', (e) => audio.raksasa(e.jenis, e.last));
+    this.on('geni', (e) => audio.apiBiru(e.jenis, e.last));
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);
@@ -262,6 +277,7 @@ export class Game {
     this.tunePanel.close(); this.tunePause = false;
     if (!this.f1) this._spawnFighters('raka', 'sekar');
     this.f1.reset(-2.2, 0, Math.PI / 2); this.f2.reset(2.2, 0, -Math.PI / 2);
+    if (this.ultimate) selesaiMakhluk(this.ultimate);
     this.ultimate = null; this.camera.cinematic = null; this.arena.setDarken(0);
     this.projectiles.clear();
     audio.playMusic('menu');
@@ -300,11 +316,16 @@ export class Game {
       onBack: () => this.showTitle(),
       onConfirm: ({ p1, p2, diff }) => {
         // CPU (dan lawan latihan) memilih senjata secara acak.
-        const s2 = randomWeapon(), k2 = randomVariant(s2);
-        if (mode === 'watch') {
-          // Tonton: kedua CPU memilih acak, layar Pilih Senjata dilewati.
-          const s1 = randomWeapon();
-          this.matchCfg = { p1, p2, diff, mode, s1, s2, k1: randomVariant(s1), k2 };
+        const acak = (id) => { // makhluk tidak memakai senjata
+          if (getChar(id).makhluk) return [null, null];
+          const s = randomWeapon();
+          return [s, randomVariant(s)];
+        };
+        const [s2, k2] = acak(p2);
+        if (mode === 'watch' || getChar(p1).makhluk) {
+          // Tonton (kedua CPU memilih acak) atau P1 memilih makhluk: layar Pilih Senjata dilewati.
+          const [s1, k1] = mode === 'watch' ? acak(p1) : [null, null];
+          this.matchCfg = { p1, p2, diff, mode, s1, s2, k1, k2 };
           this.showArena(mode);
           return;
         }
@@ -332,7 +353,7 @@ export class Game {
 
   showArena(mode) {
     this.screens.arenaSelect({
-      onBack: () => (mode === 'watch' ? this.showSelect(mode) : this.showWeaponSelect(mode)),
+      onBack: () => (mode === 'watch' || getChar(this.matchCfg.p1).makhluk ? this.showSelect(mode) : this.showWeaponSelect(mode)),
       onConfirm: () => this.startMatch(this.matchCfg),
     });
   }
@@ -340,7 +361,7 @@ export class Game {
   // ---------- pertandingan ----------
   /** w1/w2 = { id, varian } senjata (kosong = senjata bawaan karakter). */
   _spawnFighters(id1, id2, w1 = {}, w2 = {}) {
-    for (const f of [this.f1, this.f2]) if (f?.rig) this.scene.remove(f.rig.root);
+    for (const f of [this.f1, this.f2]) if (f?.rig) { this.scene.remove(f.rig.root); f.rig.dispose?.(); buangMakhluk(f); }
     this.fx.detachAll();
     const d1 = getChar(id1), d2 = getChar(id2);
     const p1 = PALETTES[d1.paletteKey];
@@ -352,6 +373,24 @@ export class Game {
       this.scene.add(f.rig.root);
       this.fx.attachFighter(f);
     }
+    for (const f of [this.f1, this.f2]) siapkanMakhluk(this, f);
+  }
+
+  /**
+   * Menggambar benda yang baru akan muncul di tengah laga satu kali sekarang (1 piksel; tertimpa gambar berikutnya).
+   * Shader dirakit driver pada gambar pertamanya, jadi sentakannya jatuh di awal laga, bukan di tengah jurus.
+   */
+  gambarSekali(benda) {
+    const R = this.renderer, layar = R.getViewport(new THREE.Vector4()), asal = [];
+    for (const b of benda) {
+      this.scene.add(b);
+      b.traverse((o) => { asal.push([o, o.visible, o.frustumCulled]); o.frustumCulled = false; if (o.userData.tampilNanti) o.visible = true; });
+    }
+    R.setViewport(0, 0, 1, 1);
+    R.render(this.scene, this.camera.cam);
+    R.setViewport(layar);
+    for (const [o, tampak, potong] of asal) { o.visible = tampak; o.frustumCulled = potong; }
+    for (const b of benda) b.removeFromParent();
   }
 
   /**
@@ -360,7 +399,7 @@ export class Game {
    */
   _refreshWeapons(id, key) {
     for (const f of [this.f1, this.f2]) {
-      if (!f || (id && f.weaponId !== id)) continue;
+      if (!f?.weaponId || (id && f.weaponId !== id)) continue; // makhluk: tanpa senjata
       f.weapon = getWeapon(f.weaponId);
       f.refreshMoves();
       if (!key || key === 'jangkauan' || key === 'kecepatan') f.rig?.setWeapon?.(f.weapon, f.weaponVariant);
@@ -387,6 +426,7 @@ export class Game {
     this.hud.setup(this.f1, this.f2, this.roundsToWin, !this.training);
     this.hud.setWins(0, 0);
     this.hud.show(true);
+    this.touch.setFighter(this.f1.def);
     this.touch.show(isTouchDevice() && c.mode !== 'watch');
     this.hud.training(this.training ? 'LATIHAN — lawan diam · nyawa & Tenaga terisi otomatis' : '');
     this.input.enabled = c.mode !== 'watch';
@@ -399,6 +439,7 @@ export class Game {
     this.f1.reset(-3, 0, Math.PI / 2);
     this.f2.reset(3, 0, -Math.PI / 2);
     this.projectiles.clear();
+    if (this.ultimate) selesaiMakhluk(this.ultimate);
     this.ultimate = null;
     this.camera.cinematic = null;
     this.arena.setDarken(0);
@@ -464,8 +505,12 @@ export class Game {
     if (this.ultimate) return;
 
     // Tabrakan badan, rintangan, batas arena.
-    const airGap = Math.abs(f1.pos.y - f2.pos.y) > 1.1;
-    if (!airGap && f1.state !== 'knockdown' && f2.state !== 'knockdown') separateCircles(f1.pos, f2.pos, f1.bodyR, f2.bodyR, f1.stats.weight, f2.stats.weight);
+    // Lompatan melewati badan pendekar (1,1 m), tetapi tidak melewati makhluk besar; Lesat menembus lawan;
+    // lawan yang sedang dicengkeram menempel pada pencengkeramnya.
+    const bawah = f1.pos.y <= f2.pos.y ? f1 : f2;
+    const airGap = Math.abs(f1.pos.y - f2.pos.y) > 1.1 * bawah.ukuran;
+    const lewat = [f1, f2].some((f) => ['knockdown', 'held', 'lesat'].includes(f.state));
+    if (!airGap && !lewat) separateCircles(f1.pos, f2.pos, f1.bodyR, f2.bodyR, f1.stats.weight, f2.stats.weight);
     for (const f of [f1, f2]) {
       pushOutOfStatic(f.pos, f.bodyR, this.arena.solid);
       if (clampToArena(f.pos, this.arena.radius) && (f.state === 'knockback' || f.state === 'launch')) {

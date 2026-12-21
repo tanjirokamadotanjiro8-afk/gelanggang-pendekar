@@ -1,14 +1,18 @@
 // Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
-// gumpalan kabut (ilmu kabut), sabit angin (ilmu angin), gelombang kejut (ilmu tenaga dalam), anak sumpit (senjata Sumpit).
+// gumpalan kabut (ilmu kabut), sabit angin (ilmu angin), gelombang kejut (ilmu tenaga dalam), anak sumpit (senjata Sumpit);
+// makhluk: bongkah tanah berakar (Buto Alas), letik api & bola api pengejar (Banaspati).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
 import { sphereCapsule, segmentVsCylinders, segmentSegmentDist } from '../core/collision.js';
 import { makeToon } from '../fx/toon.js';
 import { weaponColor } from '../characters/weaponModels.js';
+import { spritePendar } from '../fx/pendar.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Vector3();
 const DT = 1 / 60;
+const API = new Set(['apiKejar', 'letik']); // api pucat (Banaspati)
+const sudut = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Sabit (busur cincin) mendatar di bidang XZ, cembung ke +Z, pusat lengkung di belakang titik proyektil. */
 function arcGeo(r0, r1, span) {
@@ -18,11 +22,23 @@ function arcGeo(r0, r1, span) {
   return g;
 }
 
+/** Nyala berbentuk tetes: bulat di depan (+Z), meruncing ke belakang sepanjang `ekor` m. */
+function tetesGeo(r, ekor) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10; // 0 = ujung depan, 1 = ujung ekor
+    pts.push(new THREE.Vector2(t < 0.3 ? r * Math.sin((t / 0.3) * Math.PI / 2) : r * Math.pow(1 - (t - 0.3) / 0.7, 1.3), r * 0.9 - t * (r * 0.9 + ekor)));
+  }
+  const g = new THREE.LatheGeometry(pts, 10);
+  g.rotateX(Math.PI / 2); // sumbu putar Y → Z
+  return g;
+}
+
 export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [], bongkah: [], apiKejar: [], letik: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -43,6 +59,13 @@ export class ProjectileManager {
       // Riak Tenaga: cincin gelombang tegak menghadap arah lesat.
       riak: new THREE.RingGeometry(0.34, 0.5, 32),
       riakInti: new THREE.RingGeometry(0.4, 0.45, 32),
+      // Lempar Bongkah: bongkah tanah, tunggul akar yang mencuat, dan lumut.
+      tanah: new THREE.DodecahedronGeometry(0.26, 0),
+      akar: new THREE.ConeGeometry(0.035, 0.34, 5),
+      lumut: new THREE.IcosahedronGeometry(0.17, 0),
+      // Api pucat: inti bulat dan nyala berbentuk tetes (ekornya ke belakang, −Z).
+      apiInti: new THREE.SphereGeometry(0.1, 10, 8),
+      apiNyala: tetesGeo(0.17, 0.52),
     };
   }
 
@@ -110,6 +133,38 @@ export class ProjectileManager {
         m.add(grp);
         m.userData.tint = [ring.material, echo.material];
         m.userData.grow = grp;
+      } else if (kind === 'bongkah') {
+        // Lempar Bongkah: gumpalan tanah dengan akar mencuat dan lumut (warna dari palet pemiliknya).
+        const tanah = makeToon({ color: 0xffffff, fog: false }), akar = makeToon({ color: 0xffffff, fog: false }), lumut = makeToon({ color: 0xffffff, fog: false });
+        for (const [x, y, z, sc] of [[0, 0, 0, 1.15], [0.2, 0.07, -0.1, 0.72], [-0.17, -0.1, 0.09, 0.66], [0.03, 0.17, 0.12, 0.6]]) {
+          const t = new THREE.Mesh(this.geos.tanah, tanah);
+          t.position.set(x, y, z); t.scale.setScalar(sc); t.rotation.set(x * 9, y * 9, z * 9);
+          m.add(t);
+        }
+        for (const [x, y, z] of [[0.3, 0.16, 0.05], [-0.28, 0.05, -0.16], [0.05, -0.3, -0.08], [-0.1, 0.24, -0.22]]) {
+          const a = new THREE.Mesh(this.geos.akar, akar);
+          a.position.set(x, y, z); a.quaternion.setFromUnitVectors(_n.set(0, 1, 0), _m.set(x, y, z).normalize());
+          m.add(a);
+        }
+        const l = new THREE.Mesh(this.geos.lumut, lumut);
+        l.position.set(-0.04, 0.23, 0.03); l.scale.set(1.25, 0.6, 1.1);
+        m.add(l);
+        m.userData.palet = [[tanah, 'primary'], [akar, 'weapon'], [lumut, 'secondary']];
+      } else if (API.has(kind)) {
+        // Api pucat Banaspati: inti putih dan nyala biru pucat memakai campuran biasa (tetap biru di depan langit senja),
+        // pendarnya cahaya aditif.
+        const biasa = (o) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false, fog: false });
+        const luar = new THREE.Mesh(this.geos.apiNyala, biasa(0.8)), dalam = new THREE.Mesh(this.geos.apiNyala, biasa(0.95));
+        const inti = new THREE.Mesh(this.geos.apiInti, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+        const pendar = spritePendar(0xffffff, 0.5); pendar.scale.setScalar(1.25);
+        luar.scale.set(1.25, 1.25, 1.2); dalam.scale.set(0.85, 0.85, 0.8); inti.position.z = 0.02;
+        luar.renderOrder = 3; dalam.renderOrder = 4; inti.renderOrder = 4;
+        const grp = new THREE.Group();
+        grp.add(pendar, luar, dalam, inti);
+        grp.scale.setScalar(kind === 'letik' ? 0.85 : 1.05);
+        m.add(grp);
+        m.userData.palet = [[luar.material, 'primary'], [dalam.material, 'skin'], [inti.material, 'accent'], [pendar.material, 'glow']];
+        m.userData.nyala = [luar, dalam];
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -132,6 +187,7 @@ export class ProjectileManager {
       m.userData.kind = kind;
     }
     for (const mat of m.userData.tint || []) mat.color.setHex(owner.palette.glow);
+    for (const [mat, slot] of m.userData.palet || []) mat.color.setHex(owner.palette[slot]);
     if (m.userData.kabut) {
       const P = owner.palette, cols = [P.accent, P.glow, P.primary, P.accent, P.glow];
       m.userData.kabut.forEach((mat, i) => mat.color.setHex(cols[i % cols.length]));
@@ -141,10 +197,24 @@ export class ProjectileManager {
       m.userData.dart[0].color.setHex(weaponColor(W.anak ?? 0xd9c78f));
       m.userData.dart[1].color.setHex(weaponColor(W.gabus ?? 0xefe6d2));
     }
+    m.scale.setScalar(1); m.rotation.set(0, 0, 0);
     this.game.scene.add(m);
     return m;
   }
 
+  /** Satu wujud proyektil dibuat lebih dulu dan disimpan (awal laga), agar tidak tersendat saat pertama kali dilepas. */
+  siapkan(owner, pd) {
+    const pool = this.pool[pd.kind];
+    if (!pool.length) { const m = this._mesh(pd.kind, owner, pd); this.game.scene.remove(m); pool.push(m); }
+    return pool[0];
+  }
+
+  /**
+   * Lepaskan proyektil. Tambahan untuk makhluk: `lepas` + `turun` = titik lepas setinggi `lepas` m yang turun ke `height`
+   * dalam `turun` frame (lemparan raksasa); `tunda` = bola ke-i dilepas i × `tunda` frame kemudian (menunggu di dekat
+   * pemiliknya, padam bila ia terkena pukulan); `kejar` + `belok` = selama `kejar` frame membelok ke arah lawan paling
+   * banyak `belok`° per frame, sesudah itu lurus.
+   */
   spawn(owner, pd) {
     const n = pd.count || 1;
     const opp = owner === this.game.f1 ? this.game.f2 : this.game.f1;
@@ -158,13 +228,15 @@ export class ProjectileManager {
       const y = yaw + off;
       const dir = { x: Math.sin(y), z: Math.cos(y) };
       // Titik lepas: `depan` m di depan badan (anak sumpit: mulut tabung), bawaan 0,7 m (dari tangan).
-      const start = owner.localToWorld([0, pd.height, pd.depan ?? 0.7], new THREE.Vector3());
+      const start = owner.localToWorld([0, pd.lepas ?? pd.height, pd.depan ?? 0.7], new THREE.Vector3());
       // Lawan yang sudah lebih dekat dari titik lepas (di antara badan dan mulut tabung) langsung kena.
       if ((pd.depan ?? 0.7) > 0.8 && this._pointBlank(owner, opp, pd, start)) continue;
       const p = {
         owner, data: pd, kind: pd.kind,
         pos: start, dir, life: pd.life, mesh: this._mesh(pd.kind, owner, pd), spin: Math.random() * 6,
+        i, n, umur: 0, tunda: i * (pd.tunda || 0), geser: off,
       };
+      if (p.tunda) this._tunggu(p);
       p.mesh.position.copy(start);
       p.mesh.rotation.set(0, y, 0);
       this.list.push(p);
@@ -183,6 +255,10 @@ export class ProjectileManager {
       const at = owner.localToWorld([0, pd.height, 0.6], _a);
       fx.ring(at, owner.palette.glow, { size: 1.6, flat: false, life: 0.22 });
       fx.add.burst(at, fx.n(8), { speed: 3.5, color: owner.palette.glow, life: 0.25, size: 0.14 });
+    } else if (fx && pd.kind === 'bongkah') {
+      // Tanah rontok saat bongkah dilepas.
+      const at = owner.localToWorld([0, pd.lepas ?? pd.height, 0.6], _a);
+      fx.dust.burst(at, fx.n(8), { speed: 2.4, color: owner.palette.primary, life: 0.6, size: 0.12, gravity: 11, drag: 1 });
     } else if (fx && pd.kind !== 'rock') {
       // Kilat saat cahaya dilepas dari tangan.
       const at = owner.localToWorld([0, pd.height, 0.55], _a);
@@ -199,22 +275,51 @@ export class ProjectileManager {
     const r = target.hurtbox(_a, _b);
     if (segmentSegmentDist(from, start, _a, _b, _n, _m) > pd.radius + r) return false;
     if (target.armorFrames > 0) { this.game.emit('shieldBlock', { pos: _n.clone(), def: target }); return true; }
-    _n.set(target.pos.x, Math.min(Math.max(from.y, target.pos.y + 0.6), target.pos.y + 1.5), target.pos.z).lerp(from, 0.3);
+    _n.set(target.pos.x, target.tinggiKena(from.y), target.pos.z).lerp(from, 0.3);
     const dx = start.x - from.x, dz = start.z - from.z, l = Math.hypot(dx, dz) || 1;
     this.game.combat.resolve(owner, target, pd, _n.clone(), true, { x: dx / l, z: dz / l });
     return true;
+  }
+
+  /** Bola yang belum dilepas: menunggu di lingkaran kecil di depan-atas pemiliknya. */
+  _tunggu(p) {
+    const a = (p.i / p.n) * Math.PI * 2 + p.umur * 0.05;
+    p.owner.localToWorld([Math.sin(a) * 0.55, p.data.height + 0.25 + Math.cos(a) * 0.4, 0.25], p.pos);
+  }
+
+  /** Bola pengejar: arah dibelokkan ke lawan (laju belok terbatas) dan tingginya mengikuti badan lawan pelan-pelan. */
+  _kejar(p, target) {
+    const mau = Math.atan2(target.pos.x - p.pos.x, target.pos.z - p.pos.z), kini = Math.atan2(p.dir.x, p.dir.z);
+    const maks = THREE.MathUtils.degToRad(p.data.belok ?? 3), y = kini + THREE.MathUtils.clamp(sudut(mau - kini), -maks, maks);
+    p.dir.x = Math.sin(y); p.dir.z = Math.cos(y);
+    target.hurtbox(_a, _b);
+    p.pos.y = Math.max(0.35, p.pos.y + THREE.MathUtils.clamp((_a.y + _b.y) / 2 - p.pos.y, -0.02, 0.02));
   }
 
   tick() {
     const g = this.game;
     for (const p of this.list) {
       if (p.dead) continue;
+      const target = p.owner === g.f1 ? g.f2 : g.f1;
+      if (p.tunda > 0) {
+        if (p.owner.inHitstun || p.owner.hp <= 0) { this._kill(p, 'fade'); continue; }
+        p.tunda--; p.umur++;
+        this._tunggu(p);
+        if (p.tunda > 0) continue;
+        const y = Math.atan2(target.pos.x - p.pos.x, target.pos.z - p.pos.z) + p.geser;
+        p.dir = { x: Math.sin(y), z: Math.cos(y) };
+        g.emit('bolaLepas', { f: p.owner, pos: p.pos.clone(), kind: p.kind });
+      }
       const step = p.data.speed * DT;
       const prev = _c.copy(p.pos);
+      if (p.data.kejar && p.data.life - p.life < p.data.kejar && !target.larut) this._kejar(p, target);
       p.pos.x += p.dir.x * step; p.pos.z += p.dir.z * step;
       if (p.kind === 'rock') p.pos.y = Math.max(0.3, p.pos.y - 0.004 * (p.data.life - p.life));
+      if (p.data.lepas) {
+        const t = Math.min(1, (p.data.life - p.life + 1) / p.data.turun);
+        p.pos.y = p.data.height + (p.data.lepas - p.data.height) * (1 - t * t * (3 - 2 * t));
+      }
       p.life--;
-      const target = p.owner === g.f1 ? g.f2 : g.f1;
       // Rintangan (batang bambu, batu)
       if (segmentVsCylinders(prev, p.pos, g.arena.colliders, 0) < 1) { this._kill(p, 'wall'); continue; }
       if (Math.hypot(p.pos.x, p.pos.z) > g.arena.radius + 4) { this._kill(p, 'fade'); continue; }
@@ -247,12 +352,40 @@ export class ProjectileManager {
     if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color, palette: p.owner.palette });
   }
 
+  /** Lempar Bongkah: bongkah sudah di tangan (ditarik dari tanah) selama ancang-ancang, lalu lepas sebagai proyektil. */
+  _diTangan() {
+    for (const f of [this.game.f1, this.game.f2]) {
+      const pd = f?.move?.projectile, pegang = f && f.state === 'attack' && f.moveId === 'ranged' && pd?.kind === 'bongkah' && f.ph && f.stateFrame < f.ph.st;
+      if (!pegang) { if (f?._bongkah) { this.game.scene.remove(f._bongkah); this.pool.bongkah.push(f._bongkah); f._bongkah = null; } continue; }
+      const m = f._bongkah || (f._bongkah = this._mesh('bongkah', f, pd)), t = Math.min(1, (f.stateFrame + 1) / (f.ph.st * 0.35));
+      f.rig?.throwHand?.getWorldPosition(m.position);
+      m.position.y += 0.2; m.scale.setScalar(0.3 + 0.7 * t);
+    }
+  }
+
   /** Visual tiap frame render. */
   render(dt) {
     const fx = this.game.fx;
+    this._diTangan();
     for (const p of this.list) {
       p.mesh.position.copy(p.pos);
       if (p.kind === 'rock') { p.spin += dt * 14; p.mesh.rotation.x = p.spin; }
+      else if (p.kind === 'bongkah') {
+        p.spin += dt * 9; p.mesh.rotation.x = p.spin;
+        if (fx && Math.random() < 0.5) fx.dust.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 0.8, y: 0, z: (Math.random() - 0.5) * 0.8 }, life: 0.5, size: 0.1, endSize: 0.05, color: Math.random() < 0.6 ? p.owner.palette.primary : p.owner.palette.secondary, gravity: 9, alpha: 0.9 });
+      }
+      else if (API.has(p.kind)) {
+        // Api pucat: nyala bergetar searah lesatannya, percik biru tertinggal di belakang.
+        p.spin += dt * 24;
+        const S = p.data.radius / 0.26;
+        p.mesh.rotation.y = Math.atan2(p.dir.x, p.dir.z);
+        p.mesh.scale.setScalar(p.tunda > 0 ? S * Math.min(1, 0.45 + p.umur * 0.05) : S);
+        p.mesh.userData.nyala.forEach((o, i) => { o.scale.z = (i ? 0.8 : 1.2) * (1 + Math.sin(p.spin * (1 + i * 0.4) + p.i) * 0.22); });
+        if (fx && Math.random() < 0.7) {
+          const P = p.owner.palette;
+          fx.dust.emit({ pos: { x: p.pos.x - p.dir.x * 0.15, y: p.pos.y + (Math.random() - 0.5) * 0.14, z: p.pos.z - p.dir.z * 0.15 }, vel: { x: -p.dir.x * 1.2, y: 0.8, z: -p.dir.z * 1.2 }, life: 0.32, size: 0.2 * S, endSize: 0.03, color: Math.random() < 0.6 ? P.primary : P.glow, alpha: 0.75, drag: 1.5 });
+        }
+      }
       else if (p.kind === 'ember') {
         // Bola bara: selubung berputar & berdenyut, lidah api dan bara kecil tertinggal di belakang.
         p.spin += dt * 9;
@@ -301,5 +434,9 @@ export class ProjectileManager {
     }
   }
 
-  clear() { for (const p of this.list) this._kill(p, 'clear'); this.list = []; }
+  clear() {
+    for (const p of this.list) this._kill(p, 'clear');
+    this.list = [];
+    for (const f of [this.game.f1, this.game.f2]) if (f?._bongkah) { this.game.scene.remove(f._bongkah); f._bongkah = null; }
+  }
 }

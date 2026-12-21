@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { feel } from './tuning.js';
 import common from './data/common.json';
+import { amukAlas, geniSungsang, kameraAmukAlas, kameraGeni, kameraJernih, pilihSisi, selesaiMakhluk } from './adeganMakhluk.js';
 
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const ease = (t) => t * t * (3 - 2 * t);
+const MAKHLUK = ['amukAlas', 'geniSungsang']; // adegan di adeganMakhluk.js
 // Kabut Pekat: arah kemunculan Nyi Kabut di sekeliling lawan (rad, relatif arah asalnya); pukulan terakhir dari depan.
 const ARAH_KABUT = [1.25, -2.1, 2.75, -0.85, 2.0, -2.9, 0.7];
 
@@ -33,6 +35,7 @@ export class UltimateScene {
     game.arena.setDarken(this.kabut ? 0.55 : 1, this.kabut);
     game.emit('ultimateStart', { f: att, name: this.m.name, hit: this.hit });
     this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+    if (MAKHLUK.includes(this.kind)) this.side = pilihSisi(this);
     game.camera.cinematic = this.cam;
     this._camera();
   }
@@ -49,7 +52,7 @@ export class UltimateScene {
 
   _strike(dmg, final, pos) {
     const g = this.game;
-    const p = pos || _v.set(this.def.pos.x, this.def.pos.y + 1.0, this.def.pos.z);
+    const p = pos || _v.set(this.def.pos.x, this.def.pos.y + 1.0 * this.def.ukuran, this.def.pos.z);
     const dir = { x: Math.sin(this.att.yaw), z: Math.cos(this.att.yaw) };
     g.combat.resolve(this.att, this.def, this._hitData(dmg, final), p.clone ? p.clone() : p, false, dir);
   }
@@ -85,6 +88,10 @@ export class UltimateScene {
       this._langkahAngin(f);
     } else if (this.kind === 'tapakGunung') {
       this._tapakGunung(f);
+    } else if (this.kind === 'amukAlas') {
+      amukAlas(this, f);
+    } else if (this.kind === 'geniSungsang') {
+      geniSungsang(this, f);
     } else {
       // Sekar: seberkas cahaya bintang dilepas ke langit (ilmu, tanpa busur), lalu hujan bintang menghujam lawan.
       if (f === 45) {
@@ -366,18 +373,7 @@ export class UltimateScene {
       att.ultJejak = false;
     }
     if (f > FF) {
-      // Lawan terbang (fisika petarung berhenti selama adegan): lintasan lontaran sampai adegan selesai.
-      const R = (g.arena?.radius ?? 13) - 0.6;
-      def.vel.y -= common.gravity / 60;
-      c.addScaledVector(def.vel, 1 / 60);
-      if (c.y < 0.05) {
-        c.y = 0.05; def.vel.y = Math.min(0, def.vel.y);
-        // Di lantai: tergelincir lalu berhenti (gesekan sama dengan pentalan biasa).
-        const v = Math.hypot(def.vel.x, def.vel.z), k = v > 0 ? Math.max(0, v - common.knockback.friction / 60) / v : 0;
-        def.vel.x *= k; def.vel.z *= k;
-      }
-      const d = Math.hypot(c.x, c.z);
-      if (d > R) { c.x *= R / d; c.z *= R / d; def.vel.x *= 0.3; def.vel.z *= 0.3; }
+      this._terbang();
       // Ratri turun kembali ke tanah.
       if (f <= FF + JATUH) {
         const t = (f - FF) / JATUH;
@@ -385,6 +381,21 @@ export class UltimateScene {
         if (f === FF + JATUH) { att.pos.y = 0; g.emit('land', { f: att, hard: false }); }
       }
     }
+  }
+
+  /** Lawan terbang setelah pukulan akhir (fisika petarung berhenti selama adegan): lintasan lontaran sampai adegan selesai. */
+  _terbang() {
+    const def = this.def, c = def.pos, R = (this.game.arena?.radius ?? 13) - 0.6;
+    def.vel.y -= common.gravity / 60;
+    c.addScaledVector(def.vel, 1 / 60);
+    if (c.y < 0.05) {
+      c.y = 0.05; def.vel.y = Math.min(0, def.vel.y);
+      // Di lantai: tergelincir lalu berhenti (gesekan sama dengan pentalan biasa).
+      const v = Math.hypot(def.vel.x, def.vel.z), k = v > 0 ? Math.max(0, v - common.knockback.friction / 60) / v : 0;
+      def.vel.x *= k; def.vel.z *= k;
+    }
+    const d = Math.hypot(c.x, c.z);
+    if (d > R) { c.x *= R / d; c.z *= R / d; def.vel.x *= 0.3; def.vel.z *= 0.3; }
   }
 
   /** Satu langkah lesatan (Seribu Langkah Angin): pindah ke (x, z) menghadap `yaw`, jejak angin di belakang. */
@@ -397,13 +408,30 @@ export class UltimateScene {
   }
 
   _camera() {
+    this._bidik();
+    // Lawan makhluk besar: kamera menjauh (sorotan yang sudah lebar tidak ditambah, agar tidak masuk tajuk bambu) dan
+    // memandang lebih tinggi.
+    const b = this.def.ukuran - 1, c = this.cam;
+    if (b > 0 && this.frame >= 50) {
+      c.pos.sub(c.look);
+      c.pos.multiplyScalar(Math.max(1, Math.min(1 + b * 0.45, 9.5 / c.pos.length()))).add(c.look);
+      c.look.y += b * 0.6; c.pos.y += b * 0.4;
+    }
+    if (b > 0 || MAKHLUK.includes(this.kind)) kameraJernih(this);
+  }
+
+  _bidik() {
     const f = this.frame, att = this.att, def = this.def;
-    // Nyi Kabut, Damar, & Ratri berpindah-pindah: kamera tetap tenang (arah awal).
-    const yaw = this.kind === 'kabutPekat' || this.kind === 'langkahAngin' || this.kind === 'tapakGunung' ? this.yaw0 : att.yaw;
+    // Nyi Kabut, Damar, Ratri, Buto, & Banaspati berpindah-pindah: kamera tetap tenang (arah awal).
+    const yaw = ['kabutPekat', 'langkahAngin', 'tapakGunung', ...MAKHLUK].includes(this.kind) ? this.yaw0 : att.yaw;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const rx = -fz * this.side, rz = fx * this.side;
     const c = this.cam;
-    if (f < 50) {
+    if (this.kind === 'amukAlas') {
+      kameraAmukAlas(this, f, c, { fx, fz, rx, rz });
+    } else if (this.kind === 'geniSungsang') {
+      kameraGeni(this, f, c, { fx, fz, rx, rz });
+    } else if (f < 50) {
       // Orbit dekat dari depan-samping, sudut rendah.
       const a = 0.4 + (f / 50) * 1.1;
       const ox = fx * Math.cos(a) + rx * Math.sin(a), oz = fz * Math.cos(a) + rz * Math.sin(a);
@@ -464,6 +492,7 @@ export class UltimateScene {
     this.att.ultJejak = false;
     this.att.larut = false;
     if (this.kind === 'tapakGunung') { this.att.pos.y = 0; g.fx?.retakSelesai(); }
+    selesaiMakhluk(this);
     this.att.setState('idle');
     this.att.move = null;
     g.arena.setDarken(0);

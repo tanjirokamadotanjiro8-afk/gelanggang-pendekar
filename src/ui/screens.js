@@ -1,5 +1,5 @@
 // Layar menu: judul, pilih karakter, pilih senjata, pilih arena, hasil, jeda.
-import { ROSTER } from '../characters/roster.js';
+import { byJenis, getChar } from '../characters/roster.js';
 import { PALETTES } from '../characters/palette.js';
 import { ARENAS } from '../core/arena.js';
 import { DIFFICULTY } from '../combat/ai.js';
@@ -14,7 +14,7 @@ export const CONTROLS_HTML = `
 <tr><td>Lari cepat</td><td>Dorong joystick penuh</td></tr>
 <tr><td>Serang</td><td>Tombol Serang · J (tekan beruntun: rantai 4 pukulan)</td></tr>
 <tr><td>Berat</td><td>Tombol Berat · K</td></tr>
-<tr><td>Lompat</td><td>Tombol Lompat · Spasi (Serang di udara = tendangan jatuh)</td></tr>
+<tr><td>Lompat</td><td>Tombol Lompat · Spasi (Serang di udara = tendangan jatuh). Banaspati tidak melompat: tombol ini = Lesat</td></tr>
 <tr><td>Jurus</td><td>Tombol Jurus · U (1 bar). Tanpa bar / sambil menjauh = serangan jarak jauh</td></tr>
 <tr><td>Tangkis</td><td>Tahan Tangkis · L. Tekan tepat sebelum kena = TEPIS</td></tr>
 <tr><td>Pamungkas</td><td>Tombol muncul saat 3 bar penuh · O</td></tr>
@@ -56,7 +56,7 @@ export class Screens {
     col.append(mus);
     s.append(col);
     const h = document.createElement('div'); h.className = 'hint';
-    h.innerHTML = 'Pendekar empat perguruan beradu ilmu di gelanggang kepulauan Nusa Candra.<br>Mainkan dalam posisi mendatar. Keyboard juga didukung.';
+    h.innerHTML = 'Pendekar dan makhluk cerita rakyat beradu ilmu di gelanggang kepulauan Nusa Candra.<br>Mainkan dalam posisi mendatar. Keyboard juga didukung.';
     s.append(h);
     this.el.append(s);
   }
@@ -65,10 +65,18 @@ export class Screens {
     this.clear();
     let p1 = defaults?.p1 || 'raka', p2 = defaults?.p2 || 'sekar', diff = defaults?.diff || 'sedang';
     let picking = 1;
+    let tab = getChar(p1).jenis; // tab Pendekar / Makhluk
     const s = document.createElement('div'); s.className = 'screen csel';
+    const head = document.createElement('div'); head.className = 'csel-head';
     const title = document.createElement('h2'); title.className = 'screen-title';
+    const tabs = document.createElement('div'); tabs.className = 'seg tabs';
+    for (const [k, label] of [['pendekar', 'Pendekar'], ['makhluk', 'Makhluk']]) {
+      const b = document.createElement('button'); b.textContent = label; b.dataset.tab = k;
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (tab === k) return; tab = k; this.audio.ui(); render(); });
+      tabs.append(b);
+    }
+    head.append(title, tabs);
     const cards = document.createElement('div'); cards.className = 'cards';
-    cards.style.setProperty('--n', ROSTER.length); // semua kartu pendekar dalam satu baris (layar mendatar)
     const info = document.createElement('div'); info.className = 'info';
     const row = document.createElement('div'); row.className = 'menu-row';
     const seg = document.createElement('div'); seg.className = 'seg';
@@ -79,30 +87,36 @@ export class Screens {
     }
     const label1 = mode === 'training' ? 'Lawan latihan' : mode === 'watch' ? 'CPU 2' : 'Lawan CPU';
     const render = () => {
-      title.textContent = picking === 1 ? (mode === 'watch' ? 'Pilih CPU 1' : 'Pilih Pendekar') : `Pilih ${label1}`;
+      title.textContent = picking === 1 ? (mode === 'watch' ? 'Pilih CPU 1' : 'Pilih Petarung') : `Pilih ${label1}`;
+      tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+      const list = byJenis(tab);
+      cards.style.setProperty('--n', Math.max(4, list.length)); // semua kartu tab ini dalam satu baris (layar mendatar)
+      cards.dataset.tab = tab;
       cards.innerHTML = '';
-      for (const c of ROSTER) {
+      for (const c of list) {
         const P = PALETTES[c.paletteKey];
         const d = document.createElement('div');
         d.className = `card ${c.locked ? 'locked' : ''} ${c.id === p1 ? 'sel' : ''} ${c.id === p2 ? 'sel2' : ''}`;
         d.style.setProperty('--c1', hex(P.primary)); d.style.setProperty('--c2', hex(P.secondary));
         d.innerHTML = `${c.id === p1 ? '<span class="tag">P1</span>' : ''}${c.id === p2 ? '<span class="tag" style="left:auto;right:8px;background:#9fd8ff">' + (mode === 'vs' ? 'CPU' : 'P2') + '</span>' : ''}
-          <div class="nm">${c.name}</div><div class="sc">${c.school}</div><div class="el">${c.element}<br>${c.weapon}</div>${c.locked ? '<span class="lock">Segera</span>' : ''}`;
+          <div class="nm">${c.name}</div><div class="sc">${c.school}</div><div class="el">${c.element}<br>${c.weapon || 'Tanpa senjata'}</div>${c.locked ? '<span class="lock">Segera</span>' : ''}`;
         if (!c.locked) d.addEventListener('click', () => { this.audio.ui(); if (picking === 1) p1 = c.id; else p2 = c.id; render(); });
         cards.append(d);
       }
-      const cur = ROSTER.find((c) => c.id === (picking === 1 ? p1 : p2));
+      const cur = getChar(picking === 1 ? p1 : p2);
       const mv = cur.moves;
-      info.innerHTML = `<b>${cur.name}</b> — ${cur.blurb}<br>Jurus: <b>${mv.jurus.name}</b> · Jarak jauh: <b>${mv.ranged.name}</b> · Pamungkas: <b>${mv.ultimate.name}</b>`;
+      // Makhluk: teks info cerita rakyat (aturan budaya CLAUDE.md §8), lalu cara bertarungnya.
+      info.innerHTML = `<b>${cur.name}</b> — ${cur.info ? `<span class="asal-info">${cur.info}</span><br>${cur.blurb}` : cur.blurb}<br>Jurus: <b>${mv.jurus.name}</b> · Jarak jauh: <b>${mv.ranged.name}</b> · Pamungkas: <b>${mv.ultimate.name}</b>`;
       seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === diff));
       seg.style.display = (picking === 2 && mode !== 'training') ? '' : 'none';
       row.innerHTML = '';
-      row.append(this._btn('Kembali', () => { if (picking === 2) { picking = 1; render(); } else onBack(); }, 'secondary'));
-      row.append(this._btn(picking === 1 ? 'Lanjut' : mode === 'watch' ? 'Pilih Arena' : 'Pilih Senjata', () => {
-        if (picking === 1) { picking = 2; render(); } else onConfirm({ p1, p2, diff });
+      row.append(this._btn('Kembali', () => { if (picking === 2) { picking = 1; tab = getChar(p1).jenis; render(); } else onBack(); }, 'secondary'));
+      // Makhluk tidak memakai senjata: layar Pilih Senjata dilewati.
+      row.append(this._btn(picking === 1 ? 'Lanjut' : mode === 'watch' || getChar(p1).makhluk ? 'Pilih Arena' : 'Pilih Senjata', () => {
+        if (picking === 1) { picking = 2; tab = getChar(p2).jenis; render(); } else onConfirm({ p1, p2, diff });
       }));
     };
-    s.append(title, cards, info, seg, row);
+    s.append(head, cards, info, seg, row);
     this.el.append(s);
     render();
   }
@@ -211,7 +225,7 @@ export class Screens {
     const s = document.createElement('div'); s.className = 'screen';
     s.innerHTML = `<div class="title-logo"><h1>${title}</h1><p>${sub}</p></div>`;
     const row = document.createElement('div'); row.className = 'menu-row';
-    row.append(this._btn('Ulangi', onRematch), this._btn('Pilih Pendekar', onSelect, 'secondary'), this._btn('Judul', onTitle, 'secondary'));
+    row.append(this._btn('Ulangi', onRematch), this._btn('Pilih Petarung', onSelect, 'secondary'), this._btn('Judul', onTitle, 'secondary'));
     s.append(row);
     this.el.append(s);
   }

@@ -5,6 +5,8 @@
 // Cakar (Kerambit) dipegang terbalik: bilah searah lengan bawah ke arah siku (soket peganganPlaceholder).
 // Tiup (Sumpit): tabung di depan wajah lewat tekukan pergelangan (handR), anak sumpit lepas dari mulut tabung.
 // Tangan Kosong: balutan kain di kedua tangan; pukulan kiri memakai tangan kiri (serangan bertanda tangan: kiri).
+// Raksasa (makhluk besar, tanpa senjata): gebukan kepalan dari atas; heavy.angkat & heavy.banting = mengangkat lalu
+// membanting lawan yang dicengkeram.
 
 const CLASS_POSES = {
   tongkat: {
@@ -402,6 +404,32 @@ const CLASS_POSES = {
       },
     },
   },
+  raksasa: {
+    anims: {
+      light1: {
+        windup: { twist: 0.5, lean: -0.1, uArmR: [-2.6, 0, -0.6], lArmR: [-1.1, 0, 0] },
+        strike: { twist: -0.45, lean: 0.4, uArmR: [-1.15, 0, 0.15], lArmR: [-0.05, 0, 0], thighL: [-0.8, 0, 0.25], shinL: [0.8, 0, 0], thighR: [0.2, 0, -0.25] },
+      },
+      light2: {
+        windup: { twist: -0.5, lean: -0.1, uArmL: [-2.6, 0, 0.6], lArmL: [-1.1, 0, 0] },
+        strike: { twist: 0.45, lean: 0.4, uArmL: [-1.15, 0, -0.15], lArmL: [-0.05, 0, 0], thighR: [-0.8, 0, -0.25], shinR: [0.8, 0, 0], thighL: [0.2, 0, 0.25] },
+      },
+      light3: {
+        windup: { lean: -0.25, y: 0, uArmR: [-3.0, 0, 0.2], lArmR: [-0.8, 0, 0], uArmL: [-3.0, 0, -0.2], lArmL: [-0.8, 0, 0] },
+        strike: { lean: 0.6, y: -0.18, uArmR: [-1.0, 0, 0.2], lArmR: [0, 0, 0], uArmL: [-1.0, 0, -0.2], lArmL: [0, 0, 0], thighL: [-1.0, 0, 0.25], shinL: [1.0, 0, 0] },
+      },
+      heavy: {
+        windup: { lean: -0.15, uArmR: [-1.2, 0, -1.0], lArmR: [-0.6, 0, 0], uArmL: [-1.2, 0, 1.0], lArmL: [-0.6, 0, 0] },
+        strike: { lean: 0.4, uArmR: [-1.3, 0, 0.25], lArmR: [-0.2, 0, 0], uArmL: [-1.3, 0, -0.25], lArmL: [-0.2, 0, 0], thighL: [-0.8, 0, 0.25], shinL: [0.8, 0, 0] },
+        angkat: { lean: -0.15, uArmR: [-2.6, 0, 0.1], lArmR: [-0.5, 0, 0], uArmL: [-2.6, 0, -0.1], lArmL: [-0.5, 0, 0] },
+        banting: { lean: 0.65, y: -0.2, uArmR: [-1.0, 0, 0.1], lArmR: [0, 0, 0], uArmL: [-1.0, 0, -0.1], lArmL: [0, 0, 0], thighL: [-1.1, 0, 0.3], shinL: [1.1, 0, 0] },
+      },
+      air: {
+        windup: { lean: -0.15, uArmR: [-3.0, 0, 0.2], lArmR: [-0.7, 0, 0], uArmL: [-3.0, 0, -0.2], lArmL: [-0.7, 0, 0] },
+        strike: { lean: 0.45, uArmR: [-0.9, 0, 0.2], lArmR: [0, 0, 0], uArmL: [-0.9, 0, -0.2], lArmL: [0, 0, 0] },
+      },
+    },
+  },
 };
 
 const cache = new Map();
@@ -420,7 +448,7 @@ export function buildPoseSet(def, kelas) {
   const anims = { ...def.anims };
   for (const [id, a] of Object.entries(C.anims || {})) {
     const base = id === 'air' ? poses.jump : idle;
-    anims[id] = { windup: { ...base, ...a.windup }, strike: { ...base, ...a.strike } };
+    anims[id] = Object.fromEntries(Object.entries(a).map(([bagian, pose]) => [bagian, { ...base, ...pose }])); // windup, strike, …
   }
   set = { id: def.id, poses, anims };
   cache.set(key, set);

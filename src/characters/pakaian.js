@@ -8,18 +8,14 @@
 // Rig placeholder: bentuk sederhana yang kaku di sendi placeholder.
 //
 // Jenis: kainJarik, sarung, celanaPangsi, rompi, kebaya, iket, blangkon, sanggul, kuncir, kepang, selendang, sabuk, gelang;
-// hiasan: liontin, pelindungBahu, kubahBahu, bintangRambut, rambutKasar.
+// hiasan: liontin, pelindungBahu, kubahBahu, bintangRambut, rambutKasar. Makhluk: kainKulitKayu + bagian tubuh di
+// pakaianMakhluk.js (perut, wajahButo, mataMelotot, taring, rambutGimbal, lumut, gelangAkar, ikatAkar).
 import * as THREE from 'three';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { paletteColor } from './palette.js';
+import { TAU, V, UP, FWD, LEFT, clamp01, lerp, smooth, TORSO, BodyShape, smoothRing, Piece, pack, tube, ellipsoid, gem, cone, ribbon, headFrame, headReach, pathTube } from './bentukBadan.js';
+import { BAGIAN_MAKHLUK, placeholderMakhluk } from './pakaianMakhluk.js';
 
-const TAU = Math.PI * 2;
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0), FWD = V(0, 0, 1), LEFT = V(1, 0, 0); // ruang ikat: Y atas, menghadap +Z, kiri karakter = +X
-const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
-const TORSO = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r'];
 const geoCache = new Map(); // id karakter|badan → potongan geometri (dipakai bersama semua rig karakter itu)
 
 // ---------------------------------------------------------------------------
@@ -28,7 +24,8 @@ const geoCache = new Map(); // id karakter|badan → potongan geometri (dipakai 
 /**
  * Skala tulang rig model (seragam, tidak dianimasikan klip): tinggi = seluruh model; badan = dada (spine_02, leher
  * dikembalikan); bahu = tulang selangka (bahu melebar & membesar); lengan = lengan atas → tangan; kaki = paha → kaki;
- * kepala = Head. Senjata diberi skala balik agar ukurannya tetap (weapons.json → jangkauan).
+ * kepala = Head; opsional lenganBawah (lengan bawah & tangan) dan telapak (kaki dari pergelangan) untuk makhluk.
+ * Senjata diberi skala balik agar ukurannya tetap (weapons.json → jangkauan).
  */
 export function applyBoneScale(rig, s) {
   const b = rig.bones;
@@ -39,247 +36,9 @@ export function applyBoneScale(rig, s) {
   set('upperarm_l', s.lengan / s.bahu); set('upperarm_r', s.lengan / s.bahu);
   set('Head', s.kepala);
   set('thigh_l', s.kaki); set('thigh_r', s.kaki);
+  set('lowerarm_l', s.lenganBawah ?? 1); set('lowerarm_r', s.lenganBawah ?? 1);
+  set('foot_l', s.telapak ?? 1); set('foot_r', s.telapak ?? 1);
   rig.weaponScale = 1 / (s.tinggi * s.lengan);
-}
-
-// ---------------------------------------------------------------------------
-// Bentuk badan pada pose ikat
-
-class BodyShape {
-  /** bodies = SkinnedMesh badan (tanpa mata/alis), hair = Mesh rambut anak tulang Head (ruang lokal Head). */
-  constructor(bodies, hair, skeleton) {
-    this.skeleton = skeleton;
-    this.names = skeleton.bones.map((b) => b.name);
-    this.idx = Object.fromEntries(this.names.map((n, i) => [n, i]));
-    this.J = {}; this.JM = {};
-    skeleton.boneInverses.forEach((m, i) => {
-      const w = m.clone().invert();
-      this.JM[this.names[i]] = w;
-      this.J[this.names[i]] = V().setFromMatrixPosition(w);
-    });
-    const P = [], N = [], B = [], SI = [], SW = [];
-    const p = V(), n = V(), nm = new THREE.Matrix3();
-    this.main = null;
-    for (const mesh of bodies) {
-      const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal;
-      const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-      const map = mesh.skeleton.bones.map((bn) => this.idx[bn.name] ?? 0);
-      nm.getNormalMatrix(mesh.bindMatrix);
-      const start = P.length / 3;
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
-        n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-        P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z);
-        let best = 0, bw = -1;
-        for (let k = 0; k < 4; k++) {
-          const w = sw.getComponent(i, k), j = map[si.getComponent(i, k)];
-          SI.push(j); SW.push(w);
-          if (w > bw) { bw = w; best = j; }
-        }
-        B.push(best);
-      }
-      if (!this.main || pos.count > this.main.count) this.main = { mesh, start, count: pos.count };
-    }
-    // Rambut (kaku di Head): ruang lokal Head → ruang ikat.
-    this.hairStart = P.length / 3;
-    if (hair) {
-      const pos = hair.geometry.attributes.position, nor = hair.geometry.attributes.normal;
-      const HM = this.JM.Head; nm.getNormalMatrix(HM);
-      const h = this.idx.Head;
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(HM);
-        n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-        P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); SI.push(h, 0, 0, 0); SW.push(1, 0, 0, 0); B.push(h);
-      }
-    }
-    this.n = P.length / 3;
-    this.P = new Float32Array(P); this.N = new Float32Array(N);
-    this.B = Int16Array.from(B); this.SI = Uint16Array.from(SI); this.SW = Float32Array.from(SW);
-    this._grid();
-  }
-
-  set(names) { return new Set(names.map((n) => this.idx[n]).filter((i) => i != null)); }
-
-  _grid() {
-    const C = 0.05, g = new Map();
-    for (let i = 0; i < this.n; i++) {
-      const k = `${Math.floor(this.P[i * 3] / C)},${Math.floor(this.P[i * 3 + 1] / C)},${Math.floor(this.P[i * 3 + 2] / C)}`;
-      let a = g.get(k); if (!a) g.set(k, a = []); a.push(i);
-    }
-    this.cell = C; this.grid = g;
-  }
-
-  /** Verteks badan terdekat (bila `set`, hanya yang tulang dominannya di set). */
-  nearest(p, set) {
-    const C = this.cell, cx = Math.floor(p.x / C), cy = Math.floor(p.y / C), cz = Math.floor(p.z / C);
-    let best = -1, bd = Infinity;
-    for (let r = 0; r <= 3 && best < 0; r++) {
-      for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) for (let z = cz - r; z <= cz + r; z++) {
-        if (Math.max(Math.abs(x - cx), Math.abs(y - cy), Math.abs(z - cz)) !== r) continue;
-        const a = this.grid.get(`${x},${y},${z}`); if (!a) continue;
-        for (const i of a) {
-          if (set && !set.has(this.B[i])) continue;
-          const dx = this.P[i * 3] - p.x, dy = this.P[i * 3 + 1] - p.y, dz = this.P[i * 3 + 2] - p.z, d = dx * dx + dy * dy + dz * dz;
-          if (d < bd) { bd = d; best = i; }
-        }
-      }
-    }
-    if (best < 0) {
-      for (let i = 0; i < this.n; i++) {
-        if (set && !set.has(this.B[i])) continue;
-        const dx = this.P[i * 3] - p.x, dy = this.P[i * 3 + 1] - p.y, dz = this.P[i * 3 + 2] - p.z, d = dx * dx + dy * dy + dz * dz;
-        if (d < bd) { bd = d; best = i; }
-      }
-    }
-    return best;
-  }
-
-  /**
-   * Penampang: untuk verteks (tulang di `set`) dengan t = (p−o)·a di [t0, t1], jarak terjauh ke arah
-   * cos θ·r + sin θ·b untuk K sudut (θ = 0 → r). Celah diisi tetangga, lalu dihaluskan.
-   */
-  section(o, a, r, b, t0, t1, K, set, min = 0.02) {
-    const R = new Float32Array(K).fill(-Infinity);
-    const cs = new Float32Array(K), sn = new Float32Array(K);
-    for (let k = 0; k < K; k++) { cs[k] = Math.cos(TAU * k / K); sn[k] = Math.sin(TAU * k / K); }
-    const P = this.P;
-    for (let i = 0; i < this.n; i++) {
-      if (set && !set.has(this.B[i])) continue;
-      const x = P[i * 3] - o.x, y = P[i * 3 + 1] - o.y, z = P[i * 3 + 2] - o.z;
-      const t = x * a.x + y * a.y + z * a.z;
-      if (t < t0 || t > t1) continue;
-      const u = x * r.x + y * r.y + z * r.z, v = x * b.x + y * b.y + z * b.z;
-      for (let k = 0; k < K; k++) { const d = u * cs[k] + v * sn[k]; if (d > R[k]) R[k] = d; }
-    }
-    for (let k = 0; k < K; k++) if (!(R[k] > min)) R[k] = min;
-    return smoothRing(R, 2);
-  }
-
-  /** Bobot tulang verteks badan terdekat → [[indeks, bobot], …]. */
-  weightsAt(p, set) {
-    const i = this.nearest(p, set);
-    if (i < 0) return [[this.idx.pelvis ?? 0, 1]];
-    const out = [];
-    for (let k = 0; k < 4; k++) if (this.SW[i * 4 + k] > 0.01) out.push([this.SI[i * 4 + k], this.SW[i * 4 + k]]);
-    return out.length ? out : [[this.B[i], 1]];
-  }
-}
-
-function smoothRing(R, passes) {
-  const K = R.length;
-  for (let s = 0; s < passes; s++) {
-    const c = R.slice();
-    for (let k = 0; k < K; k++) R[k] = 0.25 * c[(k + K - 1) % K] + 0.5 * c[k] + 0.25 * c[(k + 1) % K];
-  }
-  return R;
-}
-
-// ---------------------------------------------------------------------------
-// Penyusun geometri: potongan = posisi, normal, uv, bobot tulang (4 per verteks), indeks.
-
-class Piece {
-  constructor(look) { this.look = look; this.p = []; this.uv = []; this.w = []; this.i = []; }
-  get count() { return this.p.length / 3; }
-  vert(p, u, v, w) { this.p.push(p.x, p.y, p.z); this.uv.push(u, v); this.w.push(w); return this.count - 1; }
-  tri(a, b, c) { this.i.push(a, b, c); }
-}
-
-/** Bobot → 4 indeks + 4 bobot dinormalkan (dipotong ke 4 terbesar). */
-function pack(ws) {
-  const s = ws.filter((x) => x[1] > 1e-3).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  const tot = s.reduce((a, x) => a + x[1], 0) || 1;
-  const si = [0, 0, 0, 0], sw = [0, 0, 0, 0];
-  s.forEach((x, k) => { si[k] = x[0]; sw[k] = x[1] / tot; });
-  if (!s.length) sw[0] = 1;
-  return [si, sw];
-}
-
-/** Tabung dari cincin { o, r, b, R, m }: verteks o + (cos θ r + sin θ b)(R + m). Lilitan ditutup (θ = 0 dan 2π). */
-function tube(pc, rings, K, weightFn, { vScale = 1, flip = false, vNorm = false } = {}) {
-  const base = pc.count;
-  let vAcc = 0, prev = null;
-  rings.forEach((g, j) => {
-    const c0 = V().copy(g.o);
-    if (prev) vAcc += c0.distanceTo(prev) * vScale;
-    prev = c0;
-    for (let k = 0; k <= K; k++) {
-      const th = TAU * k / K, kk = k % K;
-      const m = typeof g.m === 'number' ? g.m : g.m[kk];
-      const d = V().copy(g.r).multiplyScalar(Math.cos(th)).addScaledVector(g.b, Math.sin(th));
-      const p = V().copy(g.o).addScaledVector(d, g.R[kk] + m);
-      pc.vert(p, k / K, vAcc, weightFn(p, j, kk));
-    }
-  });
-  if (vNorm && vAcc > 0) for (let i = base; i < pc.count; i++) pc.uv[i * 2 + 1] /= vAcc; // v: 0 = atas, 1 = bawah
-  for (let j = 0; j < rings.length - 1; j++) {
-    for (let k = 0; k < K; k++) {
-      const a = base + j * (K + 1) + k, b = a + 1, c = a + K + 1, d = c + 1;
-      if (flip) { pc.tri(a, b, c); pc.tri(b, d, c); } else { pc.tri(a, c, b); pc.tri(b, c, d); }
-    }
-  }
-}
-
-/** Bola elips (sumbu dunia) kaku pada satu tulang. */
-function ellipsoid(pc, c, rx, ry, rz, bone, seg = 10, rows = 7, rot = null) {
-  const base = pc.count, w = [[bone, 1]];
-  for (let j = 0; j <= rows; j++) {
-    const ph = Math.PI * j / rows;
-    for (let k = 0; k <= seg; k++) {
-      const th = TAU * k / seg;
-      const d = V(Math.sin(ph) * Math.sin(th) * rx, Math.cos(ph) * ry, Math.sin(ph) * Math.cos(th) * rz);
-      if (rot) d.applyQuaternion(rot);
-      pc.vert(d.add(c), k / seg, j / rows, w);
-    }
-  }
-  for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) {
-    const a = base + j * (seg + 1) + k, b = a + 1, cc = a + seg + 1, d = cc + 1;
-    pc.tri(a, cc, b); pc.tri(b, cc, d);
-  }
-}
-
-/** Polihedron kecil (oktahedron/dodekahedron) kaku pada satu tulang. */
-function gem(pc, c, size, bone, kind = 'okta', rot = null, scale = null) {
-  const g = kind === 'dodeka' ? new THREE.DodecahedronGeometry(size) : new THREE.OctahedronGeometry(size);
-  const ng = g.toNonIndexed(), pos = ng.attributes.position, base = pc.count, w = [[bone, 1]];
-  const p = V();
-  for (let i = 0; i < pos.count; i++) {
-    p.fromBufferAttribute(pos, i);
-    if (scale) p.multiply(scale);
-    if (rot) p.applyQuaternion(rot);
-    pc.vert(p.add(c), 0.5, 0.5, w);
-  }
-  for (let i = 0; i < pos.count; i += 3) pc.tri(base + i, base + i + 1, base + i + 2);
-  g.dispose(); ng.dispose();
-}
-
-/** Kerucut kecil (jumbai rambut kasar) dari titik dasar c ke arah d. */
-function cone(pc, c, d, len, rad, bone, seg = 5) {
-  const w = [[bone, 1]], base = pc.count;
-  const a = V().copy(d).normalize();
-  const t1 = Math.abs(a.y) < 0.9 ? V().crossVectors(a, UP).normalize() : V().crossVectors(a, LEFT).normalize();
-  const t2 = V().crossVectors(a, t1);
-  for (let k = 0; k <= seg; k++) {
-    const th = TAU * k / seg;
-    pc.vert(V().copy(c).addScaledVector(t1, Math.cos(th) * rad).addScaledVector(t2, Math.sin(th) * rad).addScaledVector(a, -0.01), k / seg, 0, w);
-  }
-  const tip = pc.vert(V().copy(c).addScaledVector(a, len), 0.5, 1, w);
-  for (let k = 0; k < seg; k++) pc.tri(base + k, base + k + 1, tip);
-}
-
-/** Pita (strip) di sepanjang titik-titik `pts`, lebar ke arah `side` per titik. */
-function ribbon(pc, pts, sides, width, weightFn) {
-  const base = pc.count;
-  let vAcc = 0;
-  pts.forEach((p, i) => {
-    if (i) vAcc += p.distanceTo(pts[i - 1]);
-    const s = sides[i];
-    pc.vert(V().copy(p).addScaledVector(s, -width / 2), 0, vAcc, weightFn(p, i));
-    pc.vert(V().copy(p).addScaledVector(s, width / 2), 1, vAcc, weightFn(p, i));
-  });
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = base + i * 2;
-    pc.tri(a, a + 2, a + 1); pc.tri(a + 1, a + 2, a + 3);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -305,10 +64,10 @@ function skirtWeights(S, yHip, yKnee, yAnkle) {
   };
 }
 
-/** Kain lilit dari pinggang ke `bawah` (0 = mata kaki, 1 = pangkal paha): sarung & kain jarik. */
-function wrapSkirt(S, it, look, { roll = false, wiru = false } = {}) {
+/** Kain lilit dari pinggang ke `bawah` (0 = mata kaki, 1 = pangkal paha): sarung, kain jarik, kain kulit kayu (tepi koyak). */
+function wrapSkirt(S, it, look, { roll = false, wiru = false, koyak = 0 } = {}) {
   const J = S.J, pc = new Piece(look);
-  const K = 28;
+  const K = koyak ? 40 : 28;
   const yHip = (J.thigh_l.y + J.thigh_r.y) / 2, yKnee = (J.calf_l.y + J.calf_r.y) / 2, yAnkle = (J.foot_l.y + J.foot_r.y) / 2;
   const yTop = lerp(J.pelvis.y, J.spine_01.y, 0.62) + (it.atas ?? 0);
   const yBot = lerp(yAnkle + 0.02, yHip, it.bawah ?? 0.5);
@@ -335,6 +94,13 @@ function wrapSkirt(S, it, look, { roll = false, wiru = false } = {}) {
   }
   const wf = skirtWeights(S, yHip, yKnee, yAnkle);
   tube(pc, rings, K, (p) => wf(p), { vNorm: true });
+  if (koyak) {
+    // Tepi bawah robek tak beraturan: serat kulit kayu menjuntai dengan panjang berbeda-beda.
+    for (let j = 1; j <= rows; j++) for (let k = 0; k <= K; k++) {
+      const n = k % K, a = Math.sin(n * 12.9898 + 4.1) * 43758.5453, u = a - Math.floor(a);
+      pc.p[(j * (K + 1) + k) * 3 + 1] -= koyak * (u * 1.5 - 0.5) * Math.pow(j / rows, 4);
+    }
+  }
   if (roll) {
     // Gulungan sarung di pinggang.
     const R0 = rings[0].R, o = rings[0].o;
@@ -517,36 +283,6 @@ function gelang(S, it, look) {
     tube(pc, [ring(-h / 2, -0.003), ring(-h / 2 + 0.005, 0.003), ring(h / 2 - 0.005, 0.003), ring(h / 2, -0.003)], K, () => [[bone, 1]], { flip: true });
   }
   return pc;
-}
-
-/** Pusat & jari-jari kepala (verteks Head + rambut) untuk penutup kepala. */
-function headFrame(S) {
-  const set = S.set(['Head']);
-  let minY = Infinity, maxY = -Infinity, cx = 0, cz = 0, n = 0;
-  for (let i = 0; i < S.n; i++) {
-    if (!set.has(S.B[i])) continue;
-    const y = S.P[i * 3 + 1]; if (y > maxY) maxY = y; if (y < minY) minY = y;
-  }
-  const yEye = lerp(minY, maxY, 0.55);
-  for (let i = 0; i < S.n; i++) {
-    if (!set.has(S.B[i]) || S.P[i * 3 + 1] < yEye) continue;
-    cx += S.P[i * 3]; cz += S.P[i * 3 + 2]; n++;
-  }
-  return { set, top: maxY, bottom: minY, c: V(cx / n, yEye, cz / n), H: maxY - minY };
-}
-
-/** Jarak terjauh verteks kepala dari c searah d (kerucut ±ang). */
-function headReach(S, hf, c, d, ang = 0.3) {
-  const cosA = Math.cos(ang);
-  let best = 0.05;
-  for (let i = 0; i < S.n; i++) {
-    if (!hf.set.has(S.B[i])) continue;
-    const x = S.P[i * 3] - c.x, y = S.P[i * 3 + 1] - c.y, z = S.P[i * 3 + 2] - c.z;
-    const l = Math.hypot(x, y, z); if (l < 1e-4) continue;
-    const dot = (x * d.x + y * d.y + z * d.z) / l;
-    if (dot > cosA && l * dot > best) best = l * dot;
-  }
-  return best;
 }
 
 /** Penutup kepala berbentuk kubah dari garis tepi miring (depan lebih tinggi dari belakang) sampai puncak. */
@@ -899,9 +635,13 @@ const BUILD = {
   kuncir: (S, it, L) => [kuncir(S, it, L), kuncirIkat(S, it, { ...L, warna: it.warnaIkat || 'kedua', motif: null })],
   kebaya: (S, it, L) => [kebaya(S, it, L), kebayaTepi(S, it, { ...L, jenis: 'kebayaTepi', warna: it.warnaTepi || 'aksen', motif: null })],
   kepang: (S, it, L) => [kepang(S, it, L), kepangIkat(S, it, { ...L, warna: it.warnaIkat || 'aksen', motif: null })],
+  // Kain kulit kayu (makhluk): dua lapis bertepi koyak, lapis dalam lebih panjang dan polos.
+  kainKulitKayu: (S, it, L) => [wrapSkirt(S, it, L, { koyak: it.koyak ?? 0.09 }),
+    wrapSkirt(S, { ...it, bawah: (it.bawah ?? 0.5) - 0.13, longgar: (it.longgar ?? 0.018) * 0.5, kembang: (it.kembang ?? 0.03) * 0.6 }, { ...L, warna: it.warna2 || L.warna, motif: null }, { koyak: (it.koyak ?? 0.09) * 1.3 })],
+  ...BAGIAN_MAKHLUK,
 };
 export const JENIS_PAKAIAN = Object.keys(BUILD);
-const CLOTH = new Set(['kainJarik', 'sarung', 'celanaPangsi', 'rompi', 'selendang', 'iket', 'kebaya', 'kebayaTepi']); // kain tipis: dua sisi
+const CLOTH = new Set(['kainJarik', 'sarung', 'celanaPangsi', 'rompi', 'selendang', 'iket', 'kebaya', 'kebayaTepi', 'kainKulitKayu']); // kain tipis: dua sisi
 
 /** Potongan → BufferGeometry (posisi, normal, uv, skinIndex, skinWeight). */
 function toGeometry(pieces) {
@@ -931,7 +671,7 @@ function toGeometry(pieces) {
 // Motif kain (tekstur kecil dari warna palet)
 
 function motifTexture(kind, c1, c2) {
-  const S = kind === 'tumpal' ? 32 : 16, d = new Uint8Array(S * S * 4); // tumpal: sisi miring segitiga lebih halus
+  const S = kind === 'tumpal' || kind === 'serat' ? 32 : 16, d = new Uint8Array(S * S * 4); // tumpal: sisi miring segitiga lebih halus
   const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255]; // sRGB langsung dari heks palet
   const a = rgb(c1), b = rgb(c2);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -949,6 +689,12 @@ function motifTexture(kind, c1, c2) {
       const u = (x % 16) - 7.5, v = y % 16;
       t = v >= 14 ? 0.5 : (v >= 2 && Math.abs(u) <= (v - 2) * 0.62) ? 1 : 0;
     }
+    else if (kind === 'serat') {
+      // Serat kulit kayu: alur tegak tak beraturan yang sedikit meliuk, dengan retakan mendatar pendek.
+      const xx = (x + Math.round(1.3 * Math.sin(y / 32 * TAU + 1))) & 31, a = Math.sin(xx * 78.233 + 1.7) * 43758.5453, u = a - Math.floor(a);
+      const b = Math.sin((xx >> 2) * 31.7 + (y >> 2) * 17.3) * 9631.17, r = b - Math.floor(b);
+      t = r > 0.93 && (y & 3) === 1 ? 0.9 : u > 0.74 ? 0.85 : u > 0.5 ? 0.3 : 0;
+    }
     t = Math.min(1, t);
     d.set([0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)).concat(255), (y * S + x) * 4);
   }
@@ -960,6 +706,7 @@ function motifTexture(kind, c1, c2) {
   else if (kind === 'lereng') tex.repeat.set(9, 7);
   else if (kind === 'ceplok') tex.repeat.set(6, 10); // ikat kepala: u = keliling (0–1), v = meter
   else if (kind === 'tumpal') tex.repeat.set(14, 3.2);
+  else if (kind === 'serat') tex.repeat.set(3, 1);
   tex.needsUpdate = true;
   return tex;
 }
@@ -989,7 +736,7 @@ export function buildPakaian(rig, palette) {
     // Satu mesh per material (warna + motif + sisi) agar panggilan gambar sedikit.
     const byKey = new Map();
     for (const pc of pieces) {
-      const L = pc.look, k = `${L.warna}|${L.motif && L.warna2 ? L.motif + ':' + L.warna2 : ''}|${CLOTH.has(L.jenis) ? 2 : 1}`;
+      const L = pc.look, k = `${L.warna}|${L.motif && L.warna2 ? L.motif + ':' + L.warna2 : ''}|${CLOTH.has(L.jenis) ? 2 : 1}${L.tanpaGaris ? '|polos' : ''}`;
       if (!byKey.has(k)) byKey.set(k, { look: L, cloth: CLOTH.has(L.jenis), pieces: [] });
       byKey.get(k).pieces.push(pc);
     }
@@ -1012,10 +759,12 @@ export function buildPakaian(rig, palette) {
     mesh.userData.pakaian = true;
     mesh.frustumCulled = false;
     mesh.bind(rig.skeleton, bind);
-    const ol = new THREE.SkinnedMesh(smoothNormalGeometry(g.geo), outlineMat(1, false));
-    ol.frustumCulled = false; ol.raycast = () => {};
-    ol.bind(rig.skeleton, bind);
-    mesh.add(ol);
+    if (!L.tanpaGaris) { // bagian kecil di wajah (biji mata, rongga mulut) tanpa garis tepi
+      const ol = new THREE.SkinnedMesh(smoothNormalGeometry(g.geo), outlineMat(1, false));
+      ol.frustumCulled = false; ol.raycast = () => {};
+      ol.bind(rig.skeleton, bind);
+      mesh.add(ol);
+    }
     rig.model.add(mesh);
     meshes.push(mesh);
   }
@@ -1039,6 +788,7 @@ export function buildPlaceholderPakaian(rig, P, list = []) {
   const open = (r0, r1, h, seg = 14, ts = 0, tl = TAU) => new THREE.CylinderGeometry(r0, r1, h, seg, 1, true, ts, tl);
   for (const it of list) {
     const c = col(it.warna);
+    if (placeholderMakhluk(rig, P, it, col)) continue;
     switch (it.jenis) {
       case 'blangkon':
         rig.part(new THREE.SphereGeometry(0.158, 14, 8, 0, PI * 2, 0, PI * 0.5), c, rig.headAnchor, [0, 0.1, -0.005]);
@@ -1058,7 +808,7 @@ export function buildPlaceholderPakaian(rig, P, list = []) {
           rig.part(new THREE.ConeGeometry(0.03, 0.08, 5), c, rig.headAnchor, [Math.sin(a) * 0.08, 0.24, Math.cos(a) * 0.08 - 0.02], [Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5], 0.6);
         }
         break;
-      case 'kainJarik': case 'sarung': {
+      case 'kainJarik': case 'sarung': case 'kainKulitKayu': {
         const len = 0.18 + 0.75 * (1 - (it.bawah ?? 0.5));
         const r1 = 0.21 * bulk + (it.kembang ?? 0.03) * (it.jenis === 'sarung' ? 1.2 : 0.6);
         rig.part(open(0.19 * bulk, r1, len), c, j.hips, [0, 0.04 - len / 2, 0]);

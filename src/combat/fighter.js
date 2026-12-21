@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import common from './data/common.json';
 import { InputBuffer } from '../core/input.js';
 import { feel, phaseFrames } from './tuning.js';
-import { defaultWeaponFor, getWeapon, movesFor, variantOf, isWeapon } from './weapons.js';
+import { defaultWeaponFor, getWeapon, movesFor, naturalWeapon, variantOf, isWeapon } from './weapons.js';
 
 export const DT = 1 / 60;
 const G = common.gravity;
@@ -11,11 +11,13 @@ const ACTIONABLE = new Set(['idle', 'walk', 'run']);
 const STUN = new Set(['stagger', 'knockback', 'parried', 'blockstun']);
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const halus = (t) => t * t * (3 - 2 * t);
 /** Lama salto lompatan kedua (ilmu peringan tubuh), frame. */
 export const SALTO_FRAME = 26;
 
 export class Fighter {
-  /** weapon = { id, varian } dari weapons.json; bawaan = senjata bawaan karakter. */
+  /** weapon = { id, varian } dari weapons.json; bawaan = senjata bawaan karakter. Makhluk: diabaikan (serangan bawaan tubuh). */
   constructor(game, slot, def, palette, weapon = {}) {
     this.game = game;
     this.slot = slot;
@@ -23,6 +25,11 @@ export class Fighter {
     this.palette = palette;
     this.stats = def.stats; // characters.json → statistik (nyawa, jalan, lari, lompat, berat, tempo, badan)
     this.peringan = def.peringan || null; // characters.json → ilmu.peringan (lompat ganda & melayang)
+    // Makhluk (CLAUDE.md §8): besar = super armor & pemulihan lambat; hover = melayang, tombol Lompat = Lesat.
+    this.besar = def.besar || null;
+    this.ukuran = def.ukuran ?? 1;               // tinggi badan dibanding pendekar biasa
+    this.pulih = this.besar?.pemulihan ?? 1;     // pengali lama pemulihan (serangan, terhuyung, rebah, bangun)
+    this.hover = def.melayang || null;
     this.setWeapon(weapon.id, weapon.varian);
     this.maxHp = this.stats.hp;
     this.buffer = new InputBuffer(feel.bufferFrame);
@@ -44,7 +51,7 @@ export class Fighter {
     this.hitDone = false; this.hitConfirmed = false;
     this.stun = 0;
     this.armorFrames = 0;
-    this.cooldowns = { ranged: 0 };
+    this.cooldowns = { ranged: 0, lesat: 0 };
     this.comboCount = 0;
     this.comboDamage = 0;
     this.blockHeld = false;
@@ -70,19 +77,26 @@ export class Fighter {
     this.gravMul = 1;       // pengali gravitasi frame ini (melayang, meluncur)
     this.melayang = false;  // sedang melayang frame ini (jatuh dibatasi ilmu.peringan.layangJatuh)
     this.luncur = null;     // keadaan jurus luncur (Tapak Daun Jatuh)
+    this.grab = null;       // sedang mencengkeram lawan: { opp, t, p, fase } (cengkeraman makhluk besar)
+    this.heldTilt = 0;      // miring badan saat dicengkeram (rad, untuk rig)
+    this.heldTurun = 0;     // badan yang dibanting merapat ke tanah (m, untuk rig)
+    this.sudahBanting = false; // pemulihan sesudah membanting (klip bantingan diteruskan)
+    this.lesat = null;      // arah Lesat (makhluk melayang)
     this.buffer.clear();
   }
 
   get grounded() { return this.pos.y <= 1e-4 && this.vel.y <= 0; }
   get actionable() { return ACTIONABLE.has(this.state); }
-  get invulnerable() { return this.larut || ['knockdown', 'getup', 'ko', 'ultimate', 'victory', 'defeat'].includes(this.state); }
+  get invulnerable() { return this.larut || ['held', 'knockdown', 'getup', 'ko', 'ultimate', 'victory', 'defeat'].includes(this.state); }
   get isBlocking() { return this.state === 'block' || this.state === 'blockstun'; }
   get inHitstun() { return STUN.has(this.state) && this.state !== 'blockstun' || this.state === 'launch'; }
   forward(out = new THREE.Vector3()) { return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
   setState(s) {
+    if (this.grab && s !== 'attack') this._lepasCengkeram(); // terganggu saat mencengkeram: lawan terlepas
     this.state = s; this.stateFrame = 0;
     this.gravMul = 1; this.melayang = false;
+    if (s !== 'held') { this.heldTilt = 0; this.heldTurun = 0; }
     if (s !== 'air' && s !== 'attack') this.saltoSisa = 0;
     if (this.larut && s !== 'attack' && s !== 'ultimate') this.larut = false; // kabut tidak pernah tertinggal
   }
@@ -102,18 +116,31 @@ export class Fighter {
   /** Jari-jari badan untuk tabrakan antarpetarung & rintangan (0,45 m untuk hurtbox 0,42 m). */
   get bodyR() { return 0.45 * this.hurtR / 0.42; }
 
-  /** Kapsul hurtbox (titik bawah, atas, jari-jari); tinggi dari statistik.badan.tinggi. */
+  /** Lama rebah & bangun (frame): makhluk besar lebih lambat pulih. */
+  get rebahFrame() { return Math.round(feel.terlempar.rebahFrame * this.pulih); }
+  get bangunFrame() { return Math.round(feel.terlempar.bangunFrame * this.pulih); }
+
+  /** Kapsul hurtbox (titik bawah, atas, jari-jari); tinggi & titik bawah dari statistik.badan. */
   hurtbox(a, b) {
-    a.set(this.pos.x, this.pos.y + 0.35, this.pos.z);
+    a.set(this.pos.x, this.pos.y + (this.stats.hurtY ?? 0.35), this.pos.z);
     b.set(this.pos.x, this.pos.y + (this.stats.hurtH ?? 1.5), this.pos.z);
     return this.hurtR;
   }
 
+  /** Tinggi titik benturan (dunia) yang masih di badan: pendekar 0,6–1,5 m; makhluk menurut hurtbox-nya. */
+  tinggiKena(y) {
+    const lo = this.def.makhluk ? this.stats.hurtY : 0.6, hi = this.def.makhluk ? this.stats.hurtH : 1.5;
+    return Math.min(Math.max(y, this.pos.y + lo), this.pos.y + hi);
+  }
+
   /**
    * Senjata dipakai: serangan ringan & berat dari weapons.json, jurus/jarak jauh/Pamungkas tetap milik karakter.
-   * Dipanggil ulang bila nilai senjata diubah di Panel Setel (refreshMoves).
+   * Dipanggil ulang bila nilai senjata diubah di Panel Setel (refreshMoves). Makhluk tidak memakai sistem senjata:
+   * weaponId = null dan serangan ringan/berat/udara dari characters.json → serangan.
    */
   setWeapon(id, varian) {
+    const alami = naturalWeapon(this.def);
+    if (alami) { this.weaponId = null; this.weapon = alami; this.weaponVariant = null; this.refreshMoves(); return; }
     this.weaponId = isWeapon(id) ? id : defaultWeaponFor(this.def.id);
     this.weapon = getWeapon(this.weaponId);
     this.weaponVariant = variantOf(this.weaponId, varian)?.id ?? null;
@@ -196,6 +223,7 @@ export class Fighter {
     }
     this.blockHeld = inp.blockHeld;
     if (this.cooldowns.ranged > 0) this.cooldowns.ranged--;
+    if (this.cooldowns.lesat > 0) this.cooldowns.lesat--;
     if (this.lambat > 0) this.lambat--;
     if (this.armorFrames > 0) this.armorFrames--;
     if (this.saltoSisa > 0) this.saltoSisa--;
@@ -228,6 +256,13 @@ export class Fighter {
       case 'attack':
         this._attack(inp, opp);
         break;
+      case 'lesat':
+        this._lesat(inp, opp, desiredYaw);
+        break;
+      case 'held': // dicengkeram makhluk besar: posisi diatur pencengkeram
+        this.vel.set(0, 0, 0);
+        if (opp.grab?.opp !== this) this.setState(this.pos.y > 0.05 ? 'air' : 'idle');
+        break;
       case 'block':
         this._turnToward(desiredYaw, 0.3);
         this.vel.x = 0; this.vel.z = 0;
@@ -239,14 +274,14 @@ export class Fighter {
         break;
       case 'landing':
         this.vel.x = 0; this.vel.z = 0;
-        if (this.stateFrame >= common.landingLag) this.setState('idle');
+        if (this.stateFrame >= Math.round(common.landingLag * this.pulih)) this.setState('idle');
         break;
       case 'knockdown':
         this._friction(10);
-        if (this.stateFrame >= feel.terlempar.rebahFrame) this.setState('getup');
+        if (this.stateFrame >= this.rebahFrame) this.setState('getup');
         break;
       case 'getup':
-        if (this.stateFrame >= feel.terlempar.bangunFrame) this.setState('idle');
+        if (this.stateFrame >= this.bangunFrame) this.setState('idle');
         break;
       case 'ko':
         this._friction(10);
@@ -324,7 +359,8 @@ export class Fighter {
     if (!this.grounded) { this.setState('air'); return; }
     if (this.tryActions(inp, opp, ['ultimate', 'jurus', 'ranged', 'heavy', 'light'])) return;
     if (this.blockHeld) { this.setState('block'); this.vel.x = 0; this.vel.z = 0; return; }
-    if (this.buffer.consume('jump')) {
+    if (this.hover && this.cooldowns.lesat <= 0 && this.buffer.consume('jump')) { this._lesatMulai(inp); return; }
+    if (!this.hover && this.buffer.consume('jump')) {
       this.vel.y = this.stats.jump;
       const sp = (this.state === 'run' ? this.stats.run * 0.75 : this.stats.walk) * this.slowMul;
       this.vel.x = inp.wx * sp; this.vel.z = inp.wz * sp;
@@ -350,8 +386,8 @@ export class Fighter {
       if (running && toward < 0.3) this._turnToward(Math.atan2(inp.wx, inp.wz), 0.25);
       else this._turnToward(desiredYaw, 0.25);
       const prev = this.walkPhase;
-      this.walkPhase += sp * DT * (running ? 2.3 : 2.9);
-      if (Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.game.emit('step', { f: this, run: running });
+      this.walkPhase += sp * DT * (running ? 2.3 : 2.9) / this.ukuran; // badan besar: langkah lebih panjang
+      if (!this.hover && Math.floor(prev / Math.PI) !== Math.floor(this.walkPhase / Math.PI)) this.game.emit('step', { f: this, run: running });
     } else {
       this.runFrames = 0;
       const k = 1 - Math.exp(-DT * 18);
@@ -360,6 +396,32 @@ export class Fighter {
       this._turnToward(desiredYaw, 0.25);
     }
     this.speedXZ = Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  /**
+   * Lesat (makhluk melayang, characters.json → melayang.lesat): pengganti lompat — melesat rendah-cepat ke arah joystick
+   * (diam: ke arah lawan) selama `frame` frame, lalu tidak bisa dipakai lagi selama `jeda` frame. Selama melesat ia lolos
+   * dari gelombang tanah dan cengkeraman, dan bisa langsung menyerang (Serang = serangan `air`).
+   */
+  _lesatMulai(inp) {
+    const len = Math.hypot(inp.wx, inp.wz);
+    this.lesat = len > 0.2 ? { x: inp.wx / len, z: inp.wz / len } : { x: this.toOpp.x, z: this.toOpp.z };
+    this.cooldowns.lesat = this.hover.lesat.jeda;
+    this.runFrames = 0;
+    this.setState('lesat');
+    this.game.emit('jump', { f: this, lesat: true });
+  }
+
+  _lesat(inp, opp, desiredYaw) {
+    const L = this.hover.lesat, f = this.stateFrame;
+    const k = f < L.frame * 0.6 ? 1 : lerp(1, 0.3, (f - L.frame * 0.6) / Math.max(1, L.frame * 0.4));
+    this.vel.x = this.lesat.x * L.laju * k * this.slowMul; this.vel.z = this.lesat.z * L.laju * k * this.slowMul;
+    this._turnToward(desiredYaw, 0.2);
+    if (f >= 3) {
+      if (this.buffer.consume('light')) { this.startMove('air', opp); return; }
+      if (this.tryActions(inp, opp, ['ultimate', 'jurus', 'ranged', 'heavy'])) return;
+    }
+    if (f >= L.frame) this.setState('idle');
   }
 
   /** Coba memulai aksi dari buffer; `allowed` membatasi (dipakai untuk cancel). */
@@ -390,7 +452,12 @@ export class Fighter {
     const m = this.moves[id];
     this.move = m; this.moveId = id;
     this.ph = phaseFrames(m);
+    if (this.pulih !== 1) { // makhluk besar: pemulihan serangan lebih lama
+      const rc = Math.round(this.ph.rc * this.pulih);
+      this.ph = { ...this.ph, rc, total: this.ph.st + this.ph.ac + rc };
+    }
     this.hitDone = false; this.hitConfirmed = false;
+    this.sudahBanting = false;
     this.setState(id === 'ultimate' ? 'ultimate' : 'attack');
     // Arahkan otomatis ke lawan pada awal serangan (bantuan bidik ringan).
     if (opp && this.toOpp && this.toOpp.dist < 7) this.yaw = Math.atan2(this.toOpp.x, this.toOpp.z);
@@ -418,10 +485,12 @@ export class Fighter {
     const { st, ac, rc, speed } = this.ph;
     const fwd = this.forward(_v);
 
+    if (this.grab) { this._cengkeramTick(m, opp); return; }
     if (this.luncur) this._luncurTick(m, f, opp);
     else if (this.grounded) {
       if (f < st + ac && m.lunge) {
-        const close = this.toOpp.dist < 1.05;
+        // Badan besar bersentuhan dari jarak lebih jauh: jangan terus mendorong lawan.
+        const close = this.toOpp.dist < (this.besar || opp.besar ? Math.max(1.05, this.bodyR + opp.bodyR + 0.1) : 1.05);
         // Kecepatan serangan memendekkan frame; laju maju dikali agar jaraknya tetap.
         const k = close ? 0 : m.lunge * speed * (f < st ? 0.35 : 1.0);
         this.vel.x = fwd.x * k; this.vel.z = fwd.z * k;
@@ -446,7 +515,10 @@ export class Fighter {
       if (m.type === 'projectile') this.game.projectiles.spawn(this, m.projectile);
       if (m.type === 'shield') this.armorFrames = m.armorFrames;
     }
-    if (f >= st && f < st + ac && !this.hitDone && m.hitbox) this.game.combat.checkMelee(this, opp, m);
+    if (f >= st && f < st + ac && !this.hitDone && (m.hitbox || m.hentak)) {
+      this.game.combat.checkMelee(this, opp, m);
+      if (this.grab) { this._cengkeramTick(m, opp); return; }
+    }
 
     // Rantai serangan ringan (juga saat meleset) dan cancel ke jurus saat kena.
     if (m.next && f >= st + ac - 1 && this.buffer.consume('light')) { this.startMove(m.next, opp); return; }
@@ -456,6 +528,60 @@ export class Fighter {
 
     if (!this.grounded && this.moveId === 'air' && this.pos.y <= 1e-4) { this.setState('landing'); return; }
     if (f >= st + ac + rc) this.setState(this.grounded ? 'idle' : 'air');
+  }
+
+  /**
+   * Cengkeraman yang membanting (serangan `cengkeram`, mis. Buto Alas): dimulai CombatSystem saat tangan menangkap lawan.
+   * Lawan diangkat dari tempatnya tertangkap (`angkat` frame) ke `puncak`, ditahan (`tahan`), lalu dibanting (`banting`)
+   * ke `jatuh`; keduanya letak kaki lawan [depan, tinggi] m dari kaki pencengkeram. Frame serangan ditahan di akhir fase
+   * aktif selama itu; sesudahnya pemulihan biasa.
+   */
+  mulaiCengkeram(opp) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
+    this.grab = { opp, t: 0, p: 0, fase: 'angkat', dari: [s * dz - c * dx, opp.pos.y, s * dx + c * dz] };
+    opp.vel.set(0, 0, 0);
+    opp.setState('held');
+  }
+
+  _cengkeramTick(m, opp) {
+    const C = m.cengkeram, S = this.grab, A = S.dari, B = C.puncak, D = C.jatuh, M = C.miring ?? 1.2;
+    const t = S.t++, a = C.angkat, b = a + C.tahan;
+    this.vel.x = 0; this.vel.z = 0;
+    this.stateFrame = this.ph.st + this.ph.ac - 1;
+    let x = 0, h, d, miring;
+    if (t < a) {
+      const u = halus(t / a);
+      x = lerp(A[0], 0, u); h = lerp(A[1], B[1], u); d = lerp(A[2], B[0], u);
+      miring = u * M; S.fase = 'angkat'; S.p = t / a;
+    } else if (t < b) { [d, h] = B; miring = M; S.fase = 'tahan'; S.p = (t - a) / C.tahan; }
+    else {
+      const u = Math.min(1, (t - b + 1) / C.banting);
+      d = lerp(B[0], D[0], u); h = lerp(B[1], D[1], u * u); miring = lerp(M, 1.5, u);
+      opp.heldTurun = 0.68 * u * u; // telentang di tanah: pusat badan turun dari setinggi panggul ke tebal badan
+      S.fase = 'banting'; S.p = u;
+    }
+    this.localToWorld([x, h, d], opp.pos);
+    opp.yaw = this.yaw + Math.PI;
+    opp.heldTilt = miring;
+    if (t >= b + C.banting - 1) this._banting(m, opp);
+  }
+
+  /** Lawan membentur tanah: kerusakan cengkeraman, lalu ia terpental rendah dan rebah. */
+  _banting(m, opp) {
+    const C = m.cengkeram;
+    this.grab = null;
+    this.sudahBanting = true;
+    opp.pos.y = 0;
+    opp.setState('stagger'); opp.stun = 1; opp.stunTotal = 1; // tidak lagi `held` (kebal) saat kerusakan dihitung
+    const pos = opp.pos.clone(); pos.y += 0.35;
+    this.game.emit('banting', { att: this, def: opp, pos: opp.pos.clone() });
+    this.game.combat.resolve(this, opp, { ...m, damage: C.damage, push: C.push ?? 2.5, jatuhkan: { naik: C.naik ?? 5 }, banting: true }, pos, false);
+  }
+
+  _lepasCengkeram() {
+    const o = this.grab.opp;
+    this.grab = null;
+    if (o.state === 'held') { o.vel.set(0, 0, 0); o.setState(o.pos.y > 0.05 ? 'air' : 'idle'); }
   }
 
   /**
@@ -540,20 +666,23 @@ export class Fighter {
     }
     if (reaction === 'launch' || airborne) {
       // Kaitan (properti khusus senjata, mis. Kujang) memakai tinggi lontaran sendiri: lawan terjatuh, bukan terlempar jauh.
-      const up = reaction === 'launch' ? (h.jatuhkan?.naik ?? cl.naik) : cl.naikJuggle;
-      this.vel.set(dirX * (h.push || cl.jauh), up, dirZ * (h.push || cl.jauh));
+      // Makhluk besar terlempar lebih rendah dan lebih dekat (besar.lontar).
+      const L = this.besar?.lontar ?? 1;
+      const up = (reaction === 'launch' ? (h.jatuhkan?.naik ?? cl.naik) : cl.naikJuggle) * L;
+      this.vel.set(dirX * (h.push || cl.jauh) * L, up, dirZ * (h.push || cl.jauh) * L);
       this.pos.y = Math.max(this.pos.y, 0.05);
       this.setState('launch');
       return;
     }
-    this.stun = h.hitstun;
-    this.stunTotal = h.hitstun;
+    this.stun = Math.round(h.hitstun * this.pulih);
+    this.stunTotal = this.stun;
     const w = 1 / this.stats.weight;
     this.vel.x = dirX * h.push * w * 1.6; this.vel.z = dirZ * h.push * w * 1.6;
     this.setState(reaction === 'knockback' ? 'knockback' : 'stagger'); // dimulai ulang agar animasi menyentak
   }
 
   _physics() {
+    if (this.state === 'held') return;
     const onGround = this.pos.y <= 1e-4;
     if (!onGround || this.vel.y > 0) this.vel.y -= G * DT * this.gravMul;
     if (this.melayang && this.peringan && this.vel.y < -this.peringan.layangJatuh) this.vel.y = -this.peringan.layangJatuh;

@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { ProceduralRig, mountWeapon, unmountWeapon } from './rig.js';
-import { computePose, saltoAngle, SALTO_PUSAT } from './animator.js';
+import { ProceduralRig, mountWeapon, unmountWeapon, mountFists, blobRadius } from './rig.js';
+import { computePose, putarBadan, SALTO_PUSAT } from './animator.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { feel, phaseFrames } from '../combat/tuning.js';
-import { getWeapon, defaultWeaponFor, movesFor, CHARACTER_MOVES } from '../combat/weapons.js';
+import { weaponOf, movesFor, CHARACTER_MOVES } from '../combat/weapons.js';
 import common from '../combat/data/common.json';
 import { ROSTER } from './roster.js';
 import { paletteColor } from './palette.js';
@@ -61,7 +61,7 @@ export async function loadModelConfig() {
   modelInfo.rambut = [...hairLib.keys()];
   const kurang = new Set();
   for (const c of Object.values(config.characters || {})) for (const n of clipNames(c.klip)) if (!clipLib.has(n)) kurang.add(n);
-  for (const def of ROSTER) modelInfo.karakter[def.id] = usable(def) ? 'model' : 'placeholder';
+  for (const def of ROSTER) modelInfo.karakter[def.id] = def.bentuk === 'bolaApi' ? 'prosedural' : usable(def) ? 'model' : 'placeholder';
   for (const k of Object.values(config.kelasSenjata || {})) for (const n of clipNames(k.klip)) if (!clipLib.has(n)) kurang.add(n);
   modelInfo.kurang = [...kurang];
   if (kurang.size) console.warn('[model] Klip tidak ditemukan (dipakai klip cadangan):', [...kurang].join(', '));
@@ -108,7 +108,7 @@ function stanceTarget(f) {
     case 'run': return 0.35;
     case 'stagger': case 'knockback': case 'parried': return 0.6;
     case 'victory': return 0.5;
-    case 'air': case 'launch': case 'koAir': case 'knockdown': case 'ko': case 'getup': case 'defeat': return 0;
+    case 'air': case 'launch': case 'koAir': case 'knockdown': case 'ko': case 'getup': case 'defeat': case 'held': return 0;
     case 'attack': case 'ultimate': return f.grounded ? 1 : 0;
     default: return 1;
   }
@@ -130,13 +130,14 @@ class PlaceholderRig extends ProceduralRig {
     }
     const spin = spinAngle(f);
     if (spin) this.body.rotation.y += spin;
-    const salto = saltoAngle(f);
-    if (salto) {
+    const { sudut, turun } = putarBadan(f);
+    if (sudut) {
       const h = SALTO_PUSAT * (this.def.look?.skala?.tinggi ?? 1);
-      this.body.rotation.x += salto;
-      this.body.position.y += h * (1 - Math.cos(salto));
-      this.body.position.z -= h * Math.sin(salto);
+      this.body.rotation.x += sudut;
+      this.body.position.y += h * (1 - Math.cos(sudut)) - turun;
+      this.body.position.z -= h * Math.sin(sudut);
     }
+    if (this.ekstra) this.ekstra(f);
     this.weaponGroup?.userData.flex?.update(dt, flexState(f));
   }
 }
@@ -181,16 +182,17 @@ function getClip(spec) {
 const STATE_KEY = {
   idle: 'diam', walk: 'jalan', run: 'lari', air: 'lompat', landing: 'mendarat', block: 'tangkis', blockstun: 'tangkisKena',
   stagger: 'kena', knockback: 'terpental', parried: 'dipatahkan', launch: 'terlempar', koAir: 'terlempar',
-  knockdown: 'rebah', ko: 'rebah', getup: 'bangun', victory: 'menang', defeat: 'kalah',
+  knockdown: 'rebah', ko: 'rebah', getup: 'bangun', victory: 'menang', defeat: 'kalah', held: 'tertangkap', lesat: 'lari',
 };
 const FALLBACK = {
   jalan: 'diam', lari: 'jalan', lompat: 'diam', mendarat: 'diam', tangkis: 'diam', tangkisKena: 'tangkis', kena: 'diam',
   terpental: 'kena', dipatahkan: 'terpental', terlempar: 'terpental', rebah: 'terlempar', bangun: 'diam', menang: 'diam', kalah: 'diam',
+  tertangkap: 'terlempar',
 };
 const LOOP_KEYS = new Set(['diam', 'jalan', 'lari', 'lompat', 'menang']);
 const FADE_GROUP = {
   kena: 'kena', terpental: 'kena', dipatahkan: 'kena', tangkisKena: 'kena', tangkis: 'tangkis', lompat: 'lompat', mendarat: 'mendarat',
-  terlempar: 'terlempar', rebah: 'rebah', bangun: 'bangun', menang: 'menang', kalah: 'kalah',
+  terlempar: 'terlempar', rebah: 'rebah', bangun: 'bangun', menang: 'menang', kalah: 'kalah', tertangkap: 'kena',
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -216,6 +218,19 @@ function attackWeight(f, power) {
   return fr < st ? Math.pow((fr + 1) / st, power) : fr < st + ac ? 1 : 1 - clamp01((fr - st - ac) / Math.max(1, rc * 0.7));
 }
 
+/**
+ * Pukulan yang diarahkan kode (`raih`): w = bobot IK lengan, s = perpindahan letak ancang-ancang → pukul (dilecut dalam
+ * `lecut` frame terakhir sebelum frame aktif).
+ */
+function raihWeight(f, R, sub = 0) {
+  if (!f || f.state !== 'attack' || !f.ph) return { w: 0, s: 1 };
+  const { st, ac, rc } = f.ph, fr = f.stateFrame + sub, halus = (x) => x * x * (3 - 2 * x);
+  if (fr >= st) return { w: fr < st + ac ? 1 : halus(1 - clamp01((fr - st - ac) / Math.max(1, rc * 0.75))), s: 1 };
+  if (!R.ancang) return { w: Math.pow(Math.min(1, (fr + 1) / st), 2), s: 1 };
+  const L = R.lecut ?? 4;
+  return { w: halus(clamp01((fr + 1) / (st * 0.5))), s: halus(clamp01((fr + 1 - (st - L)) / L)) };
+}
+
 /** Waktu klip serangan untuk frame fr: dampak tepat di frame aktif pertama (sinkron hitbox). */
 function attackTime(spec, ph, fr, hold, dur) {
   const { st, ac, rc } = ph;
@@ -237,7 +252,7 @@ function attackTime(spec, ph, fr, hold, dur) {
 class GltfRig {
   constructor(def, palette, gltf, cfg, opts = {}) {
     this.def = def; this.palette = palette; this.cfg = cfg;
-    this.weapon = opts.weapon || getWeapon(defaultWeaponFor(def.id));
+    this.weapon = weaponOf(def, opts.weapon);
     this.weaponVariant = opts.variant ?? null;
     // Klip per kelas senjata (models.config.json → kelasSenjata): sikap, tangkis, serangan ringan & berat.
     this.classKlip = config.kelasSenjata?.[this.weapon.kelas]?.klip || {};
@@ -291,7 +306,7 @@ class GltfRig {
     this.footBase = bone(T.betisKanan, 'calf_r');
     this.throwHand = bone(cfg.lemparDari || T.tanganKiri, 'hand_l');
 
-    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20),
+    const blob = new THREE.Mesh(new THREE.CircleGeometry(blobRadius(def), 20),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, fog: false }));
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; blob.renderOrder = 1;
     this.blob = blob; this.root.add(blob);
@@ -305,6 +320,7 @@ class GltfRig {
   /** Senjata di tulang tangan dari akhiran `tulang` (hand_r / hand_l), soket `pegangan` (ruang lokal tulang). */
   _mountWeapon() {
     const w = this.weapon;
+    if (!w.model) { mountFists(this, this.j.handR, this.j.handL, [0, 0.13, 0]); return; } // makhluk: kepalan, tanpa senjata
     const b = this.bones[w.tulang] || (/_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR);
     const kiri = w.kiri ? { parent: this.bones[w.kiri.tulang] || this.j.handL, socket: w.kiri.pegangan } : null;
     mountWeapon(this, b, w.pegangan, kiri);
@@ -336,8 +352,9 @@ class GltfRig {
     this.mixer.update(0);
   }
 
-  /** Ganti senjata (layar/Panel Setel): model lama dilepas, klip kelas & kalibrasi hitbox diperbarui. */
+  /** Ganti senjata (layar/Panel Setel): model lama dilepas, klip kelas & kalibrasi hitbox diperbarui. Makhluk: tidak berlaku. */
   setWeapon(weapon, variant = this.weaponVariant) {
+    if (this.def.alami) return;
     this._restore();
     unmountWeapon(this);
     this.weapon = weapon;
@@ -411,8 +428,9 @@ class GltfRig {
     if (key === 'serangan') {
       const s = C.serangan?.[moveId] ?? K.serangan?.[moveId];
       // Pamungkas dan serangan dua bagian (ancang + pukul, mis. Tapak Dorong): bagian dipilih menurut pose.
+      // Cengkeraman (makhluk besar): bagian `banting` = mengangkat lawan, membanting, lalu pulih.
       const pick = s && (moveId === 'ultimate' || (s.ancang && s.pukul))
-        ? (ultPose === 'strike' ? s.pukul : ultPose === 'penutup' ? s.penutup || s.pukul : s.ancang) || s.pukul : s;
+        ? (ultPose === 'strike' ? s.pukul : ultPose === 'penutup' ? s.penutup || s.pukul : s[ultPose] || s.ancang) || s.pukul : s;
       const n = norm(pick);
       return n && clipLib.has(n.klip) ? n : this._spec('diam');
     }
@@ -454,6 +472,7 @@ class GltfRig {
       // Serangan dua bagian: segmen `ancang` selama ancang-ancang, segmen `pukul` mulai `ganti` frame sebelum
       // frame aktif (perpindahan klip yang cepat = hentakan, mis. dua telapak didorong ke depan).
       const s = this.classKlip.serangan?.[f.moveId] ?? this.cfg.klip?.serangan?.[f.moveId];
+      if (s?.banting && (f.grab || f.sudahBanting)) return [`serangan:${f.moveId}:banting`, this._spec('serangan', f.moveId, 'banting')];
       if (s?.ancang && s?.pukul && f.ph) {
         const anc = f.stateFrame < f.ph.st - (s.ganti ?? 3);
         return [`serangan:${f.moveId}:${anc ? 'ancang' : 'pukul'}`, this._spec('serangan', f.moveId, anc ? 'windup' : 'strike')];
@@ -461,7 +480,7 @@ class GltfRig {
       return [`serangan:${f.moveId}`, this._spec('serangan', f.moveId)];
     }
     if (f.state === 'ultimate') {
-      const k = f.ultPose === 'strike' ? 'pukul' : f.ultPose === 'penutup' ? 'penutup' : 'ancang';
+      const k = f.ultPose === 'strike' ? 'pukul' : f.ultPose === 'windup' || !f.ultPose ? 'ancang' : f.ultPose; // penutup atau bagian lain
       return [`serangan:ultimate:${k}`, this._spec('serangan', 'ultimate', f.ultPose)];
     }
     const key = STATE_KEY[f.state] || 'diam';
@@ -471,9 +490,9 @@ class GltfRig {
   /** Lama keadaan (frame) untuk segmen 'pas'. */
   _stateFrames(f) {
     switch (f.state) {
-      case 'landing': return common.landingLag;
-      case 'getup': return feel.terlempar.bangunFrame;
-      case 'knockdown': return feel.terlempar.rebahFrame;
+      case 'landing': return common.landingLag * (f.pulih ?? 1);
+      case 'getup': return f.bangunFrame ?? feel.terlempar.bangunFrame;
+      case 'knockdown': return f.rebahFrame ?? feel.terlempar.rebahFrame;
       default: return f.stateFrame + Math.max(1, f.stun || 0);
     }
   }
@@ -498,7 +517,10 @@ class GltfRig {
     if (act) {
       const dur = act.getClip().duration;
       const fr = f.stateFrame + Math.min(0.999, this.subT * 60);
-      if ((f.state === 'attack') && f.ph && spec.dampak != null) {
+      if (f.state === 'attack' && f.ph && spec.angkat != null) {
+        act.paused = true;
+        act.time = Math.min(dur, this._waktuBanting(spec, f, fr));
+      } else if ((f.state === 'attack') && f.ph && spec.dampak != null) {
         act.paused = true;
         act.time = Math.min(dur, attackTime(spec, f.ph, fr, f.holdFrames, dur));
       } else if (spec.pas) {
@@ -507,7 +529,7 @@ class GltfRig {
         act.time = lerp(spec.mulai ?? 0, Math.min(spec.akhir ?? dur, dur), clamp01(fr / total));
       } else if (spec.akhir != null || (spec.mulai && !LOOP_KEYS.has(spec._key || this.key))) {
         act.paused = true;
-        act.time = Math.min(Math.min(spec.akhir ?? dur, dur), (spec.mulai ?? 0) + this.entT);
+        act.time = Math.min(Math.min(spec.akhir ?? dur, dur), (spec.mulai ?? 0) + this.entT * (spec.laju ?? 1));
       } else {
         act.paused = false;
         let ts = 1;
@@ -522,18 +544,26 @@ class GltfRig {
     // Ayunan Putar (senjata ber-`putaran`, mis. rantai berbandul): seluruh badan berputar 360° di sumbu tegak.
     const spin = spinAngle(f, f.stateFrame + Math.min(0.999, this.subT * 60));
     if (spin !== this.body.rotation.y) { this.body.rotation.y = spin; this.root.updateMatrixWorld(true); }
-    // Salto lompatan kedua (ilmu peringan tubuh): seluruh badan berputar ke depan di sekitar panggul.
-    const salto = saltoAngle(f, Math.min(0.999, this.subT * 60));
-    if (salto !== this.body.rotation.x) {
+    // Salto lompatan kedua (ilmu peringan tubuh) & telentang saat dicengkeram: seluruh badan berputar di sekitar panggul.
+    const { sudut, turun } = putarBadan(f, Math.min(0.999, this.subT * 60));
+    if (sudut !== this.body.rotation.x || turun !== this._turun) {
       const h = SALTO_PUSAT * (this.def.look?.skala?.tinggi ?? 1);
-      this.body.rotation.x = salto;
-      this.body.position.set(0, h * (1 - Math.cos(salto)), -h * Math.sin(salto));
+      this._turun = turun;
+      this.body.rotation.x = sudut;
+      this.body.position.set(0, h * (1 - Math.cos(sudut)) - turun, -h * Math.sin(sudut));
       this.root.updateMatrixWorld(true);
     }
     // Mixer hanya menulis nilai yang berubah; pulihkan dulu penyesuaian frame lalu agar tidak menumpuk.
     this._restore();
     this.mixer.update(dt);
     this.stanceW = easeTo(this.stanceW, stanceTarget(f), dt);
+    // Letak tangan tetap (`raih.tetap`: tangkis & menang raksasa) menyatu dengan klip secara halus.
+    const T = spec?.raih?.tetap ? spec.raih : null;
+    if (T) this.raihT = { R: T, w: this.raihT?.w ?? 0 };
+    if (this.raihT) {
+      this.raihT.w = easeTo(this.raihT.w, T ? 1 : 0, dt, f.state === 'attack' ? 30 : 14);
+      if (!T && this.raihT.w < 0.02) this.raihT = null;
+    }
     this._post(spec, f);
     // Senjata lentur (rantai): menjuntai, lurus saat menyerang, berputar saat Pamungkas.
     this.weaponGroup?.userData.flex?.update(dt, flexState(f));
@@ -566,6 +596,13 @@ class GltfRig {
         this._kick(spec.tendang, w);
       }
     }
+    if (f?.grab) this._pegang(f.grab.opp);
+    else if (this.raihT && progress == null) this._raih(this.raihT.R, this.raihT.w);
+    else if (spec?.raih) {
+      const { w, s } = progress != null ? { w: progress, s: 1 } : raihWeight(f, spec.raih, Math.min(0.999, this.subT * 60));
+      if (w > 0.001) this._raih(spec.raih, w, s);
+    }
+    if (f && this.ekstra) this.ekstra(f, spec);
     const hand = this.weaponGroup?.parent;
     if (spec?.mulut && hand) {
       const w = progress ?? attackWeight(f, 1);
@@ -579,16 +616,69 @@ class GltfRig {
     }
   }
 
+  /** Waktu klip bagian `banting`: angkat (mulai → angkat), ditahan, dibanting (→ jatuh), lalu pulih (→ akhir). */
+  _waktuBanting(spec, f, fr) {
+    const mulai = spec.mulai ?? 0, jatuh = spec.jatuh ?? spec.angkat, akhir = spec.akhir ?? jatuh, S = f.grab;
+    if (S) return S.fase === 'angkat' ? lerp(mulai, spec.angkat, S.p) : S.fase === 'tahan' ? spec.angkat : lerp(spec.angkat, jatuh, S.p);
+    const { st, ac, rc } = f.ph;
+    return lerp(jatuh, akhir, clamp01((fr - st - ac - rc * 0.25) / Math.max(1, rc * 0.75)));
+  }
+
+  /** Kedua tangan memegang badan lawan yang dicengkeram (IK dua tulang). */
+  _pegang(o) {
+    if (!o) return;
+    const pusat = SALTO_PUSAT * (o.def.look?.skala?.tinggi ?? 1), y = o.pos.y + (o.def.tinggiPusat ?? pusat) - (o.heldTurun || 0);
+    this.model.getWorldQuaternion(_q3);
+    for (const s of ['r', 'l']) {
+      for (const n of ['upperarm_', 'lowerarm_']) if (this.bones[n + s]) this._saved.push([this.bones[n + s].quaternion, this.bones[n + s].quaternion.clone()]);
+      const T = _k[0].set(s === 'r' ? -0.2 : 0.2, -0.1, -0.12).applyQuaternion(_q3);
+      T.x += o.pos.x; T.y += y; T.z += o.pos.z;
+      this._reach('upperarm_' + s, 'lowerarm_' + s, 'hand_' + s, T, 1);
+    }
+  }
+
+  /**
+   * Pukulan yang diarahkan kode (`raih`: { kanan, kiri, condong }): pergelangan tangan dibawa ke titik [kanan, atas, depan]
+   * (meter dari kaki, ruang petarung) lewat IK dua tulang, badan condong tambahan `condong` rad dari spine_01 & spine_02 —
+   * dipakai makhluk besar yang harus menunduk untuk memukul lawan yang jauh lebih pendek. `raih.ancang` = letak tangan &
+   * condong saat ancang-ancang; s = 0–1 perpindahan ancang → pukul (melengkung lewat titik `raih.lewat` bila ada).
+   * `raih.tetap: true` = letak tangan ditahan selama keadaan itu (tangkis, menang), bukan mengikuti fase serangan.
+   */
+  _raih(R, w, s = 1) {
+    const B = this.bones, A = s < 1 ? R.ancang : null;
+    const condong = A ? lerp(A.condong ?? 0, R.condong ?? 0, s) : R.condong ?? 0;
+    this.model.getWorldQuaternion(_q3);
+    if (condong) {
+      const ax = _k[1].set(1, 0, 0).applyQuaternion(_q3);
+      for (const [n, k] of [['spine_01', 0.55], ['spine_02', 0.45], ['neck_01', -0.6]]) {
+        if (!B[n]) continue;
+        this._saved.push([B[n].quaternion, B[n].quaternion.clone()]);
+        this._rotWorld(B[n], ax, condong * k * w);
+      }
+      this.model.getWorldQuaternion(_q3);
+    }
+    this.root.getWorldPosition(_k[2]);
+    for (const [x, sisi] of [['r', 'kanan'], ['l', 'kiri']]) {
+      const p = R[sisi], a = A?.[sisi], v = R.lewat?.[sisi];
+      if (!p) continue;
+      for (const n of ['upperarm_', 'lowerarm_']) if (B[n + x]) this._saved.push([B[n + x].quaternion, B[n + x].quaternion.clone()]);
+      const g = (i) => (a ? (v ? (1 - s) * (1 - s) * a[i] + 2 * s * (1 - s) * v[i] + s * s * p[i] : lerp(a[i], p[i], s)) : p[i]);
+      const T = _k[0].set(-g(0), g(1), g(2)).applyQuaternion(_q3).add(_k[2]);
+      this._reach('upperarm_' + x, 'lowerarm_' + x, 'hand_' + x, T, w);
+    }
+  }
+
   /**
    * Kuda-kuda karakter (characters.json → kudaKuda) di atas klip, bobot w: panggul diturunkan `rendah` m, kaki
    * dilebarkan `lebar` m (IK dua tulang paha–betis; telapak tetap di tempat & arahnya), badan condong `condong` rad
-   * dari spine_01, punggung bungkuk `bungkuk` rad (spine_02/03); leher & kepala diputar balik agar tetap menatap lawan.
+   * dari spine_01, punggung bungkuk `bungkuk` rad (spine_02/03); leher & kepala diputar balik agar tetap menatap lawan,
+   * ditambah `kepala` rad (negatif = menengadah; mis. klip diam yang sudah menunduk).
    */
   _stance(w) {
     const st = this.def.stance, B = this.bones;
     if (!st || !(w > 0.001) || !B.pelvis) return;
-    const rendah = (st.rendah ?? 0) * w, lebar = (st.lebar ?? 0) * w, condong = (st.condong ?? 0) * w, bungkuk = (st.bungkuk ?? 0) * w;
-    if (!rendah && !lebar && !condong && !bungkuk) return;
+    const rendah = (st.rendah ?? 0) * w, lebar = (st.lebar ?? 0) * w, condong = (st.condong ?? 0) * w, bungkuk = (st.bungkuk ?? 0) * w, kepala = (st.kepala ?? 0) * w;
+    if (!rendah && !lebar && !condong && !bungkuk && !kepala) return;
     const S = this._st || (this._st = {
       p: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()],
       ax: new THREE.Vector3(), fwd: new THREE.Vector3(), d: new THREE.Vector3(), s: new THREE.Vector3(),
@@ -612,7 +702,7 @@ class GltfRig {
     const turn = (n, a) => { const b = B[n]; if (!b || !a) return; save(b.quaternion); this._rotWorld(b, ax, a); };
     turn('spine_01', condong);
     turn('spine_02', bungkuk * 0.55); turn('spine_03', bungkuk * 0.45);
-    turn('neck_01', -(condong + bungkuk) * 0.55); turn('Head', -(condong + bungkuk) * 0.35);
+    turn('neck_01', -(condong + bungkuk) * 0.55 + kepala * 0.5); turn('Head', -(condong + bungkuk) * 0.35 + kepala * 0.5);
     if (legs) {
       sides.forEach((s, i) => {
         for (const n of ['thigh_', 'calf_', 'foot_']) save(B[n + s].quaternion);
@@ -758,6 +848,7 @@ class GltfRig {
       this.root.updateMatrixWorld(true);
       if (stance) this._stance(1); // kuda-kuda karakter ikut menentukan letak bilah
       if (spec.tendang) this._kick(spec.tendang, progress ?? 1);
+      if (spec.raih) this._raih(spec.raih, progress ?? 1);
       if (spec.arahBilah && this.weaponGroup) this._aim(this.weaponGroup.parent, spec.arahBilah, progress ?? 1);
       this.root.updateMatrixWorld(true);
       // (aksi tidak dihentikan di sini: stop() mengembalikan tulang ke pose ikat sebelum posisinya dibaca)
@@ -780,7 +871,7 @@ class GltfRig {
       const r3 = (x) => +x.toFixed(3);
       for (const [id, m] of Object.entries(this.moves)) {
         if (CHARACTER_MOVES.includes(id)) continue; // jurus/jarak jauh/Pamungkas = ilmu: hitbox dari data, bukan bilah
-        const spec = this._spec('serangan', id);
+        const spec = this._spec('serangan', id, 'strike'); // serangan dua bagian: klip pukulannya
         if (!m.hitbox || !spec || spec._key || spec.dampak == null || !clipLib.has(spec.klip)) continue;
         const o = m.hitbox.offset;
         if (o[2] < 0.3) continue; // serangan area di sekitar badan (mis. Perisai Cadas) tetap dari data

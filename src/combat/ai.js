@@ -48,12 +48,15 @@ export class CpuController {
     // Senjata yang lemah di jarak dekat (Tombak) boleh menyerang dari lebih jauh; Sumpit menembak dari jarak tembaknya.
     const L1 = me.moves.light1, shooter = L1?.type === 'projectile';
     const weak = shooter ? L1.projectile.lemahDekat : L1?.lemahDekat;
-    const cap = shooter ? 7 : weak ? 3.2 : 2.3;
+    const cap = shooter ? 7 : weak ? 3.2 : me.besar ? 3.4 : 2.3; // makhluk besar: lengannya jauh lebih panjang
     const oppR = opp.hurtR ?? HURT_R;
-    const reach = Math.min(cap, reachOf(L1, oppR)), reachH = Math.min(cap, reachOf(me.moves.heavy, oppR));
+    // Makhluk melayang menerjang jauh dengan serangan beratnya (Terjang Api).
+    const reach = Math.min(cap, reachOf(L1, oppR)), reachH = Math.min(me.hover ? 3.3 : cap, reachOf(me.moves.heavy, oppR));
+    const jaga = me.hover && opp.besar; // kecil & rapuh melawan makhluk besar: sambar lalu menjauh, pancing ayunannya
     const near = weak ? weak.jarak + 0.25 : 0; // lebih dekat dari ini: mundur dulu (bila sempat)
-    // Jurus gelombang kejut (type dorong, mis. Tapak Dorong): dilepas dari jarak menengah (cpu.jurusTengah).
-    const J = me.moves.jurus, reachD = J?.dorong ? J.dorong.jari + J.hitbox.radius + oppR : 0;
+    // Jurus gelombang kejut (type dorong, mis. Tapak Dorong) & gelombang tanah (type hentak, mis. Hentak Bumi):
+    // dilepas dari jarak menengah (cpu.jurusTengah).
+    const J = me.moves.jurus, reachD = J?.dorong ? J.dorong.jari + J.hitbox.radius + oppR : J?.hentak ? J.hentak.jari * 0.85 : 0;
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
     const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
@@ -62,7 +65,17 @@ export class CpuController {
       const willBlock = r() < p.block && dist < 4.5;
       const willParry = willBlock && r() < p.parry;
       const delay = Math.max(1, Math.round(p.reaction * (0.7 + r() * 0.6)));
-      this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: opp.ph?.st ?? 10 });
+      const st = opp.ph?.st ?? 10, H = opp.move?.hentak;
+      if (opp.move?.cengkeram && willBlock) {
+        // Cengkeraman makhluk besar menembus tangkisan biasa: Tepis tepat waktu, atau lompat/menjauh.
+        if (willParry) this.reactQueue.push({ at: this.t + Math.max(delay, st - 3 - Math.floor(r() * 4)), kind: 'parry', startup: st });
+        else this.reactQueue.push({ at: this.t + Math.max(delay, st - (me.hover ? 8 : 14)), kind: 'hindar', startup: st });
+      } else if (H && dist < H.jari + 1 && r() < p.block) {
+        // Gelombang tanah: melompat (Lesat bagi makhluk melayang) tepat sebelum gelombang tiba, atau menangkis.
+        const tiba = st + (opp.ph?.ac ?? 0) * Math.min(1, Math.max(0, (dist - H.dari) / (H.jari - H.dari)));
+        if (r() < 0.55) this.reactQueue.push({ at: this.t + Math.max(delay, Math.round(tiba) - (me.hover ? 4 : 13)), kind: 'lompat', startup: st });
+        else this.reactQueue.push({ at: this.t + delay, kind: 'block', startup: Math.round(tiba) });
+      } else this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: st });
     }
     // Serangan jarak jauh lawan: tangkis, atau (anak sumpit yang melesat lurus) bergeser ke samping.
     if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1) {
@@ -71,15 +84,29 @@ export class CpuController {
       else if (opp.move.projectile?.kind === 'dart' && roll < p.block * 0.8 + 0.3 && me.actionable) { this.plan = 'strafe'; this.planT = 24; }
     }
     for (const q of this.reactQueue) {
-      if (q.at === this.t && me.actionable) {
+      // Ayunan makhluk besar lambat: niat menangkis tetap berlaku walau CPU masih terhuyung atau menyelesaikan serangannya.
+      if (q.at === this.t && (me.actionable || (opp.besar && q.kind === 'block'))) {
         if (q.kind === 'block') this.blocking = q.startup + 14;
         else if (q.kind === 'parry') { this.blocking = 16; out.pressed.push('block'); }
+        else if (q.kind === 'lompat') { out.pressed.push('jump'); this.reactQueue = this.reactQueue.filter((x) => x.at >= this.t && x !== q); return out; }
+        else if (q.kind === 'hindar') {
+          // Melompat mundur, melesat ke samping (makhluk melayang), atau mundur dari jangkauan cengkeraman.
+          const lompat = me.hover || r() < 0.6, s = this.strafe;
+          if (me.hover) { out.wx = -tz * s - tx * 0.4; out.wz = tx * s - tz * 0.4; } else { out.wx = -tx; out.wz = -tz; }
+          out.mag = 1;
+          if (lompat) out.pressed.push('jump');
+          this.plan = 'retreat'; this.planT = 16;
+          this.reactQueue = this.reactQueue.filter((x) => x.at >= this.t && x !== q);
+          return out;
+        }
       }
     }
     this.reactQueue = this.reactQueue.filter((q) => q.at >= this.t);
 
     if (this.blocking > 0) {
       this.blocking--;
+      // Pemulihan makhluk besar lama: begitu pukulannya lewat, lepaskan tangkisan untuk membalas.
+      if (opp.besar && opp.state === 'attack' && opp.ph && !opp.grab && opp.stateFrame >= opp.ph.st + opp.ph.ac && r() < p.whiffPunish) this.blocking = 0;
       if (this.blocking === 0 || opp.state === 'parried') this.blocking = 0;
       out.blockHeld = this.blocking > 0;
       if (out.blockHeld && me.state !== 'block' && me.state !== 'blockstun' && !out.pressed.includes('block')) out.pressed.push('block');
@@ -91,6 +118,15 @@ export class CpuController {
       const idx = parseInt(me.moveId.slice(5), 10);
       // Senjata berkombo lebih dari 4 (Kerambit): rantai CPU ikut lebih panjang.
       const len = p.comboLen + Math.max(0, lightIds(me.moves).length - 4);
+      // Makhluk besar tidak tersentak pukulan ringan: begitu ia mengayun, hentikan kombo lalu bertahan (sekali putusan per serangan).
+      if (opp.besar?.tahanRingan && opp.state === 'attack' && opp.ph && opp.stateFrame < opp.ph.st) {
+        const id = opp.buffer.frame - opp.stateFrame;
+        if (this.ayunan?.id !== id) this.ayunan = { id, henti: r() < p.block };
+        if (this.ayunan.henti) {
+          if (!opp.move.cengkeram) this.blocking = Math.max(this.blocking, opp.ph.st + opp.ph.ac - opp.stateFrame + 3);
+          return out;
+        }
+      }
       if (me.hitConfirmed && r() < p.cancel && me.meter >= 100 && idx >= 2) out.pressed.push('jurus');
       else if (idx < len && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
       return out;
@@ -98,6 +134,12 @@ export class CpuController {
     // Ilmu peringan tubuh (lompat ganda & melayang): di udara kadang melompat lagi, melayang, atau meluncur (jurus udara).
     if (me.state === 'air' && me.peringan) return this._udara(me, opp, out, dist, tx, tz, prof);
     this.layang = undefined;
+    // Lesat (makhluk melayang): Serang selagi melesat bila lawan sudah dekat.
+    if (me.state === 'lesat') {
+      out.wx = me.lesat.x; out.wz = me.lesat.z; out.mag = 1;
+      if (dist < 2.1 && me.stateFrame >= 3 && !opp.invulnerable && r() < 0.3 * aggr) out.pressed.push('light');
+      return out;
+    }
     if (!me.actionable) return out;
 
     // Hukum lawan yang terhuyung/meleset.
@@ -116,6 +158,7 @@ export class CpuController {
       const backOff = 0.25 + 0.45 * aggr; // peluang mundur ke jarak senjata saat terlalu dekat
       if (dist < near) this.plan = roll < backOff ? 'retreat' : roll < backOff + 0.2 ? 'strafe' : 'attack';
       else if (shooter && dist <= reach) this.plan = roll < aggr ? 'attack' : roll < aggr + 0.25 ? 'strafe' : 'wait';
+      else if (jaga && dist > reach) this.plan = roll < 0.4 ? 'ranged' : roll < 0.7 ? 'approach' : 'strafe';
       else if (dist > 6) this.plan = roll < rangedP ? 'ranged' : 'approach';
       else if (dist > reach) this.plan = roll < aggr ? 'approach' : roll < aggr + 0.25 ? 'strafe' : 'wait';
       else this.plan = roll < aggr ? 'attack' : roll < aggr + 0.2 ? 'retreat' : 'strafe';
@@ -126,34 +169,41 @@ export class CpuController {
     switch (this.plan) {
       case 'approach':
         out.wx = tx; out.wz = tz; out.mag = dist > 5 ? 1 : 0.7;
-        if (reachD && dist > reach && dist < reachD - 0.3 && me.meter >= J.cost && !opp.invulnerable
+        if (reachD && dist > reach * (J.hentak ? 0.7 : 1) && dist < reachD - 0.3 && me.meter >= J.cost && !opp.invulnerable && (!J.hentak || opp.pos.y < 0.05)
           && r() < 0.06 * (prof.jurusTengah ?? 0)) { out.pressed.push('jurus'); this.planT = 0; break; }
         if (dist < reach - 0.4) { this.plan = 'attack'; }
+        else if (me.hover && dist > reach && dist < reachH && !opp.invulnerable && r() < 0.05 * aggr) { out.pressed.push('heavy'); this.planT = 0; break; } // Terjang Api dari jauh
         if (r() < p.jump * (prof.lompat ?? 1)) out.pressed.push('jump');
         break;
       case 'strafe':
         out.wx = -tz * this.strafe + tx * 0.2; out.wz = tx * this.strafe + tz * 0.2; out.mag = 0.6;
+        if (me.hover && r() < 0.03 * (prof.lompat ?? 1)) out.pressed.push('jump'); // Lesat ke samping
         break;
       case 'retreat':
         out.wx = -tx; out.wz = -tz; out.mag = 0.6;
+        if (me.hover && dist < 2.4 && r() < (jaga ? 0.3 : 0.08) * (prof.lompat ?? 1)) out.pressed.push('jump'); // Lesat menjauh
         if (near && dist > near + 0.6) this.planT = 0; // sudah di jarak senjata: rencana baru
         break;
       case 'ranged':
         if ((prof.jurusJauh ?? 0) > 0 && me.meter >= 100 && r() < prof.jurusJauh) { out.pressed.push('jurus'); this.planT = 0; }
         else if (me.cooldowns.ranged <= 0) { out.wx = -tx; out.wz = -tz; out.mag = 0.6; out.pressed.push('jurus'); this.planT = 0; }
+        else if (jaga && dist < 5) { out.wx = -tz * this.strafe; out.wz = tx * this.strafe; out.mag = 0.7; }
         else { out.wx = tx; out.wz = tz; out.mag = 1; }
         break;
       case 'attack':
         if (dist > reach) { out.wx = tx; out.wz = tz; out.mag = 0.8; break; }
         {
-          const roll = r();
-          if (roll < 0.62) out.pressed.push('light');
+          const roll = r(), cengkeram = me.moves.heavy?.cengkeram;
+          // Mencengkeram lawan yang bertahan; melawan makhluk ber-super armor lebih sering memukul berat (menyentaknya).
+          if (cengkeram && opp.isBlocking && dist < reachH && r() < 0.65) out.pressed.push('heavy');
+          else if (opp.besar?.tahanRingan && dist < reachH && r() < 0.45) out.pressed.push('heavy');
+          else if (roll < 0.62) out.pressed.push('light');
           else if (roll < 0.85) out.pressed.push(dist < reachH ? 'heavy' : 'light');
           else if (me.meter >= 100 && ((prof.jurusDekat ?? 1) >= 1 || r() < prof.jurusDekat)) out.pressed.push('jurus');
           else out.pressed.push('light');
         }
         this.planT = 20 + Math.floor(r() * 20);
-        this.plan = 'wait';
+        this.plan = jaga ? 'retreat' : 'wait';
         break;
       default: break;
     }

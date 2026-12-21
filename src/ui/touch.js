@@ -80,6 +80,8 @@ export class TouchControls {
     tm.x = nx * s; tm.y = ny * s;
   }
 
+  /** Tulisan tombol mengikuti petarung pemain: makhluk melayang tidak melompat, tombolnya menjadi Lesat. */
+  setFighter(def) { this.btns.jump.textContent = def.melayang ? 'Lesat' : 'Lompat'; }
   setUltimateReady(ready) { this.btns.ultimate.classList.toggle('ready', ready); }
   show(v) { this.el.style.display = v ? '' : 'none'; if (v) this._restJoy(); }
 }

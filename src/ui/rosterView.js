@@ -10,7 +10,9 @@ import { Fighter } from '../combat/fighter.js';
 
 // Warna tampilan uji (bukan gaya permainan): kertas terang & tinta siluet (bukan #000000, CLAUDE.md §2).
 const KERTAS = 0xe9e3d5, TINTA = 0x1d1916, LATAR_WARNA = 0x8f9aa6;
-const JARAK = 1.55; // jarak antarkarakter (m)
+const JARAK = 1.55; // ruang tiap karakter (m); makhluk besar: dikali ukurannya
+const TINGGI = 2.25; // tinggi bingkai (m) untuk pendekar; makhluk besar: 1,95 m × ukurannya
+const BINGKAI = 3.6; // sisi bingkai pengukuran siluet (m): x ±1,8, y −0,1 … 3,5
 const SUDUT = { depan: 0, '¾': -Math.PI / 4, samping: -Math.PI / 2 };
 
 export class RosterView {
@@ -33,15 +35,19 @@ export class RosterView {
     this.fog = g.scene.fog; g.scene.fog = null;
     this.ink = new THREE.MeshBasicMaterial({ color: TINTA, fog: false });
     // Karakter berjajar menghadap kamera (+Z), senjata bawaan.
+    const ruang = ROSTER.map((d) => JARAK * Math.max(1, d.ukuran * 0.95));
+    this.lebar = ruang.reduce((a, b) => a + b, 0);
+    let kiri = -this.lebar / 2;
     this.items = ROSTER.map((def, i) => {
       const f = new Fighter(g, i % 2, def, PALETTES[def.paletteKey], {});
       const rig = createRig(def, f.palette, { weapon: f.weapon, variant: f.weaponVariant });
       f.rig = rig;
-      const x = (i - (ROSTER.length - 1) / 2) * JARAK;
+      const x = kiri + ruang[i] / 2;
+      kiri += ruang[i];
       f.reset(x, 0, 0);
       rig.root.position.copy(f.pos);
       g.scene.add(rig.root);
-      return { def, f, rig, x };
+      return { def, f, rig, x, ruang: ruang[i], tinggi: Math.max(TINGGI, 1.95 * def.ukuran) };
     });
     this.cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
     this._ui();
@@ -91,11 +97,11 @@ export class RosterView {
     const c = this.cam, w = innerWidth, h = innerHeight;
     c.aspect = w / h;
     const focus = this.items.find((it) => it.def.id === this.fokus);
-    const span = focus ? JARAK : ROSTER.length * JARAK + 0.4, tall = 2.25, cx = focus ? focus.x : 0;
+    const span = focus ? focus.ruang : this.lebar + 0.4, tall = focus ? focus.tinggi : Math.max(...this.items.map((it) => it.tinggi)), cx = focus ? focus.x : 0;
     const vf = THREE.MathUtils.degToRad(c.fov);
     const dist = Math.max(tall / 2 / Math.tan(vf / 2), span / 2 / (Math.tan(vf / 2) * c.aspect)) + (focus ? 0.6 : 2);
-    c.position.set(cx, 1.0, dist);
-    c.lookAt(cx, 0.95, 0);
+    c.position.set(cx, tall * 0.444, dist);
+    c.lookAt(cx, tall * 0.422, 0);
     c.updateProjectionMatrix();
     // Nama di bawah kaki tiap karakter.
     if (this.showNames) {
@@ -125,11 +131,11 @@ export class RosterView {
    * Ukur siluet: tiap karakter digambar sendiri (pose diam, tampak depan & samping) ke target kecil, lalu dihitung
    * tinggi/lebar (m) dan tumpang-tindih (IoU) siluet tiap pasangan — makin kecil makin mudah dibedakan.
    */
-  ukur(size = 160) {
+  ukur(size = 240) {
     const g = this.game, r = g.renderer;
     const rt = new THREE.WebGLRenderTarget(size, size);
     const buf = new Uint8Array(size * size * 4);
-    const cam = new THREE.OrthographicCamera(-1.2, 1.2, 2.3, -0.1, 0.1, 50);
+    const cam = new THREE.OrthographicCamera(-BINGKAI / 2, BINGKAI / 2, BINGKAI - 0.1, -0.1, 0.1, 50);
     const prev = { bg: g.scene.background, ov: g.scene.overrideMaterial };
     g.scene.background = new THREE.Color(0xffffff);
     g.scene.overrideMaterial = this.ink;
@@ -142,7 +148,7 @@ export class RosterView {
         it.rig.root.position.set(0, 0, 0);
         it.rig.root.rotation.y = SUDUT[view];
         it.rig.root.updateMatrixWorld(true);
-        cam.position.set(0, 0, 10); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); // bingkai y −0,1…2,3 m
+        cam.position.set(0, 0, 10); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); // bingkai y −0,1…3,5 m
         r.setRenderTarget(rt);
         r.render(g.scene, cam);
         r.readRenderTargetPixels(rt, 0, 0, size, size, buf);
@@ -155,7 +161,7 @@ export class RosterView {
           }
         }
         masks[`${it.def.id}|${view}`] = m;
-        const px = 2.4 / size;
+        const px = BINGKAI / size;
         const k = (out.karakter[it.def.id] ||= {});
         k[view] = { tinggi: +((maxY - minY + 1) * px).toFixed(2), lebar: +((maxX - minX + 1) * px).toFixed(2), luas: m.reduce((a, b) => a + b, 0) };
       }

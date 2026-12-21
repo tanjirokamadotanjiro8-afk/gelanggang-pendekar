@@ -30,11 +30,32 @@ export const getDefaultWeapon = (id) => DEFAULTS[id] || DEFAULTS[WEAPON_IDS[0]];
 export const listWeapons = () => WEAPON_IDS.map((id) => live[id]);
 export const isWeapon = (id) => !!live[id];
 
-/** Senjata bawaan karakter (characters.json → senjataBawaan). */
+/** Senjata bawaan karakter (characters.json → senjataBawaan); makhluk tidak memakai senjata (null). */
 export function defaultWeaponFor(charId) {
-  const id = chars.karakter.find((c) => c.id === charId)?.senjataBawaan;
+  const c = chars.karakter.find((x) => x.id === charId), id = c?.senjataBawaan;
+  if (c?.jenis === 'makhluk') return null;
   return id && live[id] ? id : WEAPON_IDS[0];
 }
+
+const alami = new Map();
+/**
+ * Pengganti data senjata untuk makhluk (serangan bawaan tubuh, bukan senjata): tanpa id, nama, model, dan properti
+ * khusus — hanya kelas pose/klip, bunyi, dan warna jejak yang dibaca kode bersama. Pendekar: null.
+ */
+export function naturalWeapon(def) {
+  if (!def?.alami) return null;
+  let w = alami.get(def.id);
+  if (!w) {
+    alami.set(def.id, w = {
+      id: null, nama: '', kelas: def.alami.kelas, bunyi: def.alami.bunyi, warnaJejak: 'ilmu',
+      jangkauan: 0, kecepatan: 1, kerusakan: 1, khusus: null, model: null,
+    });
+  }
+  return w;
+}
+
+/** Data senjata yang dipakai rig/petarung: makhluk → serangan bawaan; selain itu senjata `w` atau senjata bawaan. */
+export const weaponOf = (def, w = null) => naturalWeapon(def) || w || getWeapon(defaultWeaponFor(def.id));
 
 export function randomWeapon(rnd = Math.random) {
   return WEAPON_IDS[Math.min(WEAPON_IDS.length - 1, Math.floor(rnd() * WEAPON_IDS.length))];
@@ -52,6 +73,7 @@ export function randomVariant(id, rnd = Math.random) {
 
 /** Nama tampilan: "Keris Luk 7", "Golok". */
 export function weaponLabel(id, variantId) {
+  if (!id) return ''; // makhluk: tanpa senjata
   const w = getWeapon(id), v = variantOf(id, variantId);
   return v && v.luk ? `${w.nama} ${v.nama}` : w.nama;
 }
@@ -133,12 +155,19 @@ export function weaponMoves(id) {
 /** Serangan milik karakter (tidak bergantung senjata). */
 export const CHARACTER_MOVES = ['jurus', 'ranged', 'ultimate'];
 
+/** Serangan bawaan makhluk (characters.json → serangan): dipakai apa adanya, tanpa pengali senjata. */
+function naturalMoves(def) {
+  const out = clone(def.alami.serangan);
+  for (const m of Object.values(out)) { m.kecepatan = 1; m.senjata = null; m.bunyi ??= def.alami.bunyi; }
+  return out;
+}
+
 /**
- * Serangan efektif petarung: ringan & berat dari senjata (kecepatan dikali tempo serangan karakter,
- * characters.json → statistik.tempo), jurus/jarak jauh/Pamungkas dari data karakter.
+ * Serangan efektif petarung: ringan & berat dari senjata — atau serangan bawaan makhluk — (kecepatan dikali tempo
+ * serangan karakter, characters.json → statistik.tempo), jurus/jarak jauh/Pamungkas dari data karakter.
  */
 export function movesFor(def, weaponId) {
-  const own = def.moves || {}, out = weaponMoves(weaponId);
+  const own = def.moves || {}, out = def.alami ? naturalMoves(def) : weaponMoves(weaponId);
   const tempo = def.stats?.tempo ?? 1;
   if (tempo !== 1) for (const m of Object.values(out)) m.kecepatan = Math.round(m.kecepatan * tempo * 1000) / 1000;
   for (const id of CHARACTER_MOVES) if (own[id]) out[id] = own[id];

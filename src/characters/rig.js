@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { smoothNormalGeometry, outlineMat, makeToon } from '../fx/toon.js';
 import { createWeaponModel } from './weaponModels.js';
 import { buildPoseSet } from './weaponPoses.js';
-import { getWeapon, defaultWeaponFor } from '../combat/weapons.js';
+import { weaponOf } from '../combat/weapons.js';
 import { paletteColor } from './palette.js';
 import { placeholderHair, buildPlaceholderPakaian, applyPlaceholderScale } from './pakaian.js';
 
@@ -38,12 +38,12 @@ export class ProceduralRig {
   /**
    * @param {object} def definisi karakter (poses, anims jurus/jarak jauh/Pamungkas, look: warna badan, rambut, pakaian, skala)
    * @param {object} palette palet (mungkin varian cermin)
-   * @param {{weapon?:object, variant?:string}} opts senjata dari weapons.json (bawaan karakter bila kosong)
+   * @param {{weapon?:object, variant?:string}} opts senjata dari weapons.json (bawaan karakter bila kosong; makhluk: tanpa senjata)
    */
   constructor(def, palette, opts = {}) {
     this.def = def;
     this.palette = palette;
-    this.weapon = opts.weapon || getWeapon(defaultWeaponFor(def.id));
+    this.weapon = weaponOf(def, opts.weapon);
     this.weaponVariant = opts.variant ?? null;
     // Pose serangan ringan & berat menurut kelas senjata; pose lain milik karakter.
     this.poseSet = buildPoseSet(def, this.weapon.kelas);
@@ -138,7 +138,7 @@ export class ProceduralRig {
 
     // Bayangan cakram (blob) — murah untuk HP.
     const blob = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 20),
+      new THREE.CircleGeometry(blobRadius(this.def), 20),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, fog: false })
     );
     blob.rotation.x = -Math.PI / 2;
@@ -151,12 +151,14 @@ export class ProceduralRig {
   /** Model senjata di tangan placeholder: tangan dari akhiran `tulang` (_l kiri, _r kanan), soket `peganganPlaceholder`. */
   _mountWeapon() {
     const w = this.weapon;
+    if (!w.model) { mountFists(this, this.j.handR, this.j.handL, [0, -0.13, 0]); return; }
     const hand = /_l$/.test(w.tulang || '') ? this.j.handL : this.j.handR;
     mountWeapon(this, hand, w.peganganPlaceholder, w.kiri ? { parent: this.j.handL, socket: w.kiri.peganganPlaceholder } : null);
   }
 
-  /** Ganti senjata (layar/Panel Setel): model lama dilepas, pose kelas baru dipakai. */
+  /** Ganti senjata (layar/Panel Setel): model lama dilepas, pose kelas baru dipakai. Makhluk: tidak berlaku. */
   setWeapon(weapon, variant = this.weaponVariant) {
+    if (this.def.alami) return;
     unmountWeapon(this);
     this.weapon = weapon;
     this.weaponVariant = variant;
@@ -183,8 +185,9 @@ export class ProceduralRig {
       if (!jn) continue;
       if (r) jn.rotation.set(r[0], r[1], r[2]); else jn.rotation.set(0, 0, 0);
     }
-    this.body.position.y = p.y ?? 0;
-    this.body.position.z = p.z ?? 0;
+    const u = this.def.ukuran ?? 1; // makhluk besar: geseran badan ikut membesar
+    this.body.position.y = (p.y ?? 0) * u;
+    this.body.position.z = (p.z ?? 0) * u;
     this.body.rotation.x = p.lean ?? 0;
     this.body.rotation.y = p.twist ?? 0;
     this.body.rotation.z = p.roll ?? 0;
@@ -209,6 +212,22 @@ export class ProceduralRig {
   }
 
   worldPos(obj, target) { return obj.getWorldPosition(target); }
+}
+
+/** Jari-jari bayangan cakram (m): mengikuti lebar badan (hurtbox 0,42 m → 0,55 m). */
+export const blobRadius = (def) => 0.55 * (def.stats?.hurtR ?? 0.42) / 0.42;
+
+/**
+ * Makhluk tanpa senjata: penanda kepalan kanan & kiri (weaponBase = pergelangan, weaponTip = depan kepalan, `tip` di
+ * ruang lokal tangan) untuk jejak pukulan dan kalibrasi hitbox. Tidak ada model yang dipasang.
+ */
+export function mountFists(rig, handR, handL, tip) {
+  const mark = (parent, p, name) => { const o = new THREE.Object3D(); o.name = name; o.position.set(...p); parent.add(o); return o; };
+  rig.weaponGroup = rig.weaponGroupL = null;
+  rig.weaponMaterials = [];
+  rig.weaponBase = mark(handR, [0, 0, 0], 'weaponBase'); rig.weaponTip = mark(handR, tip, 'weaponTip');
+  rig.weaponBaseL = mark(handL, [0, 0, 0], 'weaponBaseKiri'); rig.weaponTipL = mark(handL, tip, 'weaponTipKiri');
+  rig.weaponTris = 0;
 }
 
 /**
