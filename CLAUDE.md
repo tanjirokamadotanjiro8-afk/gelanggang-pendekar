@@ -59,6 +59,7 @@ Aturan tambahan:
 - Bila fps turun: kurangi efek dulu (partikel → jejak → daun → pixel ratio). **Jangan** mengorbankan respons kontrol: logika selalu berjalan dengan langkah tetap 60 Hz dan input buffer (bawaan 6 frame, `bufferFrame` di `rasa-pukulan.json`).
 - Hit-stop dan gerak lambat dihitung dalam waktu nyata (ms) di `Game.frame()`, bukan dengan melewatkan langkah logika.
 - Partikel memakai instancing; tidak ada mesin fisika berat.
+- Benda yang baru muncul di tengah jurus atau Pamungkas (mis. manusia api, batang pohon, bongkah) dibuat dan digambar sekali di awal laga (`siapkanMakhluk` → `game.gambarSekali`); cincin kejut & proyektil dipakai ulang, bukan dibuat dan dibuang. Shader yang dirakit di tengah laga terasa sebagai sentakan di HP.
 
 ## 5. Struktur kode
 
@@ -95,7 +96,7 @@ Aturan tambahan:
 | Manusia api (Geni Sungsang) | seluruh kerangka diputar terbalik; lengan (IK `upperarm`–`lowerarm`, telapak di tanah), kaki, punggung, dan `Head` dipose oleh kode; kobaran menempel di tulang; lidah api keluar dari `Head` |
 | Hitbox & jejak tendangan | `ball_leaf_r` (ujung kaki kanan) dan `calf_r`; kaki diangkat kode lewat `thigh_r` + `calf_r` |
 | Lemparan / panah / gelombang ilmu | `lemparDari` per karakter di config: `hand_r` (Raka, Damar, Buto Alas), `hand_l` (Sekar, Bara, Nyi Kabut, Ratri); anak sumpit lepas dari mulut tabung (`depan` m di depan badan, setinggi `height`) |
-| Skala tulang (`skalaTulang` × `proporsi`) | seluruh model (tinggi), `spine_02` (badan; `neck_01` dikembalikan), `clavicle_l/r` (bahu), `upperarm_l/r` (lengan), `lowerarm_l/r` (lenganBawah), `hand_l/r` (telapak), `Head` (kepala), `thigh_l/r` (kaki); senjata diberi skala balik |
+| Skala tulang (`skalaTulang` × `proporsi`) | seluruh model (tinggi), `spine_02` (badan; `neck_01` dikembalikan), `clavicle_l/r` (bahu), `upperarm_l/r` (lengan), `lowerarm_l/r` (lenganBawah: lengan bawah & tangan), `Head` (kepala), `thigh_l/r` (kaki), `foot_l/r` (telapak: telapak kaki); senjata diberi skala balik |
 | Kuda-kuda (`kudaKuda`, setelah mixer) | `pelvis` (turun), `thigh_l/r` + `calf_l/r` (IK kaki melebar, telapak tetap), `spine_01` (condong), `spine_02/03` (bungkuk), `neck_01` + `Head` (tetap menatap lawan; `kepala` = tengadah tambahan) |
 | Pakaian prosedural (`pakaian.js`, daftar `pakaian` di `characters.json`) | SkinnedMesh pada kerangka badan yang sama, diukur dari bentuk badan: kain jarik / sarung / celana pangsi = `pelvis`–`thigh`–`calf`; kebaya = bagian bawah kebaya (peplum, terbuka di depan) berbobot `pelvis`/`spine_01`/`thigh_l/r` + list tepi & dada (badan & lengan kebaya diwarnai lewat `warnaBadan`); rompi menyalin bobot kulit badan; sabuk = `pelvis`/`spine_01`; selendang = bahu (`clavicle`) → pinggang; gelang = `lowerarm_l/r`; iket, blangkon, sanggul, kuncir, rambut kasar, bintang = `Head`; kepang = ruas atas `Head`, ruas bawah `spine_03` (menjuntai di punggung); liontin = `spine_03`; pelindung & kubah bahu = `upperarm_l/r` |
 | Bagian tubuh makhluk (`pakaianMakhluk.js`, juga lewat daftar `pakaian`) | perut = `pelvis`/`spine_01`/`spine_02`; wajah (alis, hidung, rahang), mata melotot, taring, rambut gimbal = `Head`; lumut = bahu, punggung, lengan, paha; gelang akar = `lowerarm_l/r` atau `calf_l/r`; ikat akar = `pelvis`/`spine_01`; kain kulit kayu = `pelvis`–`thigh_l/r` |
