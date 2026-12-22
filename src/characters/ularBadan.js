@@ -288,11 +288,16 @@ function mahkota(rk, W) {
 /** Gelang-gelang emas di badan (jarak dari sendi kepala, m). */
 const GELANG = [1.42, 2.34, 3.26, 4.14, 4.9];
 
-/**
- * Menyusun badan. P = palet (kunci kode). Mengembalikan { grup, tulang[], bahan[], kerangka }; `tulang[0…RUAS]` tulang
- * punggung (datar: semua anak grup, diletakkan ularRig di ruang petarung), lalu TULANG.* anak sendi kepala.
- */
-export function buatBadanUlar(P) {
+// Geometri badan per palet: disusun sekali lalu dipakai ulang di laga berikutnya (menyusunnya terasa sebagai jeda di HP).
+const tersusun = new Map();
+// Bahan yang sedang tidak dipakai: disimpan, bukan dibuang, agar shader-nya tidak dirakit lagi di laga berikutnya.
+const bahanBebas = [];
+
+/** { geo: [sisik, polos], tepi: garis tepi gabungan, segitiga } untuk palet P. */
+function geometriBadan(P) {
+  const kunci = [P.primary, P.secondary, P.accent, P.skin, P.hair, P.weapon, P.glow].join();
+  let hasil = tersusun.get(kunci);
+  if (hasil) return hasil;
   const warna = (h) => new THREE.Color(h);
   const W = { utama: warna(P.primary), kedua: warna(P.secondary), aksen: warna(P.accent), kulit: warna(P.skin), rambut: warna(P.hair), senjata: warna(P.weapon), ilmu: warna(P.glow) };
   const sisik = new Rakit(), polos = new Rakit();
@@ -300,7 +305,22 @@ export function buatBadanUlar(P) {
   siripPunggung(polos, W, pelat, [...GELANG, 0.51]);
   for (const s of GELANG) gelang(polos, W, s - 0.042, s + 0.042, { tebal: 0.024, permata: 0.028 });
   kalung(polos, W); ujungEkor(polos, W); kepala(polos, W); mahkota(polos, W);
+  const geo = [sisik.geometri(), polos.geometri()];
+  // Satu garis tepi untuk seluruh badan (gabungan kedua geometri, normal dihaluskan).
+  const semua = new Rakit(), n0 = sisik.p.length / 3;
+  for (const k of ['p', 'n', 'uv', 'c', 'si', 'sw']) semua[k] = sisik[k].concat(polos[k]);
+  semua.i = sisik.i.concat(polos.i.map((v) => v + n0));
+  hasil = { geo, tepi: smoothNormalGeometry(semua.geometri()), segitiga: semua.i.length / 3 };
+  tersusun.set(kunci, hasil);
+  return hasil;
+}
 
+/**
+ * Menyusun badan. P = palet (kunci kode). Mengembalikan { grup, tulang[], bahan[], kerangka }; `tulang[0…RUAS]` tulang
+ * punggung (datar: semua anak grup, diletakkan ularRig di ruang petarung), lalu TULANG.* anak sendi kepala.
+ */
+export function buatBadanUlar(P) {
+  const { geo, tepi, segitiga } = geometriBadan(P);
   const grup = new THREE.Group(); grup.name = 'badanUlar';
   const tulang = [];
   const sendi = (nama, induk, x, y, z) => { const b = new THREE.Bone(); b.name = nama; b.position.set(x, y, z); induk.add(b); tulang.push(b); return b; };
@@ -309,16 +329,11 @@ export function buatBadanUlar(P) {
   sendi('rahang', H, 0, -0.05, 0.02); sendi('mata', H, 0, 0.078, 0.2); sendi('lidah', H, 0, -0.022, 0.24); sendi('siripKi', H, 0.158, 0.02, 0); sendi('siripKa', H, -0.158, 0.02, 0);
   grup.updateMatrixWorld(true);
   const kerangka = new THREE.Skeleton(tulang), ikat = new THREE.Matrix4();
-  const bahan = [makeToon({ vertexColors: true, map: teksturSisik(), fog: false }, { rim: true }), makeToon({ vertexColors: true, fog: false }, { rim: true })];
-  const geo = [sisik.geometri(), polos.geometri()];
+  const bahan = bahanBebas.pop() || [makeToon({ vertexColors: true, map: teksturSisik(), fog: false }, { rim: true }), makeToon({ vertexColors: true, fog: false }, { rim: true })];
   const pasang = (g, m, nama) => { const o = new THREE.SkinnedMesh(g, m); o.name = nama; o.frustumCulled = false; o.bind(kerangka, ikat); grup.add(o); return o; };
   geo.forEach((g, i) => pasang(g, bahan[i], i ? 'polos' : 'sisik'));
-  // Satu garis tepi untuk seluruh badan (gabungan kedua geometri, normal dihaluskan).
-  const semua = new Rakit(), n0 = sisik.p.length / 3;
-  for (const k of ['p', 'n', 'uv', 'c', 'si', 'sw']) semua[k] = sisik[k].concat(polos[k]);
-  semua.i = sisik.i.concat(polos.i.map((v) => v + n0));
-  const g3 = semua.geometri(), tepi = smoothNormalGeometry(g3);
-  g3.dispose();
   pasang(tepi, outlineMat(1, false), 'outline').raycast = () => {};
-  return { grup, tulang, kerangka, bahan, segitiga: semua.i.length / 3, buang() { for (const g of [...geo, tepi]) g.dispose(); for (const m of bahan) m.dispose(); kerangka.dispose(); } };
+  // buang() hanya melepas buffer GPU; isi geometri dan bahannya disimpan untuk laga berikutnya.
+  const buang = () => { for (const g of [...geo, tepi]) g.dispose(); for (const m of bahan) m.emissive.setRGB(0, 0, 0); bahanBebas.push(bahan); kerangka.dispose(); };
+  return { grup, tulang, kerangka, bahan, segitiga, buang };
 }

@@ -79,6 +79,22 @@ const campur = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t);
 /** Menggeser leher ke kanan (m, penuh di kepala, nol di pangkal). */
 const geserKanan = (A, x) => A.map((v, i) => (i % 3 === 0 ? v + x * Math.pow(1 - i / 18, 1.4) : v));
 
+// Bahan bayangan badan yang sedang tidak dipakai (disimpan agar shader-nya tidak dirakit lagi di laga berikutnya).
+const bayanganBebas = [];
+/** Bayangan pita badan: titik-titiknya diratakan ke lantai dan memudar saat badan terangkat. userData.uLantai = tinggi lantai. */
+function bahanBayangan() {
+  const m = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const uLantai = m.userData.uLantai = { value: 0 };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLantai = uLantai;
+    sh.vertexShader = 'uniform float uLantai;\nattribute float gelap;\nvarying float vGelap;\n' + sh.vertexShader.replace('#include <skinning_vertex>',
+      '#include <skinning_vertex>\n  vGelap = gelap * (1.0 - 0.94 * smoothstep(0.3, 0.75, transformed.y - uLantai));\n  transformed.y = uLantai + 0.022;');
+    sh.fragmentShader = 'varying float vGelap;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= vGelap;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'bayangan-ular';
+  return m;
+}
+
 export class UlarRig {
   constructor(def, palette) {
     this.def = def; this.palette = palette;
@@ -125,15 +141,8 @@ export class UlarRig {
     const geo = this.geoBayang = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('gelap', new THREE.Float32BufferAttribute(al, 1));
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); geo.setIndex(idx);
-    const m = this.bahanBayang = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, fog: false, side: THREE.DoubleSide });
-    this.uLantai = { value: 0 };
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uLantai = this.uLantai;
-      sh.vertexShader = 'uniform float uLantai;\nattribute float gelap;\nvarying float vGelap;\n' + sh.vertexShader.replace('#include <skinning_vertex>',
-        '#include <skinning_vertex>\n  vGelap = gelap * (1.0 - 0.94 * smoothstep(0.3, 0.75, transformed.y - uLantai));\n  transformed.y = uLantai + 0.022;');
-      sh.fragmentShader = 'varying float vGelap;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= vGelap;\n#include <opaque_fragment>');
-    };
-    m.customProgramCacheKey = () => 'bayangan-ular';
+    const m = this.bahanBayang = bayanganBebas.pop() || bahanBayangan();
+    this.uLantai = m.userData.uLantai;
     const pita = new THREE.SkinnedMesh(geo, m); pita.frustumCulled = false; pita.renderOrder = 1; pita.bind(this.badan.kerangka, new THREE.Matrix4());
     this.cakram = new THREE.Mesh(new THREE.CircleGeometry(0.62, 22), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false, fog: false }));
     this.cakram.rotation.x = -PI / 2; this.cakram.position.y = 0.02; this.cakram.renderOrder = 1;
@@ -438,5 +447,5 @@ export class UlarRig {
     this.cakram.position.x = this.lokal[6].x * 0.5; this.cakram.position.z = this.lokal[6].z * 0.5;
   }
 
-  dispose() { this.badan.buang(); this.geoBayang.dispose(); this.bahanBayang.dispose(); this.cakram.geometry.dispose(); this.cakram.material.dispose(); }
+  dispose() { this.badan.buang(); this.geoBayang.dispose(); bayanganBebas.push(this.bahanBayang); this.cakram.geometry.dispose(); this.cakram.material.dispose(); }
 }
