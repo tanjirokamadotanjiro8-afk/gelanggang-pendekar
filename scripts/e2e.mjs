@@ -7,7 +7,9 @@
 //   roster    ?roster=siluet: siluet tiap pasangan karakter harus cukup berbeda; palet = tabel CLAUDE.md §2
 //   mekanik   rasa pukulan (hit-stop, reaksi, buffer, cancel) & properti tiap senjata
 //   pendekar  jurus, ilmu, Pamungkas tiap petarung; mekanik khas tiap pendekar; tabel statistik dicetak
-//   makhluk   aturan makhluk (CLAUDE.md §8): tab Makhluk, teks info, super armor, cengkeraman, Hentak Bumi, Lesat, wujud api
+//   makhluk   aturan makhluk (CLAUDE.md §8): tab Makhluk, teks info, super armor, cengkeraman, Hentak Bumi, Lesat, wujud api,
+//             sapuan ekor & lilitan Naga Tirta, terkaman, hujan kerikil & perubahan ukuran Genderuwo
+//   tantangan mode Jalur Tantangan: kunci makhluk, ?buka=semua, lima duel berurutan makin sulit, kemajuan di localStorage
 //   panel     Panel Setel & Salin Nilai
 //   laga      satu ronde CPU vs CPU (senjata acak) sampai selesai
 // Setiap bagian gagal bila ada galat konsol. Uji menunggu kejadian sebenarnya (__tunggu, __gambar), bukan lama waktu tetap;
@@ -32,17 +34,18 @@ const WLIST = WEAPONS.senjata.flatMap((w) => (w.model?.varian?.length ? w.model.
   proj: Object.values(WEAPONS.kelas[w.kelas].serangan).filter((x) => x.type === 'projectile').length,
 })));
 // Roster dari data (CLAUDE.md §5). Siluet dua karakter dianggap terlalu mirip bila tumpang-tindihnya (IoU) ≥ batas ini.
+const KOMBO = JSON.parse(readFileSync('src/combat/data/common.json', 'utf8')).combo; // peredaman kerusakan kombo
 const CHARS = JSON.parse(readFileSync('src/combat/data/characters.json', 'utf8')).karakter;
 const SILUET_MAKS = 0.7;
 
 if (!process.env.SKIP_BUILD) execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, VITE_BASE: './' } });
 
-const SEMUA = ['layar', 'model', 'senjata', 'roster', 'mekanik', 'pendekar', 'makhluk', 'panel', 'laga'];
+const SEMUA = ['layar', 'model', 'senjata', 'roster', 'mekanik', 'pendekar', 'makhluk', 'tantangan', 'panel', 'laga'];
 const BAGIAN = (process.env.BAGIAN || '').split(',').filter(Boolean);
 if (BAGIAN.some((b) => !SEMUA.includes(b))) { console.error(`BAGIAN tidak dikenal; pilih dari: ${SEMUA.join(', ')}`); process.exit(2); }
 if (!BAGIAN.length) {
   // Tiap bagian di proses (dan Chrome) sendiri; yang paling lama lebih dulu. Keluaran dicetak utuh per bagian.
-  const antre = ['pendekar', 'model', 'makhluk', 'mekanik', 'laga', 'senjata', 'roster', 'layar', 'panel'], hasil = {}, t0 = Date.now();
+  const antre = ['tantangan', 'layar', 'model', 'senjata', 'makhluk', 'laga', 'pendekar', 'panel', 'mekanik', 'roster'], hasil = {}, t0 = Date.now();
   const pekerja = async () => {
     for (let b; (b = antre.shift());) {
       const t = Date.now();
@@ -181,9 +184,9 @@ try {
       };
     });
     console.log('  model:', JSON.stringify(r));
-    // Makhluk yang tidak berbentuk manusia (Banaspati) memakai rig prosedural sendiri, bukan rig Quaternius (CLAUDE.md §6, §8).
-    const wujud = (c, humanoid) => (c.bentuk === 'bolaApi' ? 'prosedural' : humanoid);
-    ok(CHARS.every((c) => r.karakter[c.id] === wujud(c, 'model')) && r.model[0] && r.model[1], `model semua karakter (Quaternius) termuat: ${CHARS.map((c) => `${c.id}${c.bentuk === 'bolaApi' ? ' (prosedural)' : ''}`).join(', ')}`);
+    // Makhluk yang tidak berbentuk manusia (Banaspati, Naga Tirta) memakai rig prosedural sendiri, bukan rig Quaternius (CLAUDE.md §6, §8).
+    const prosedural = (c) => (c.bentuk || 'humanoid') !== 'humanoid', wujud = (c, humanoid) => (prosedural(c) ? 'prosedural' : humanoid);
+    ok(CHARS.every((c) => r.karakter[c.id] === wujud(c, 'model')) && r.model[0] && r.model[1], `model semua karakter (Quaternius) termuat: ${CHARS.map((c) => `${c.id}${prosedural(c) ? ' (prosedural)' : ''}`).join(', ')}`);
     ok(r.kurang.length === 0 && r.klip >= 20, `semua klip yang dipetakan tersedia (${r.klip} klip)`);
     ok(r.tongkat === 'hand_r' && r.busur === 'hand_l', 'tongkat di tulang hand_r, busur di tulang hand_l');
     ok(['light1', 'light2', 'light3', 'light4', 'heavy', 'air'].every((k) => r.hitbox.includes(k) && r.hitbox2.includes(k)), 'hitbox serangan jarak dekat dari posisi tulang');
@@ -328,7 +331,7 @@ try {
     if (SHOTS) await pr.screenshot({ path: `${OUT}/roster-siluet.png` });
     const R = await pr.evaluate(() => {
       const v = window.__roster;
-      return { ids: v.items.map((it) => it.def.id), model: v.items.map((it) => !!(it.rig.isModel || it.rig.isApi)), ...v.ukur() };
+      return { ids: v.items.map((it) => it.def.id), model: v.items.map((it) => !!(it.rig.isModel || it.rig.isApi || it.rig.isUlar)), ...v.ukur() };
     });
     console.log('  siluet (tinggi × lebar, m)      depan        samping');
     for (const id of R.ids) {
@@ -757,17 +760,21 @@ try {
   // Makhluk cerita rakyat (CLAUDE.md §8).
   if (ada('makhluk')) {
     const MK = CHARS.filter((c) => c.jenis === 'makhluk'), PD = CHARS.filter((c) => c.jenis === 'pendekar'), cari = (id) => CHARS.find((c) => c.id === id);
-    const buto = cari('buto'), bana = cari('banaspati');
+    const buto = cari('buto'), bana = cari('banaspati'), naga = cari('naga'), usil = cari('genderuwo');
     // Teks info disepakati bersama pengguna: gambaran umum cerita rakyat saja, tanpa klaim gaib/ritual.
     ok(buto.info === 'Terinspirasi buto, raksasa dalam cerita rakyat Jawa seperti Buto Ijo dalam kisah Timun Mas.'
-      && bana.info === 'Terinspirasi banaspati, makhluk halus berwujud api dalam cerita rakyat Jawa, yang dikisahkan muncul sebagai bola api atau manusia api.', 'teks info Buto Alas & Banaspati sesuai naskah');
+      && bana.info === 'Terinspirasi banaspati, makhluk halus berwujud api dalam cerita rakyat Jawa, yang dikisahkan muncul sebagai bola api atau manusia api.'
+      && naga.info === 'Terinspirasi naga Jawa, ular raksasa bermahkota yang kerap dipahat di gerbang dan tangga sebagai penjaga.'
+      && usil.info === 'Terinspirasi genderuwo, makhluk halus dalam cerita rakyat Jawa yang digambarkan tinggi besar dan berbulu lebat.', 'teks info keempat makhluk sesuai naskah');
     ok(MK.every((c) => !c.senjataBawaan && c.serangan?.light1 && c.serangan.heavy && c.info), `makhluk tanpa senjata, serangan bawaan sendiri: ${MK.map((c) => c.nama).join(', ')}`);
     const badan = (c) => c.statistik.badan ?? { jari: 0.42, tinggi: 1.5 };
     ok(PD.every((c) => badan(buto).jari > badan(c).jari && badan(buto).tinggi > badan(c).tinggi && badan(bana).jari < badan(c).jari && bana.statistik.nyawa < c.statistik.nyawa),
       `hurtbox Buto Alas (${badan(buto).jari} × ${badan(buto).tinggi} m) lebih besar, Banaspati (${badan(bana).jari} × ${(badan(bana).tinggi - badan(bana).bawah).toFixed(2)} m) lebih kecil & nyawanya (${bana.statistik.nyawa}) terendah`);
 
-    // Tab Makhluk: Lawan CPU → tab Makhluk → pilih makhluk → lawan → arena (tanpa Pilih Senjata) → laga.
-    const pu = await openPage('');
+    // Tab Makhluk (semua terbuka lewat ?buka=semua): Lawan CPU → tab Makhluk → pilih makhluk → lawan → arena (tanpa Pilih
+    // Senjata) → laga. Makhluk melayang dipilih terakhir: tombol Lompat-nya menjadi Lesat.
+    const urut = [...MK.filter((c) => !c.melayang), ...MK.filter((c) => c.melayang)];
+    const pu = await openPage('?buka=semua');
     await pu.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
     const alur = await pu.evaluate(async (namaMk) => {
       const btn = (t) => [...document.querySelectorAll('.screen .btn')].find((x) => x.textContent.trim() === t);
@@ -785,10 +792,10 @@ try {
       await window.__gambar();
       const g = window.__game;
       return { pendekar, out, tombol, mode: g.mode, id: g.f1.def.id, w: g.f1.weaponId, lompat: document.querySelector('.touch [data-a="jump"], .touch .jump')?.textContent ?? [...document.querySelectorAll('.touch *')].map((x) => x.textContent.trim()).find((x) => x === 'Lesat') };
-    }, MK.map((c) => c.nama));
+    }, urut.map((c) => c.nama));
     console.log('  alur:', JSON.stringify(alur));
-    ok(alur.pendekar.join() === PD.map((c) => c.nama).join() && alur.out.every((x, i) => x.daftar.join() === MK.map((c) => c.nama).join() && x.info === MK[i].info && x.muat), 'tab Pendekar & Makhluk: isi kartu dan teks info benar, semua kartu muat di layar mendatar');
-    ok(alur.tombol && alur.mode === 'fight' && alur.id === MK.at(-1).id && alur.w === null && /Lesat/.test(alur.lompat || ''), `${MK.at(-1).nama} langsung ke arena tanpa Pilih Senjata; tombol Lompat menjadi Lesat`);
+    ok(alur.pendekar.join() === PD.map((c) => c.nama).join() && alur.out.every((x, i) => x.daftar.join() === MK.map((c) => c.nama).join() && x.info === urut[i].info && x.muat), 'tab Pendekar & Makhluk: isi kartu dan teks info benar, semua kartu muat di layar mendatar');
+    ok(alur.tombol && alur.mode === 'fight' && alur.id === urut.at(-1).id && alur.w === null && /Lesat/.test(alur.lompat || ''), `${urut.at(-1).nama} langsung ke arena tanpa Pilih Senjata; tombol Lompat menjadi Lesat`);
     await pu.close();
 
     const pk = await openPage('');
@@ -797,7 +804,7 @@ try {
       const g = window.__game, R = {}, ev = [], V = g.camera.cam.position.constructor;
       g.frame = () => {}; // langkah logika & gambar dipanggil langsung
       const kosong = () => ({ wx: 0, wz: 0, mag: 0, pressed: [], blockHeld: false, jumpHeld: false });
-      for (const k of ['hit', 'block', 'parry', 'grab', 'banting', 'jump', 'bolaLepas']) g.on(k, (e) => ev.push({ k, p: (e.att || e.f) === g.f1 ? 1 : 2, r: e.reaction, dmg: e.dmg, tumbang: !!e.tumbang, id: (e.att || e.f)?.moveId }));
+      for (const k of ['hit', 'block', 'parry', 'grab', 'banting', 'lontar', 'jump', 'bolaLepas']) g.on(k, (e) => ev.push({ k, p: (e.att || e.f) === g.f1 ? 1 : 2, r: e.reaction, dmg: e.dmg, tumbang: !!e.tumbang, id: (e.att || e.f)?.moveId }));
       const mulai = (p1, p2) => { g.startMatch({ p1, p2, mode: 'training', diff: 'mudah' }); g.cpu1 = null; g.cpu2 = null; };
       const susun = (d, tunggu = 20) => {
         if (g.ultimate) g.ultimate = null;
@@ -858,6 +865,24 @@ try {
           kena: kena(1).length };
       };
       R.semburan = { kejar: semburan(), lurus: semburan(0) };
+      // --- Naga Tirta: Sapuan Ekor rendah (dilompati, ditangkis), Lilitan Naga (melilit → meremas → melontarkan) ---
+      mulai('naga', 'raka');
+      const jumlah = () => kena(1).reduce((a, h) => a + h.dmg, 0);
+      const ekor = (in2) => { susun(1.9); const s = jalan(90, sekali('heavy'), in2); return { kena: kena(1).length, st: s[1] }; };
+      R.ekor = { berdiri: ekor(), lompat: ekor((i) => ({ pressed: i === 13 ? ['jump'] : [] })), tangkis: ekor(() => ({ blockHeld: true })) };
+      const SJ = g.f1.moves.jurus.startup, lilit = (in2) => { susun(1.8); const s = jalan(170, sekali('jurus'), in2); return { lontar: ev.some((e) => e.k === 'lontar'), tepis: ev.some((e) => e.k === 'parry'), kena: kena(1).length, dmg: jumlah(), st: s[1] }; };
+      R.lilit = {
+        berdiri: lilit(), tangkis: lilit(() => ({ blockHeld: true })),
+        tepis: lilit((i) => ({ pressed: i === SJ - 1 ? ['block'] : [], blockHeld: i >= SJ - 1 && i < 40 })),
+        lompat: lilit((i) => ({ pressed: i === 10 ? ['jump'] : [], wx: 1, mag: i > 8 ? 1 : 0 })),
+      };
+      // --- Genderuwo: super armor, Terkaman dari jauh (disisihi), hujan kerikil (dihindari dengan berpindah tempat) ---
+      mulai('raka', 'genderuwo'); susun(1.6); jalan(60, (i) => ({ pressed: i % 6 === 0 && i < 50 ? ['light'] : [] })); R.bulu = kena(1).map((h) => h.r);
+      mulai('genderuwo', 'raka');
+      const terkam = (in2) => { susun(4.6); const x = g.f1.pos.x; let y1 = 0; jalan(110, sekali('heavy'), in2, () => { y1 = Math.max(y1, g.f1.pos.y); }); return { kena: kena(1).length, maju: +(g.f1.pos.x - x).toFixed(2), naik: +y1.toFixed(2) }; };
+      R.terkam = { diam: terkam(), jalan: terkam((i) => ({ wz: 1, mag: i > 8 ? 0.6 : 0 })), lari: terkam((i) => ({ wz: 1, mag: i > 8 ? 1 : 0, run: true })) };
+      const kerikil = (in2) => { susun(7); jalan(170, sekali('jurus'), in2); return { kena: kena(1).length, dmg: jumlah() }; };
+      R.kerikil = { diam: kerikil(), jalan: kerikil((i) => ({ wz: 1, mag: i > 24 ? 0.6 : 0 })), tangkis: kerikil(() => ({ blockHeld: true })) };
       // --- adegan Pamungkas: manusia api terbalik; batang pohon; bersih kembali, juga bila laga diulang di tengah adegan ---
       const anak = () => { let n = 0; g.scene.traverse(() => n++); return n; };
       const adegan = (p1, sampai) => {
@@ -873,14 +898,17 @@ try {
             if (m.lidah.mesh.visible && G.lidah > 0.95) { g.f2.pos.clone(); A.lidah = +Q.copy(G.ujung).setY(0).distanceTo(P.copy(g.f2.pos).setY(0)).toFixed(2); }
           }
           if (g.ultimate?.batang) A.batang = true;
+          const sk = g.f1.rig.root.scale.x; A.skala = [Math.min(A.skala?.[0] ?? 1, sk), Math.max(A.skala?.[1] ?? 1, sk)].map((x) => +x.toFixed(2));
+          if (g.f1.rig.lintasan) A.lintasan = true; // badan ular dipimpin adegan
         }
         if (sampai) { g.startMatch({ p1, p2: 'raka', mode: 'training', diff: 'mudah' }); g.cpu2 = null; susun(5); }
         for (let i = 0; i < 90; i++) { g.step(); gambar(); }
         const r = g.f1.rig;
-        Object.assign(A, { frame: f, kena: kena(1).length, sesudah: anak(), bersih: !g.ultimate && !r.geni && !r.ekstra && (!r.isApi || (r.kepala.visible && !r.manusia?.grp.parent)) });
+        Object.assign(A, { frame: f, kena: kena(1).length, sesudah: anak(), bersih: !g.ultimate && !r.geni && !r.ekstra && !r.lintasan && r.root.visible && r.root.scale.x === 1 && g.f1.pos.y === 0 && (!r.isApi || (r.kepala.visible && !r.manusia?.grp.parent)) });
         return A;
       };
       R.geni = adegan('banaspati'); R.geniPutus = adegan('banaspati', 130); R.amuk = adegan('buto'); R.amukPutus = adegan('buto', 120);
+      R.gerbang = adegan('naga'); R.gerbangPutus = adegan('naga', 170); R.tumbuh = adegan('genderuwo'); R.tumbuhPutus = adegan('genderuwo', 172);
       return R;
     });
     console.log('  makhluk:', JSON.stringify(K));
@@ -901,8 +929,156 @@ try {
     const M = K.geni.manusia;
     ok(M && M.dariModel && M.kaki > M.kepala + 0.8 && M.tangan < 0.4 && !M.bola && K.geni.langkah >= 3 && K.geni.lidah < 0.4,
       `Geni Sungsang: manusia api terbalik (kaki ${M?.kaki} m, kepala ${M?.kepala} m, tangan ${M?.tangan} m) melangkah ${K.geni.langkah}× dengan tangan, lidah api mencapai lawan`);
-    ok([K.geni, K.geniPutus, K.amuk, K.amukPutus].every((a) => a.bersih && a.sesudah <= a.sebelum + 40) && K.amuk.batang && K.geni.kena === 5, `adegan makhluk bersih setelah selesai & bila laga diulang di tengah adegan (Amuk Alas: batang pohon muncul lalu hilang)`);
+    ok(K.ekor.berdiri.kena === 1 && /launch|knockdown/.test(K.ekor.berdiri.st) && K.ekor.lompat.kena === 0 && K.ekor.tangkis.kena === 0, 'Naga Tirta: Sapuan Ekor menjatuhkan lawan; bisa dilompati dan ditangkis');
+    const Lt = K.lilit, C = naga.jurus.cengkeram, utuh = [...Array(C.remas.kali).fill(C.remas.damage), C.damage].reduce((a, d, i) => a + Math.round(d * Math.max(KOMBO.minScale, 1 - i * KOMBO.scalingPerHit)), 0);
+    ok(Lt.berdiri.lontar && Lt.berdiri.kena === C.remas.kali + 1 && Lt.berdiri.dmg === utuh && /held/.test(Lt.berdiri.st) && Lt.tangkis.lontar && !Lt.tepis.lontar && Lt.tepis.tepis && !Lt.lompat.lontar,
+      `Lilitan Naga: ${C.remas.kali} remasan + lontaran (${Lt.berdiri.dmg}) menembus tangkisan; digagalkan oleh Tepis dan lompatan`);
+    ok(K.bulu.length >= 3 && K.bulu.every((r) => r === 'tahan'), `Genderuwo: super armor (${K.bulu.length} serangan ringan tidak menyentaknya)`);
+    ok(K.terkam.diam.kena === 1 && K.terkam.diam.maju > 2 && K.terkam.diam.naik > 0.4 && K.terkam.jalan.kena === 1 && K.terkam.lari.kena === 0, `Terkaman: melompat ${K.terkam.diam.maju} m (setinggi ${K.terkam.diam.naik} m) dan kena; lolos dengan berlari ke samping, tidak dengan berjalan`);
+    const Kr = K.kerikil, nk = usil.jurus.projectile.count;
+    ok(Kr.diam.kena >= 4 && Kr.jalan.kena <= 2 && Kr.tangkis.kena === 0, `Lempar Kerikil: ${Kr.diam.kena} dari ${nk} kerikil kena lawan yang diam (${Kr.diam.dmg}); ${Kr.jalan.kena} bila ia berpindah tempat; bisa ditangkis`);
+    ok(K.gerbang.lintasan && K.gerbang.kena === naga.pamungkas.waves + 1, `Penjaga Gerbang: badan ular melingkar lalu menukik, ${K.gerbang.kena} pukulan`);
+    ok(K.tumbuh.skala[0] < 0.6 && K.tumbuh.skala[1] > 1.5 && K.tumbuh.kena === usil.pamungkas.pokes + 2, `Tumbuh Sekejap: ukuran badan ×${K.tumbuh.skala[0]} lalu ×${K.tumbuh.skala[1]}, kembali ke semula; ${K.tumbuh.kena} pukulan`);
+    const adegan = [K.geni, K.geniPutus, K.amuk, K.amukPutus, K.gerbang, K.gerbangPutus, K.tumbuh, K.tumbuhPutus];
+    ok(adegan.every((a) => a.bersih && a.sesudah <= a.sebelum + 40) && K.amuk.batang && K.geni.kena === 5, `adegan makhluk bersih setelah selesai & bila laga diulang di tengah adegan (Amuk Alas: batang pohon muncul lalu hilang)`);
     await pk.close();
+  }
+
+  // Mode Jalur Tantangan: makhluk terkunci sampai dikalahkan, lima duel berurutan yang makin sulit, kemajuan tersimpan.
+  if (ada('tantangan')) {
+    const MK = CHARS.filter((c) => c.jenis === 'makhluk').map((c) => c.id), DUEL = JSON.parse(readFileSync('src/combat/data/tantangan.json', 'utf8')).duel;
+    ok(DUEL.map((d) => d.jenis).join() === 'pendekar,pendekar,makhluk,pendekar,makhluk' && DUEL.at(-1).peran === 'Bos' && DUEL.every((d, i) => i === 0 || d.tingkat > DUEL[i - 1].tingkat),
+      `susunan: 3 pendekar, makhluk di duel ke-3, bos makhluk di duel ke-5; tingkat CPU naik terus (${DUEL.map((d) => d.tingkat).join(' → ')})`);
+    // Alat di halaman: tekan tombol, baca tab Makhluk, baca kartu jalur, selesaikan duel (nyawa salah satu dihabiskan).
+    const siap = async (page) => {
+      await page.waitForFunction(() => window.__game && document.querySelector('.title-logo'), { timeout: 30000 });
+      await page.evaluate(() => {
+        const g = window.__game, semua = (sel) => [...document.querySelectorAll(sel)];
+        const T = window.__T = {
+          btn: (t) => semua('.screen .btn').find((x) => x.textContent.trim() === t),
+          tekan: (...t) => t.every((x) => { const b = T.btn(x); b?.click(); return !!b; }),
+          simpan: () => JSON.parse(localStorage.getItem('gp.tantangan')),
+          tab: () => { g.showSelect('vs'); document.querySelector('.tabs [data-tab="makhluk"]').click(); return semua('.cards .card').map((k) => [k.dataset.id, k.classList.contains('locked')]); },
+          jalur: () => semua('.jcard').map((k) => ({ id: k.dataset.id, st: k.className.match(/menang|kini|nanti/)[0], tingkat: k.querySelectorAll('.tingkat .on').length })),
+          judul: () => document.querySelector('.screen h2')?.textContent,
+          muat: () => semua('.screen > *, .screen .btn, .screen .card').map((e) => e.getBoundingClientRect()).every((r) => !r.width || (r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1)),
+          akhiri: (menang) => { g.wins[menang ? 0 : 1] = 1; (menang ? g.f2 : g.f1).hp = 0; g.roundState = 'fight'; g.koPending = true; for (let i = 0; i < 2000 && !g.result; i++) g.step(); },
+          duel: () => ({ mode: g.mode, p1: g.f1.def.id, w1: g.f1.weaponId, p2: g.f2.def.id, w2: g.f2.weaponId, cpu: g.cpu2.p, ronde: g.roundsToWin, spanduk: document.querySelector('.banner').textContent }),
+        };
+      });
+    };
+    const buka = async (query) => { const page = await openPage(query); await page.setViewport({ width: 800, height: 360 }); await siap(page); return page; };
+    const pj = await buka('');
+    const A = await pj.evaluate(async () => {
+      const T = window.__T, R = { judulMuat: T.muat() };
+      // tab Makhluk: semuanya terkunci; kartu terkunci hanya menampilkan keterangan, pilihan tidak berubah
+      R.tab = T.tab(); const k = document.querySelector('.card[data-id="genderuwo"]'); k.click();
+      R.intip = { info: document.querySelector('.info').textContent, sel: !!document.querySelector('.card.sel') }; T.tekan('Lanjut', 'Pilih Senjata'); R.senjata = T.judul();
+      // Jalur Tantangan → petarung → senjata → jalur
+      window.__game.showTitle(); R.alur = T.tekan('Jalur Tantangan'); R.pilihMuat = T.muat();
+      R.tanpaLawan = T.tekan('Pilih Senjata'); document.querySelector('.wcard[data-id="golok"]').click(); R.lihat = T.tekan('Lihat Jalur');
+      R.jalur = T.jalur(); R.jalurMuat = T.muat(); R.simpan = T.simpan();
+      return R;
+    });
+    console.log('  jalur:', JSON.stringify(A.jalur), JSON.stringify(A.simpan));
+    ok(A.judulMuat && A.pilihMuat && A.jalurMuat, 'layar judul, pilih petarung, dan jalur muat di HP mendatar 800×360');
+    ok(A.tab.map((x) => x[0]).join() === MK.join() && A.tab.every((x) => x[1]) && /Terkunci/.test(A.intip.info) && /Jalur Tantangan/.test(A.intip.info) && !A.intip.sel && /Raka Wisesa/.test(A.senjata),
+      `tab Makhluk: ${A.tab.length} makhluk terkunci; mengetuknya hanya menampilkan cara membukanya`);
+    const sah = (j, aku) => j.length === 5 && new Set([aku, ...j.map((x) => x.id)]).size === 6 && j.every((x, i) => CHARS.find((c) => c.id === x.id).jenis === DUEL[i].jenis && x.tingkat === i + 1);
+    ok(A.alur && A.tanpaLawan && A.lihat && sah(A.jalur, 'raka') && A.jalur.map((x) => x.st).join() === 'kini,nanti,nanti,nanti,nanti', 'Jalur Tantangan → Pilih Senjata → Lihat Jalur: lima lawan berbeda sesuai susunan');
+    ok(A.simpan.jalur.id === 'raka' && A.simpan.jalur.s === 'golok' && A.simpan.jalur.duel === 0 && A.simpan.jalur.lawan.map((l) => l.id).join() === A.jalur.map((x) => x.id).join() && !A.simpan.terbuka.length, 'jalur tersimpan di localStorage');
+    const B = await pj.evaluate(async () => {
+      const T = window.__T, g = window.__game, R = { duel: [] };
+      // duel 1 dimainkan sungguhan (CPU lawan CPU) sampai selesai, apa pun hasilnya; lalu kalah, lalu menang sampai duel 3
+      T.tekan('Mulai Duel 1'); R.duel.push(T.duel()); g.cpu1 = new g.cpu2.constructor('sulit', 0.31);
+      for (let i = 0; i < 60 * 400 && !g.result; i++) g.step();
+      R.nyata = { hasil: g.result, judul: T.judul(), duel: T.simpan().jalur.duel };
+      if (R.nyata.duel === 0) { T.tekan('Ulangi Duel 1'); T.akhiri(true); }
+      T.tekan('Mulai Duel 2'); R.duel.push(T.duel()); T.akhiri(false);
+      R.kalah = { judul: T.judul(), duel: T.simpan().jalur.duel, jalur: T.jalur(), ulang: !!T.btn('Ulangi Duel 2') };
+      T.tekan('Ulangi Duel 2'); R.ulang = T.duel(); T.akhiri(true); R.belum = T.simpan().terbuka;
+      T.tekan('Mulai Duel 3'); R.duel.push(T.duel()); T.akhiri(true);
+      R.tiga = { judul: T.judul(), baru: document.querySelector('.jbaru')?.textContent, simpan: T.simpan(), jalur: T.jalur(), muat: T.muat() };
+      return R;
+    });
+    console.log('  duel:', JSON.stringify(B));
+    ok(B.nyata.hasil && B.nyata.hasil.wins.includes(2) && B.nyata.duel === (B.nyata.hasil.winner === 0 ? 1 : 0), `duel dimainkan sampai selesai (${B.nyata.hasil?.wins.join(' – ')}) dan hasilnya dicatat`);
+    ok(B.duel[0].mode === 'fight' && B.duel[0].p1 === 'raka' && B.duel[0].w1 === 'golok' && B.duel.every((d, i) => d.p2 === A.jalur[i].id && d.w2 === A.simpan.jalur.lawan[i].s && d.ronde === 2) && /Duel 1/.test(B.duel[0].spanduk), 'tiap duel memakai lawan, senjata, dan nomor duel dari jalur');
+    ok(B.kalah.judul === 'Kalah' && B.kalah.duel === 1 && B.kalah.ulang && B.ulang.p2 === B.duel[1].p2 && B.ulang.w2 === B.duel[1].w2, 'kalah: duel yang sama bisa diulang, kemajuan tidak hilang');
+    ok(!B.belum.length && B.tiga.simpan.terbuka.join() === A.jalur[2].id && /Makhluk terbuka/.test(B.tiga.baru) && B.tiga.simpan.jalur.duel === 3 && B.tiga.muat && B.tiga.jalur.map((x) => x.st).join() === 'menang,menang,menang,kini,nanti',
+      `makhluk duel ke-3 (${A.jalur[2].id}) terbuka setelah dikalahkan`);
+    // halaman dimuat ulang: kemajuan tetap ada
+    await pj.reload({ waitUntil: 'load' }); await siap(pj);
+    const C = await pj.evaluate(async () => {
+      const T = window.__T, R = {}; R.tab = T.tab().filter((x) => !x[1]).map((x) => x[0]);
+      window.__game.showTitle(); T.tekan('Jalur Tantangan'); R.lanjut = !!T.btn('Mulai Duel 4'); R.jalur = T.jalur(); R.duel = [];
+      for (const n of [4, 5]) { T.tekan(`Mulai Duel ${n}`); R.duel.push(T.duel()); T.akhiri(true); }
+      R.tamat = { judul: T.judul(), simpan: T.simpan(), jalur: T.jalur() };
+      // jalur kedua dengan makhluk yang sudah terbuka: tanpa Pilih Senjata, lawan makhluknya yang masih terkunci
+      T.tekan('Jalur Baru'); document.querySelector('.tabs [data-tab="makhluk"]').click(); document.querySelector(`.card[data-id="${R.tab[0]}"]`).click(); T.tekan('Lihat Jalur'); R.kedua = T.jalur();
+      for (let n = 1; n <= 5; n++) { T.tekan(`Mulai Duel ${n}`); T.akhiri(true); }
+      R.akhir = T.simpan(); R.semua = T.tab();
+      // jalur baru berkali-kali: lawan benar-benar diacak
+      R.acak = []; for (let i = 0; i < 40; i++) { window.__game.showSelect('tantangan'); document.querySelector('.tabs [data-tab="pendekar"]').click(); document.querySelector('.card[data-id="sekar"]').click(); T.tekan('Pilih Senjata', 'Lihat Jalur'); R.acak.push(T.jalur().map((x) => x.id)); }
+      return R;
+    });
+    console.log('  lanjutan:', JSON.stringify({ ...C, acak: C.acak.slice(0, 3), duel: C.duel.map((d) => d.cpu) }));
+    ok(C.tab.join() === A.jalur[2].id && C.lanjut && C.jalur.map((x) => x.id).join() === A.jalur.map((x) => x.id).join(), 'setelah halaman dimuat ulang: makhluk tetap terbuka, jalur dilanjutkan dari duel 4');
+    const cpu = [...B.duel, ...C.duel].map((d) => d.cpu), naik = (k, arah = 1) => cpu.every((p, i) => i === 0 || (p[k] - cpu[i - 1][k]) * arah >= 0) && (cpu[4][k] - cpu[0][k]) * arah > 0;
+    ok(['block', 'parry', 'aggression', 'comboLen', 'cancel', 'ranged', 'ult', 'whiffPunish'].every((k) => naik(k)) && naik('reaction', -1) && new Set(cpu.map((p) => p.reaction)).size === 5,
+      `CPU makin sulit tiap duel: waktu reaksi ${cpu.map((p) => p.reaction).join(' → ')} frame, menangkis ${cpu.map((p) => Math.round(p.block * 100)).join(' → ')}%`);
+    ok(/Selesai/.test(C.tamat.judul) && C.tamat.simpan.tamat === 1 && C.tamat.simpan.jalur === null && C.tamat.simpan.terbuka.join() === [A.jalur[2].id, A.jalur[4].id].join() && C.tamat.jalur.every((x) => x.st === 'menang'), 'jalur selesai setelah bos dikalahkan: dua makhluk terbuka');
+    const sisa = MK.filter((id) => !C.tamat.simpan.terbuka.includes(id));
+    ok(sah(C.kedua, C.tab[0]) && sisa.every((id) => C.kedua.some((x) => x.id === id)) && C.akhir.tamat === 2 && C.akhir.terbuka.length === MK.length && C.semua.every((x) => !x[1]), 'jalur berikutnya mendahulukan makhluk yang masih terkunci; setelah dua jalur semuanya terbuka');
+    const nyawa = (id) => CHARS.find((c) => c.id === id).statistik.nyawa;
+    ok(C.acak.every((j) => new Set(['sekar', ...j]).size === 6 && nyawa(j[4]) > nyawa(j[2])) && new Set(C.acak.flat()).size === CHARS.length - 1 && new Set(C.acak.map((j) => j.join())).size > 20, 'lawan diacak: semua petarung lain muncul, tidak ada yang berulang, bos selalu makhluk bernyawa lebih besar');
+    await pj.close();
+
+    // ?buka=semua: semua makhluk terbuka untuk uji, tanpa menulis kemajuan.
+    const ps = await buka('?buka=semua');
+    const D = await ps.evaluate(() => { localStorage.removeItem('gp.tantangan'); const t = window.__T.tab(); document.querySelector('.card[data-id="naga"]').click(); return { t, sel: document.querySelector('.card.sel')?.dataset.id, simpan: localStorage.getItem('gp.tantangan') }; });
+    ok(D.t.every((x) => !x[1]) && D.sel === 'naga' && D.simpan === null, '?buka=semua membuka semua makhluk tanpa mengubah kemajuan');
+    // Tab Pendekar / Makhluk harus selalu bisa ditekan: tidak tertutup bilah alat di pojok kanan atas.
+    const tutup = [];
+    for (const [width, height] of [[640, 360], [800, 360]]) {
+      await ps.setViewport({ width, height });
+      tutup.push(...await ps.evaluate((nama) => {
+        const T = window.__T, x = [], kotak = (sel) => [...document.querySelectorAll(sel)].map((e) => ({ t: e.textContent.trim(), r: e.getBoundingClientRect() }));
+        const tumpuk = (a, b) => Math.min(a.right - b.left, b.right - a.left, a.bottom - b.top, b.bottom - a.top) > 1; // kedua kotak berpotongan lebih dari 1 px
+        const periksa = (l) => {
+          for (const b of kotak('.tabs button')) for (const a of kotak('.toolbar button')) if (tumpuk(a.r, b.r)) x.push(`${nama} ${l}: ${b.t} tertutup ${a.t}`);
+          if (!T.muat()) x.push(`${nama} ${l}: tidak muat`);
+        };
+        window.__game.showSelect('vs'); periksa('petarung'); T.tekan('Lanjut'); periksa('lawan'); window.__game.showSelect('tantangan'); periksa('jalur');
+        return x;
+      }, `${width}×${height}`));
+    }
+    ok(!tutup.length, `tab Pendekar & Makhluk tidak tertutup bilah alat di 640×360 dan 800×360 ${tutup.join(', ')}`);
+    await ps.close();
+
+    // Penyimpanan rusak atau diblokir: mode tetap jalan.
+    const rusak = async (isi, tolak) => {
+      const page = await halaman();
+      page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+      await page.evaluateOnNewDocument((isi, tolak) => {
+        try { if (isi !== null) localStorage.setItem('gp.tantangan', isi); else localStorage.removeItem('gp.tantangan'); } catch { /* halaman kosong */ }
+        if (!tolak) return;
+        for (const k of ['getItem', 'setItem']) { const asli = Storage.prototype[k]; Storage.prototype[k] = function (n, ...x) { if (n === 'gp.tantangan') throw new DOMException('penyimpanan ditolak', 'QuotaExceededError'); return asli.call(this, n, ...x); }; }
+      }, isi, tolak);
+      await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' }); await siap(page);
+      const r = await page.evaluate(() => {
+        const T = window.__T, R = { awal: T.tab().filter((x) => !x[1]).map((x) => x[0]) };
+        window.__game.showTitle(); T.tekan('Jalur Tantangan'); R.pilih = !!T.btn('Pilih Senjata'); T.tekan('Pilih Senjata', 'Lihat Jalur');
+        for (let n = 1; n <= 3; n++) { T.tekan(`Mulai Duel ${n}`); T.akhiri(true); }
+        R.ket = document.querySelector('.hint')?.textContent; R.lanjut = !!T.btn('Mulai Duel 4'); R.akhir = T.tab().filter((x) => !x[1]).length;
+        return R;
+      });
+      await page.close(); return r;
+    };
+    const E = { tolak: await rusak(null, true), teks: await rusak('{rusak', false), isi: await rusak('{"v":1,"terbuka":["buto","raka","xx"],"tamat":"x","jalur":{"id":"raka","lawan":[{"id":"xx"}],"duel":9}}', false) };
+    console.log('  penyimpanan:', JSON.stringify(E));
+    ok(E.tolak.lanjut && E.tolak.akhir === 1 && /menolak penyimpanan/.test(E.tolak.ket) && !E.tolak.awal.length, 'localStorage ditolak: mode tetap jalan, kemajuan berlaku selama halaman terbuka, pemain diberi tahu');
+    ok(E.teks.pilih && !E.teks.awal.length && E.teks.lanjut && E.isi.pilih && E.isi.awal.join() === 'buto' && E.isi.lanjut, 'isi simpanan yang rusak diabaikan, bagian yang sah tetap dipakai');
   }
 
   if (ada('panel')) {

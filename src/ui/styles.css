@@ -32,6 +32,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1020; col
 .title-logo p { margin: 6px 0 0; font-size: clamp(13px, 2.4vw, 18px); color: #ffe6c0; text-shadow: 0 2px 0 var(--ink); letter-spacing: 4px; text-transform: uppercase; }
 .menu-col { display: flex; flex-direction: column; gap: 10px; min-width: 260px; }
 .menu-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.btn.kecil { font-size: 13px; }
+/* Judul di HP mendatar (layar pendek): tombol dua kolom, di bawah bilah alat. */
+@media (max-height: 430px) {
+  .screen.judul { gap: 9px; padding-top: 40px; padding-bottom: 8px; }
+  .screen.judul h1 { font-size: min(8vw, 14vh); }
+  .screen.judul .menu-col { display: grid; grid-template-columns: 1fr 1fr; width: min(520px, 100%); }
+  .screen.judul .btn { font-size: 16px; padding: 8px 10px; }
+  .screen.judul .btn.kecil { grid-column: 1 / -1; justify-self: center; font-size: 13px; padding: 6px 22px; }
+}
 .hint { font-size: 13px; opacity: .85; text-align: center; text-shadow: 0 1px 0 var(--ink); }
 h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); text-transform: uppercase; font-style: italic; }
 
@@ -41,25 +50,57 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 .card.sel { outline: 4px solid var(--gold); transform: translateY(-4px); }
 .card.sel2 { outline: 4px dashed #9fd8ff; }
 .card.locked { filter: grayscale(.8) brightness(.6); cursor: not-allowed; }
+.card.intip { outline: 3px solid var(--paper); filter: grayscale(.5) brightness(.75); } /* kartu terkunci yang sedang dilihat */
+.gembok { width: .8em; height: .95em; margin-right: 4px; vertical-align: -.08em; }
 .card .nm { font-weight: 900; font-size: 16px; text-shadow: 0 2px 0 var(--ink); }
 .card .sc { font-size: 11px; opacity: .9; }
 .card .el { font-size: 12px; margin-top: 4px; }
 .card .lock { position: absolute; top: 6px; right: 8px; font-size: 11px; background: var(--ink); padding: 2px 6px; border-radius: 6px; }
-.card .tag { position: absolute; top: -10px; left: 8px; font-size: 11px; font-weight: 900; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 0 6px; border-radius: 6px; }
+.card .lock.atas { top: -11px; font-weight: 800; } /* di tepi atas kartu agar tidak menutupi nama */
+.card .tag { position: absolute; top: -10px; left: 8px; white-space: nowrap; font-size: 11px; font-weight: 900; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); padding: 0 6px; border-radius: 6px; }
 /* Pilih petarung: judul + tab Pendekar / Makhluk dalam satu baris. */
 .csel-head { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
 .csel-head .tabs button { padding: 6px 14px; font-size: 14px; }
 .info .asal-info { color: #ffe6c0; }
 /* Pilih Pendekar: lebar kartu mengikuti jumlah pendekar (--n) agar semuanya muat satu baris di HP mendatar. */
-.screen.csel .card { width: clamp(96px, calc((100vw - 32px - var(--safe-l) - var(--safe-r)) / var(--n, 4) - 10px), 170px); }
+.screen.csel .card { width: clamp(84px, calc((100vw - 32px - var(--safe-l) - var(--safe-r)) / var(--n, 4) - 10px), 170px); }
+.screen.csel > .seg { flex: 0 0 auto; }
 @media (max-height: 430px) {
-  .screen.csel { gap: 10px; }
+  .screen.csel { gap: 9px; padding-top: 8px; padding-bottom: 8px; }
   .screen.csel h2.screen-title { font-size: 21px; }
   .csel-head .tabs button { padding: 4px 12px; font-size: 13px; }
   .screen.csel .card { padding: 8px; }
   .screen.csel .card .nm { font-size: 14px; }
   .screen.csel .card .el { font-size: 11px; }
   .screen.csel .btn { font-size: 15px; padding: 6px 16px; }
+}
+@media (max-height: 330px), (max-height: 430px) and (max-width: 799px) { .screen.csel .card .sc { display: none; } } /* layar sangat pendek/sempit: nama perguruan disembunyikan */
+@media (max-height: 430px) and (max-width: 859px) { /* judul & tab muat di antara panel FPS dan bilah alat */
+  .screen.csel h2.screen-title { font-size: 19px; }
+  .csel-head { gap: 8px; }
+}
+@media (max-height: 430px) and (max-width: 799px) { /* sempit: tab di bawah judul, agar tidak tertutup bilah alat di pojok kanan atas */
+  .csel-head { flex-direction: column; gap: 3px; }
+  .screen.csel { gap: 6px; }
+}
+/* ---------- Jalur Tantangan ---------- */
+.jteks { font-size: 14px; text-align: center; text-shadow: 0 1px 0 var(--ink); }
+.jteks b, .jbaru b, .info .ket { color: var(--gold); }
+.jbaru { font-size: 14px; font-weight: 800; background: rgba(20,10,24,.85); border: 2px solid var(--gold); border-radius: 10px; padding: 6px 14px; text-align: center; }
+.jcards { flex-wrap: nowrap; margin-top: 8px; }
+.screen.jalur .card { width: clamp(96px, calc((100vw - 32px - var(--safe-l) - var(--safe-r)) / var(--n, 5) - 10px), 170px); cursor: default; display: flex; flex-direction: column; }
+.jcard .tingkat { display: flex; gap: 4px; margin-top: auto; padding-top: 8px; }
+.jcard .tingkat i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); background: rgba(20,10,24,.55); }
+.jcard .tingkat i.on { background: var(--gold); }
+.jcard.kini { outline: 4px solid var(--gold); transform: translateY(-4px); }
+.jcard.nanti { filter: brightness(.72); }
+.jcard.menang { filter: grayscale(.75) brightness(.7); }
+.jcard.menang .tag { background: #cdebb0; }
+@media (max-height: 430px) {
+  .screen.jalur { gap: 9px; padding-top: 8px; padding-bottom: 8px; }
+  .screen.jalur h2.screen-title { font-size: 22px; }
+  .screen.jalur .btn { font-size: 15px; padding: 6px 16px; }
+  .jbaru { font-size: 13px; padding: 4px 12px; }
 }
 .info { max-width: 640px; font-size: 13px; background: rgba(20,10,24,.75); border: 2px solid var(--ink); border-radius: 10px; padding: 8px 12px; text-align: center; }
 .seg { display: inline-flex; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; }

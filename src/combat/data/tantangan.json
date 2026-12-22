@@ -1,0 +1,10 @@
+{
+  "_catatan": "Jalur Tantangan (src/core/tantangan.js): duel beruntun dari atas ke bawah. jenis = jenis lawan (dipilih acak, tidak ada yang berulang, bukan petarung pemain); peran = nama duel di layar; tingkat = kemampuan CPU (0 = Mudah, 1 = Sedang, 2 = Sulit; pecahan = di antaranya, lihat campurTingkat di src/combat/ai.js). Dari makhluk yang terpilih, yang nyawanya paling besar menjadi lawan makhluk terakhir (bos).",
+  "duel": [
+    { "jenis": "pendekar", "peran": "Pembuka", "tingkat": 0 },
+    { "jenis": "pendekar", "peran": "Penantang", "tingkat": 0.5 },
+    { "jenis": "makhluk", "peran": "Lawan Tengah", "tingkat": 0.9 },
+    { "jenis": "pendekar", "peran": "Penantang Kuat", "tingkat": 1.4 },
+    { "jenis": "makhluk", "peran": "Bos", "tingkat": 2 }
+  ]
+}

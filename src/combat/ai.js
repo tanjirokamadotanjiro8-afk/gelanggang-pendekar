@@ -1,4 +1,4 @@
-// Lawan CPU dengan 3 tingkat kesulitan. Menghasilkan input virtual yang sama dengan pemain.
+// Lawan CPU dengan 3 tingkat kesulitan (dan tingkat di antaranya). Menghasilkan input virtual yang sama dengan pemain.
 import { lightIds } from './weapons.js';
 
 export const DIFFICULTY = {
@@ -7,9 +7,19 @@ export const DIFFICULTY = {
   sulit:  { label: 'Sulit',  reaction: 8,  block: 0.7,  parry: 0.35, aggression: 0.82, comboLen: 4, cancel: 0.8, ranged: 0.5,  jump: 0.02, ult: 1.0, whiffPunish: 0.85 },
 };
 
+const URUT = Object.keys(DIFFICULTY);
+/** Tingkat berupa angka (Jalur Tantangan): 0 = mudah, 1 = sedang, 2 = sulit; pecahan = campuran dua tingkat terdekat. */
+export function campurTingkat(t) {
+  const x = Math.max(0, Math.min(URUT.length - 1, t)), i = Math.min(URUT.length - 2, Math.floor(x));
+  const { label, ...a } = DIFFICULTY[URUT[i]], b = DIFFICULTY[URUT[i + 1]];
+  const p = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (b[k] - v) * (x - i)]));
+  return { ...p, reaction: Math.round(p.reaction), comboLen: Math.round(p.comboLen) }; // frame & jumlah pukulan: bilangan bulat
+}
+
 export class CpuController {
+  /** level = 'mudah' | 'sedang' | 'sulit', atau angka 0–2 (campurTingkat). */
   constructor(level = 'sedang', seed = Math.random()) {
-    this.p = DIFFICULTY[level] || DIFFICULTY.sedang;
+    this.p = typeof level === 'number' ? campurTingkat(level) : DIFFICULTY[level] || DIFFICULTY.sedang;
     this.t = 0;
     this.plan = 'approach';
     this.planT = 0;
@@ -72,6 +82,7 @@ export class CpuController {
       const st = opp.ph?.st ?? 10, H = opp.move?.hentak;
       if (opp.move?.cengkeram && willBlock && !me.besar) {
         // Cengkeraman makhluk besar menembus tangkisan biasa: Tepis tepat waktu, atau lompat/menjauh.
+        // (Terhadap sesama makhluk besar ia hanya pukulan berat biasa: cukup ditangkis.)
         if (willParry) this.reactQueue.push({ at: this.t + Math.max(delay, st - 3 - Math.floor(r() * 4)), kind: 'parry', startup: st });
         else this.reactQueue.push({ at: this.t + Math.max(delay, st - (me.hover ? 8 : 14)), kind: 'hindar', startup: st });
       } else if (H && dist < H.jari + 1 && r() < p.block) {
@@ -82,7 +93,6 @@ export class CpuController {
       } else if (opp.move?.rendah && willBlock && !willParry && r() < 0.5 && dist < reachOf(opp.move, me.hurtR ?? HURT_R) + 0.6) {
         // Sapuan rendah (Sapuan Ekor): dilompati tepat sebelum ekor tiba (Lesat bagi makhluk melayang).
         this.reactQueue.push({ at: this.t + Math.max(delay, st - (me.hover ? 3 : 7)), kind: 'lompat', startup: st });
-        // (Terhadap sesama makhluk besar ia hanya pukulan berat biasa: cukup ditangkis.)
       } else this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: st });
     }
     // Serangan jarak jauh lawan: tangkis, atau (anak sumpit yang melesat lurus) bergeser ke samping.
@@ -145,6 +155,12 @@ export class CpuController {
           return out;
         }
       }
+      // Sesama makhluk besar: patukan ringan yang kena tidak menyentak lawan, jadi dipotong ke serangan berat (sekali putusan per pukulan).
+      if (me.besar && opp.besar?.tahanRingan && me.hitConfirmed && me.move?.kelas === 'ringan' && me.move.cancel?.includes('heavy')) {
+        const id = me.buffer.frame - me.stateFrame;
+        if (this.potong?.id !== id) this.potong = { id, ya: r() < p.cancel };
+        if (this.potong.ya) { out.pressed.push('heavy'); return out; }
+      }
       if (me.hitConfirmed && r() < p.cancel && me.meter >= 100 && idx >= 2) out.pressed.push('jurus');
       else if (idx < len && (me.hitConfirmed || r() < 0.5)) { if (this.t % 3 === 0) out.pressed.push('light'); }
       return out;
@@ -155,12 +171,6 @@ export class CpuController {
     // Lesat (makhluk melayang): Serang selagi melesat bila lawan sudah dekat.
     if (me.state === 'lesat') {
       out.wx = me.lesat.x; out.wz = me.lesat.z; out.mag = 1;
-      // Sesama makhluk besar: patukan ringan yang kena tidak menyentak lawan, jadi dipotong ke serangan berat (sekali putusan per pukulan).
-      if (me.besar && opp.besar?.tahanRingan && me.hitConfirmed && me.move?.kelas === 'ringan' && me.move.cancel?.includes('heavy')) {
-        const id = me.buffer.frame - me.stateFrame;
-        if (this.potong?.id !== id) this.potong = { id, ya: r() < p.cancel };
-        if (this.potong.ya) { out.pressed.push('heavy'); return out; }
-      }
       if (dist < 2.1 && me.stateFrame >= 3 && !opp.invulnerable && r() < 0.3 * aggr) out.pressed.push('light');
       return out;
     }

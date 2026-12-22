@@ -1,10 +1,11 @@
-// Inti game: render, loop langkah tetap 60 Hz, alur ronde, mode (Lawan CPU, Latihan, Tonton).
+// Inti game: render, loop langkah tetap 60 Hz, alur ronde, mode (Jalur Tantangan, Lawan CPU, Latihan, Tonton).
 import * as THREE from 'three';
 import common from '../combat/data/common.json';
 import { Arena } from './arena.js';
 import { DuelCamera } from './camera.js';
 import { PlayerInput } from './input.js';
 import { PerfMonitor } from './perf.js';
+import { DUEL, jalurAktif, menangDuel, mulaiJalur, pilihanSah } from './tantangan.js';
 import { initStyle, cycleStyle, getStyle, styleSelectorEnabled } from './style.js';
 import { separateCircles, pushOutOfStatic, clampToArena } from './collision.js';
 import { Fighter } from '../combat/fighter.js';
@@ -300,6 +301,7 @@ export class Game {
     this.uiRoot.addEventListener('pointerdown', once, { once: true });
     addEventListener('keydown', once, { once: true });
     this.screens.title({
+      onTantangan: () => { this._unlock(); this._fullscreen(); this.showJalur(); },
       onVs: () => { this._unlock(); this._fullscreen(); this.showSelect('vs'); },
       onTraining: () => { this._unlock(); this._fullscreen(); this.showSelect('training'); },
       onWatch: () => { this._unlock(); this.showSelect('watch'); },
@@ -319,11 +321,14 @@ export class Game {
   showSelect(mode) {
     this._menuMode();
     const prev = this.matchCfg.mode === mode ? this.matchCfg : undefined;
+    const tantangan = mode === 'tantangan';
     this.screens.charSelect({
       mode,
-      defaults: prev,
-      onBack: () => this.showTitle(),
+      defaults: { ...prev, p1: pilihanSah(prev?.p1, 'raka'), p2: pilihanSah(prev?.p2, 'sekar') },
+      // Jalur yang sedang berjalan baru diganti setelah petarung (dan senjatanya) dipilih; sebelum itu masih bisa kembali.
+      onBack: () => (tantangan && jalurAktif() ? this.showJalur() : this.showTitle()),
       onConfirm: ({ p1, p2, diff }) => {
+        if (tantangan && getChar(p1).makhluk) { mulaiJalur({ id: p1 }); this.showJalur(); return; }
         // CPU (dan lawan latihan) memilih senjata secara acak.
         const acak = (id) => { // makhluk tidak memakai senjata
           if (getChar(id).makhluk) return [null, null];
@@ -352,11 +357,31 @@ export class Game {
       char: getChar(c.p1),
       selected: c.s1,
       variant: c.k1,
+      lanjut: mode === 'tantangan' ? 'Lihat Jalur' : 'Pilih Arena',
       onBack: () => this.showSelect(mode),
       onConfirm: ({ id, variant }) => {
         this.matchCfg = { ...this.matchCfg, s1: id, k1: variant };
-        this.showArena(mode);
+        if (mode === 'tantangan') { mulaiJalur({ id: c.p1, s: id, k: variant }); this.showJalur(); } else this.showArena(mode);
       },
+    });
+  }
+
+  /**
+   * Layar Jalur Tantangan (tantangan.js): dari judul melanjutkan jalur yang tersimpan (belum ada: pilih petarung dulu);
+   * setelah duel menampilkan hasilnya. hasil = { menang, skor, jalur?, baru?, tamat? }.
+   */
+  showJalur(hasil = null) {
+    const jalur = hasil?.jalur ?? jalurAktif();
+    if (!jalur) { this.showSelect('tantangan'); return; }
+    this.toolbar.classList.add('menu'); this.perf.setMenu(true); // setelah duel: bilah alat ke pojok atas, tidak menutupi hasil
+    this.screens.jalur({
+      jalur, hasil,
+      onMulai: () => {
+        const { id, s, k, lawan, duel } = jalur, l = lawan[duel];
+        this.startMatch({ mode: 'tantangan', p1: id, s1: s, k1: k, p2: l.id, s2: l.s, k2: l.k, diff: DUEL[duel].tingkat, duel });
+      },
+      onBaru: () => this.showSelect('tantangan'),
+      onTitle: () => this.showTitle(),
     });
   }
 
@@ -415,9 +440,9 @@ export class Game {
     }
   }
 
-  /** cfg.s1/s2 kosong = senjata bawaan karakter (nilai lama tidak terbawa ke pertandingan baru). */
+  /** cfg.s1/s2 kosong = senjata bawaan karakter, cfg.rounds kosong = bawaan (nilai lama tidak terbawa ke pertandingan baru). */
   startMatch(cfg) {
-    this.matchCfg = { ...this.matchCfg, s1: null, s2: null, k1: null, k2: null, ...cfg };
+    this.matchCfg = { ...this.matchCfg, s1: null, s2: null, k1: null, k2: null, rounds: null, ...cfg };
     const c = this.matchCfg;
     this.tunePanel.close();
     this.screens.clear();
@@ -464,7 +489,8 @@ export class Game {
     if (this.training) { this.roundState = 'fight'; this.hud.showBanner('Latihan', 50); return; }
     this.roundState = 'intro';
     this.stateT = 0;
-    this.hud.showBanner(this.roundsToWin > 1 && this.wins[0] === this.roundsToWin - 1 && this.wins[1] === this.roundsToWin - 1 ? 'Ronde Penentuan' : `Ronde ${this.round}`, 60);
+    const duel = this.matchCfg.mode === 'tantangan' && this.round === 1 ? `Duel ${this.matchCfg.duel + 1} · ` : '';
+    this.hud.showBanner(this.roundsToWin > 1 && this.wins[0] === this.roundsToWin - 1 && this.wins[1] === this.roundsToWin - 1 ? 'Ronde Penentuan' : `${duel}Ronde ${this.round}`, 60);
     audio.announce();
   }
 
@@ -479,6 +505,7 @@ export class Game {
     this.paused = !this.paused;
     if (this.paused) {
       this.screens.pause({
+        judul: this.matchCfg.mode === 'tantangan' ? `Jeda — Duel ${this.matchCfg.duel + 1} dari ${DUEL.length}` : 'Jeda',
         onResume: () => this.togglePause(),
         onRestart: () => { this.paused = false; this.startMatch(this.matchCfg); },
         onQuit: () => { this.paused = false; this.showTitle(); },
@@ -589,6 +616,7 @@ export class Game {
     this.touch.show(false);
     this.hud.show(false);
     this.emit('matchEnd', this.result);
+    if (c.mode === 'tantangan') { this.showJalur({ menang: w === 0, skor: [...this.wins], ...(w === 0 && menangDuel(c.duel)) }); return; }
     let title, sub;
     if (c.mode === 'watch') { title = `${wf.def.name} Menang`; sub = `CPU vs CPU · ${this.wins[0]} – ${this.wins[1]}`; }
     else if (w === 0) { title = 'Menang!'; sub = `${wf.def.name} menguasai gelanggang · ${this.wins[0]} – ${this.wins[1]}`; }
