@@ -278,6 +278,27 @@
         }
       }
     },
+    "kera": {
+      "_catatan": "Kera besar (Genderuwo, tanpa senjata): bertumpu pada buku jari; cakaran menyapu dari luar ke dalam (raih.ancang → lewat → kanan/kiri), Terkaman = jongkok (ancang), melompat dengan kedua tangan terjulur (pukul, mulai `ganti` frame sebelum frame aktif), lalu menapak dengan keempat anggota badan (mendarat). raih.langkah = buku jari menapak bergantian seirama klip (maju, angkat m; fase, beda rad).",
+      "klip": {
+        "diam": { "klip": "Zombie_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.66, 0.42, 0.52], "kiri": [-0.68, 0.42, 0.36] } },
+        "tangkis": { "klip": "Zombie_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.08, 1.52, 0.74], "kiri": [-0.12, 1.32, 0.8], "condong": 0.05 } },
+        "tangkisKena": { "klip": "Hit_Chest", "raih": { "tetap": true, "kanan": [0.08, 1.52, 0.7], "kiri": [-0.12, 1.32, 0.76], "condong": 0.35 } },
+        "menang": { "klip": "Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.5, 2.85, 0.15], "kiri": [-0.5, 2.85, 0.15] } },
+        "serangan": {
+          "light1": { "klip": "Sword_Regular_A", "mulai": 0.04, "puncak": 0.14, "dampak": 0.24, "aktif": 0.05, "akhir": 0.43, "raih": { "kanan": [-0.3, 0.95, 1.2], "lewat": { "kanan": [0.75, 1.2, 1.4] }, "ancang": { "kanan": [0.95, 1.85, 0.1] }, "lecut": 5 } },
+          "light2": { "klip": "Sword_Regular_A", "cermin": true, "mulai": 0.04, "puncak": 0.14, "dampak": 0.24, "aktif": 0.05, "akhir": 0.43, "raih": { "kiri": [0.3, 0.95, 1.2], "lewat": { "kiri": [-0.75, 1.2, 1.4] }, "ancang": { "kiri": [-0.95, 1.85, 0.1] }, "lecut": 5 } },
+          "light3": { "klip": "OverhandThrow", "mulai": 0.12, "puncak": 0.28, "dampak": 0.4, "aktif": 0.06, "akhir": 1.2, "raih": { "kanan": [-0.28, 0.7, 1.2], "kiri": [0.28, 0.72, 1.25], "lewat": { "kanan": [0.7, 1.7, 1.4], "kiri": [-0.7, 1.7, 1.4] }, "ancang": { "kanan": [0.95, 2.45, 0.05], "kiri": [-0.95, 2.45, 0.05], "condong": -0.25 }, "condong": 0.2, "lecut": 6 } },
+          "heavy": {
+            "ancang": { "klip": "Jump_Land", "mulai": 0.1, "akhir": 0.2, "raih": { "kanan": [0.5, 0.2, -0.05], "kiri": [-0.5, 0.2, -0.05], "condong": 0.35 } },
+            "pukul": { "klip": "NinjaJump_Idle_Loop", "mulai": 0.0, "dampak": 0.3, "aktif": 0.3, "akhir": 0.9, "raih": { "kanan": [0.34, 1.0, 1.3], "kiri": [-0.34, 1.0, 1.3], "condong": 0.45, "ancang": { "kanan": [0.75, 2.1, 0.1], "kiri": [-0.75, 2.1, 0.1], "condong": 0.1 }, "lecut": 5 } },
+            "ganti": 13,
+            "mendarat": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.42, "raih": { "tetap": true, "kanan": [0.4, 0.12, 0.85], "kiri": [-0.4, 0.12, 0.85], "condong": 0.3 } }
+          },
+          "air": { "klip": "NinjaJump_Idle_Loop", "mulai": 0.0, "puncak": 0.15, "dampak": 0.3, "aktif": 0.1, "akhir": 0.9, "raih": { "kanan": [0.4, 0.6, 0.95], "kiri": [-0.4, 0.6, 0.95], "condong": 0.4, "ancang": { "kanan": [0.6, 2.3, 0.1], "kiri": [-0.6, 2.3, 0.1] } } }
+        }
+      }
+    },
     "raksasa": {
       "_catatan": "Raksasa (Buto Alas, tanpa senjata): gebukan kepalan dari atas. raih = pergelangan tangan dibawa kode ke titik [kanan, atas, depan] (m) agar pukulan mencapai lawan yang jauh lebih pendek; raih.ancang = letak tangan saat ancang-ancang. heavy.banting = mengangkat, menahan, lalu membanting lawan yang dicengkeram (mulai→angkat→jatuh→akhir).",
       "klip": {
@@ -487,6 +508,43 @@
             "ayunA": { "klip": "Sword_Regular_A", "mulai": 0.05, "akhir": 0.45 },
             "ayunB": { "klip": "Sword_Regular_B", "mulai": 0.05, "akhir": 0.5 },
             "penutup": { "klip": "OverhandThrow", "mulai": 0.17, "akhir": 0.5 }
+          }
+        }
+      }
+    },
+    "genderuwo": {
+      "lemparDari": "hand_r",
+      "klip": {
+        "diam": "Zombie_Idle_Loop",
+        "jalan": { "klip": "Walk_Loop", "kecepatanAsli": 1.9, "raih": { "tetap": true, "kanan": [0.52, 0.16, 0.72], "kiri": [-0.52, 0.16, 0.72], "langkah": { "maju": 0.36, "angkat": 0.26, "fase": 0 }, "condong": 0.5 } },
+        "lari": { "klip": "Jog_Fwd_Loop", "kecepatanAsli": 7.6, "raih": { "tetap": true, "kanan": [0.44, 0.16, 0.95], "kiri": [-0.44, 0.16, 0.95], "langkah": { "maju": 0.62, "angkat": 0.42, "fase": 0, "beda": 1.4 }, "condong": 0.85 } },
+        "lompat": "NinjaJump_Idle_Loop",
+        "mendarat": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.3, "pas": true },
+        "kena": ["Hit_Chest", "Hit_Head"],
+        "terpental": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
+        "dipatahkan": { "klip": "Idle_Shield_Break", "mulai": 0, "akhir": 1.0, "pas": true },
+        "terlempar": { "klip": "Hit_Knockback", "mulai": 0, "akhir": 0.27 },
+        "rebah": { "klip": "Hit_Knockback", "mulai": 0.27, "akhir": 0.83 },
+        "bangun": { "klip": "LayToIdle", "mulai": 0.4, "akhir": 1.5, "pas": true },
+        "kalah": { "klip": "Fixing_Kneeling", "mulai": 0, "akhir": 0.9 },
+        "serangan": {
+          "jurus": {
+            "ancang": { "klip": "Farm_PlantSeed", "mulai": 0.22, "akhir": 0.42, "raih": { "tetap": true, "kanan": [0.4, 0.08, 0.95], "kiri": [-0.62, 0.35, 0.3], "condong": 0.8 } },
+            "pukul": { "klip": "OverhandThrow", "mulai": 0.1, "puncak": 0.27, "dampak": 0.33, "aktif": 0.05, "akhir": 1.0, "raih": { "kanan": [0.25, 2.65, 0.75], "lewat": { "kanan": [0.85, 1.5, 0.3] }, "ancang": { "kanan": [0.7, 0.35, -0.3], "condong": 0.15 }, "condong": -0.12, "lecut": 6 } },
+            "ganti": 9
+          },
+          "ranged": { "klip": "OverhandThrow", "mulai": 0.05, "puncak": 0.27, "dampak": 0.33, "aktif": 0.03, "akhir": 1.0 },
+          "ultimate": {
+            "ancang": { "klip": "Zombie_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.16, 0.86, 0.78], "kiri": [-0.1, 0.8, 0.76] } },
+            "lompat": { "klip": "NinjaJump_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.62, 2.6, 0.35], "kiri": [-0.62, 2.6, 0.35] } },
+            "merunduk": { "klip": "Jump_Land", "mulai": 0.08, "akhir": 0.16, "raih": { "tetap": true, "kanan": [0.38, 1.2, 0.78], "kiri": [-0.1, 1.2, 0.8], "condong": 0.35 } },
+            "lari": { "klip": "Jog_Fwd_Loop", "kecepatanAsli": 7.6, "raih": { "tetap": true, "kanan": [0.44, 0.16, 0.95], "kiri": [-0.44, 0.16, 0.95], "langkah": { "maju": 0.62, "angkat": 0.42, "fase": 0, "beda": 1.4 }, "condong": 0.85 } },
+            "colek": { "klip": "NinjaJump_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.1, 1.95, 1.15], "kiri": [-0.6, 0.9, -0.1] } },
+            "ejek": { "klip": "Zombie_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.78, 2.15, 0.3], "kiri": [-0.24, 0.98, 0.6] } },
+            "angkat": { "klip": "Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.95, 2.35, 0.55], "kiri": [-0.95, 2.35, 0.55], "condong": -0.08 } },
+            "himpun": { "klip": "Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.18, 2.85, 0.05], "kiri": [-0.18, 2.85, 0.05], "condong": -0.32 } },
+            "pukul": { "klip": "OverhandThrow", "mulai": 0.27, "akhir": 0.5, "raih": { "tetap": true, "kanan": [0.17, 0.42, 1.0], "kiri": [-0.17, 0.42, 1.0], "condong": 0.35 } },
+            "penutup": { "klip": "Zombie_Idle_Loop", "ulang": true, "raih": { "tetap": true, "kanan": [0.3, 2.1, 0.25], "kiri": [-0.62, 0.55, 0.45] } }
           }
         }
       }

@@ -50,15 +50,17 @@ export class CpuController {
     const weak = shooter ? L1.projectile.lemahDekat : L1?.lemahDekat;
     const cap = shooter ? 7 : weak ? 3.2 : me.besar ? 3.4 : 2.3; // makhluk besar: lengannya jauh lebih panjang
     const oppR = opp.hurtR ?? HURT_R;
-    // Makhluk melayang menerjang jauh dengan serangan beratnya (Terjang Api).
-    const reach = Math.min(cap, reachOf(L1, oppR)), reachH = Math.min(me.hover ? 3.3 : cap, reachOf(me.moves.heavy, oppR));
+    // Makhluk melayang (Terjang Api) dan kera besar (Terkaman, type luncur) menerjang jauh dengan serangan beratnya.
+    const terkam = me.moves.heavy?.luncur;
+    const reach = Math.min(cap, reachOf(L1, oppR)), reachH = terkam ? terkam.jarak + me.bodyR + oppR - 0.3 : Math.min(me.hover ? 3.3 : cap, reachOf(me.moves.heavy, oppR));
     const jaga = me.hover && opp.besar; // kecil & rapuh melawan makhluk besar: sambar lalu menjauh, pancing ayunannya
     const near = weak ? weak.jarak + 0.25 : 0; // lebih dekat dari ini: mundur dulu (bila sempat)
     // Jurus gelombang kejut (type dorong, mis. Tapak Dorong) & gelombang tanah (type hentak, mis. Hentak Bumi):
     // dilepas dari jarak menengah (cpu.jurusTengah).
     // Jurus cengkeraman (Lilitan Naga) dilepas begitu lawan yang menapak ada dalam jangkauan terjangannya.
     const J = me.moves.jurus, lilit = J?.type === 'cengkeram';
-    const reachD = J?.dorong ? J.dorong.jari + J.hitbox.radius + oppR : J?.hentak ? J.hentak.jari * 0.85 : lilit ? reachOf(J, oppR) : 0;
+    // Hujan kerikil dilepas dari jarak menengah sampai jauh.
+    const reachD = J?.dorong ? J.dorong.jari + J.hitbox.radius + oppR : J?.hentak ? J.hentak.jari * 0.85 : lilit ? reachOf(J, oppR) : J?.projectile?.hujan ? 9 : 0;
 
     // Reaksi bertunda terhadap serangan lawan (meniru waktu reaksi manusia).
     const oppAttacking = (opp.state === 'attack' && opp.stateFrame < (opp.ph?.st ?? 0)) || opp.state === 'ultimate';
@@ -84,8 +86,12 @@ export class CpuController {
     }
     // Serangan jarak jauh lawan: tangkis, atau (anak sumpit yang melesat lurus) bergeser ke samping.
     if (opp.state === 'attack' && opp.move?.type === 'projectile' && opp.stateFrame === 1) {
-      const roll = r();
-      if (roll < p.block * 0.8) this.reactQueue.push({ at: this.t + Math.round(p.reaction * 0.8), kind: 'block', startup: 18 });
+      const roll = r(), hujan = opp.move.projectile?.hujan, st = opp.ph?.st ?? 18;
+      if (hujan) {
+        // Hujan kerikil jatuh di tempat berdiri saat dilepas: berlari keluar dari sana, atau menangkis selama batu berjatuhan.
+        if (roll < p.block * 0.85) this.reactQueue.push({ at: this.t + Math.max(Math.round(p.reaction * 0.8), st - 1), kind: 'sisih', startup: hujan.waktu });
+        else if (roll < p.block * 0.85 + 0.25) this.reactQueue.push({ at: this.t + st + hujan.waktu - 10, kind: 'block', startup: hujan.jeda * (opp.move.projectile.count - 1) });
+      } else if (roll < p.block * 0.8) this.reactQueue.push({ at: this.t + Math.round(p.reaction * 0.8), kind: 'block', startup: 18 });
       else if (opp.move.projectile?.kind === 'dart' && roll < p.block * 0.8 + 0.3 && me.actionable) { this.plan = 'strafe'; this.planT = 24; }
     }
     for (const q of this.reactQueue) {
@@ -93,6 +99,7 @@ export class CpuController {
       if (q.at === this.t && (me.actionable || (opp.besar && q.kind === 'block'))) {
         if (q.kind === 'block') this.blocking = q.startup + 14;
         else if (q.kind === 'parry') { this.blocking = 16; out.pressed.push('block'); }
+        else if (q.kind === 'sisih') { this.sisih = { n: Math.round(q.startup * (0.8 + r() * 0.3)), s: r() < 0.5 ? 1 : -1, maju: r() < 0.6 ? 0.8 : -0.5 }; if (me.hover) out.pressed.push('jump'); }
         else if (q.kind === 'lompat') { out.pressed.push('jump'); this.reactQueue = this.reactQueue.filter((x) => x.at >= this.t && x !== q); return out; }
         else if (q.kind === 'hindar') {
           // Melompat mundur, melesat ke samping (makhluk melayang), atau mundur dari jangkauan cengkeraman.
@@ -107,6 +114,11 @@ export class CpuController {
       }
     }
     this.reactQueue = this.reactQueue.filter((q) => q.at >= this.t);
+    // Menyisih dari hujan kerikil: berlari menyamping (sambil mendekat atau menjauh); berhenti bila lawan sudah terjangkau.
+    if (this.sisih) {
+      if (this.sisih.n-- <= 0 || me.inHitstun || dist < reach) this.sisih = null;
+      else if (me.actionable) { const { s, maju } = this.sisih; out.wx = -tz * s + tx * maju; out.wz = tx * s + tz * maju; out.mag = 1; return out; }
+    }
 
     if (this.blocking > 0) {
       this.blocking--;
@@ -177,7 +189,7 @@ export class CpuController {
         if (reachD && dist > reach * (J.hentak ? 0.7 : lilit ? 0.6 : 1) && dist < reachD - 0.3 && me.meter >= J.cost && !opp.invulnerable && (!(J.hentak || lilit) || opp.pos.y < 0.05)
           && r() < 0.06 * (prof.jurusTengah ?? 0)) { out.pressed.push('jurus'); this.planT = 0; break; }
         if (dist < reach - 0.4) { this.plan = 'attack'; }
-        else if (me.hover && dist > reach && dist < reachH && !opp.invulnerable && r() < 0.05 * aggr) { out.pressed.push('heavy'); this.planT = 0; break; } // Terjang Api dari jauh
+        else if ((me.hover || terkam) && dist > reach && dist < reachH && !opp.invulnerable && r() < 0.05 * aggr * (prof.terkam ?? 1)) { out.pressed.push('heavy'); this.planT = 0; break; } // Terjang Api, Terkaman dari jauh
         if (r() < p.jump * (prof.lompat ?? 1)) out.pressed.push('jump');
         break;
       case 'strafe':
@@ -204,7 +216,7 @@ export class CpuController {
           else if (lilit && opp.isBlocking && !opp.besar && me.meter >= J.cost && r() < 0.65) out.pressed.push('jurus');
           else if (opp.besar?.tahanRingan && dist < reachH && r() < 0.45) out.pressed.push('heavy');
           else if (roll < 0.62) out.pressed.push('light');
-          else if (roll < 0.85) out.pressed.push(dist < reachH ? 'heavy' : 'light');
+          else if (roll < 0.85) out.pressed.push(dist < reachH && !(terkam && r() < 0.6) ? 'heavy' : 'light'); // Terkaman lambat: jarang dipakai dari dekat
           else if (me.meter >= 100 && ((prof.jurusDekat ?? 1) >= 1 || r() < prof.jurusDekat)) out.pressed.push('jurus');
           else out.pressed.push('light');
         }

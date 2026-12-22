@@ -1,5 +1,6 @@
 // Adegan Pamungkas makhluk (dipanggil dari ultimate.js): Amuk Alas (Buto Alas) dan Geni Sungsang (Banaspati), ditambah
-// persiapan, pembersihan, dan alat kamera untuk semua adegan makhluk (Naga Tirta: adeganNaga.js).
+// persiapan, pembersihan, dan alat kamera untuk semua adegan makhluk (Naga Tirta: adeganNaga.js; Genderuwo:
+// adeganGenderuwo.js).
 // Amuk Alas: batang pohon digerakkan lewat tabel bingkai di ruang petarung [kanan, atas, depan]; kedua tangan mengikutinya (IK).
 // Geni Sungsang: adegan mengisi `S.geni` (wujud, langkah tangan, lidah api); ApiRig yang menggambarnya (apiRig.js).
 import * as THREE from 'three';
@@ -8,6 +9,7 @@ import { segmentVsCylinders } from '../core/collision.js';
 import { BATANG, buatBatang, buangBatang, jariBatang } from '../fx/batangPohon.js';
 import { arahDunia, clamp01, halus, keDunia, pilihPose } from './adeganBantu.js';
 import { buangNaga, selesaiNaga, siapkanNaga } from './adeganNaga.js';
+import { selesaiTumbuh } from './adeganGenderuwo.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -441,6 +443,7 @@ export function selesaiMakhluk(S) {
   if (S.att.rig) { S.att.rig.ekstra = null; if (S.geni) S.att.rig.geni = null; }
   if (S.kind === 'amukAlas') S.att.pos.y = 0;
   if (S.kind === 'penjagaGerbang') selesaiNaga(S);
+  if (S.kind === 'tumbuhSekejap') selesaiTumbuh(S);
 }
 
 /** Kamera adegan tidak terhalang lentera, batu, atau bambu: ditarik ke depan rintangan. */

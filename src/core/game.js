@@ -118,7 +118,7 @@ export class Game {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
       else if (m.rendah) audio.air('sapu');
-      else if (['shield', 'sapuan', 'luncur', 'dorong', 'hentak', 'cengkeram'].includes(m.type)) audio.jurus(e.f.def.unsur);
+      else if (['shield', 'sapuan', 'dorong', 'hentak', 'cengkeram'].includes(m.type) || (m.type === 'luncur' && e.id === 'jurus')) audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
@@ -133,7 +133,7 @@ export class Game {
     this.on('muncul', () => audio.mist(true));
     this.on('kabutStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'selendang'));
     // Ilmu angin (Damar Seta): luncur mendarat, lesatan & tebasan Seribu Langkah Angin.
-    this.on('luncurMendarat', () => audio.angin('mendarat'));
+    this.on('luncurMendarat', (e) => (e.f.def.unsur === 'angin' ? audio.angin('mendarat') : audio.usil('gedebuk')));
     this.on('anginDash', () => audio.angin('dash'));
     this.on('anginStrike', (e) => audio.whoosh(e.last ? 'heavy' : 'light', 'cakar'));
     // Ilmu tenaga dalam (Ratri Kencana): Tapak Gunung.
@@ -150,6 +150,10 @@ export class Game {
     this.on('amuk', (e) => audio.raksasa(e.jenis, e.last));
     this.on('geni', (e) => audio.apiBiru(e.jenis, e.last));
     this.on('gerbang', (e) => audio.air(e.jenis, e.i)); // Penjaga Gerbang (Naga Tirta)
+    // Genderuwo: Terkaman, kerikil & kelapa yang jatuh, Tumbuh Sekejap.
+    this.on('terkam', () => audio.usil('terkam'));
+    this.on('usil', (e) => audio.usil(e.jenis, e.i));
+    this.on('projectileEnd', (e) => { if (e.kind === 'kelapa' || e.kind === 'kerikil') audio.usil(e.kind); });
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);

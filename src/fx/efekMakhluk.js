@@ -1,4 +1,5 @@
-// Efek khas makhluk yang dipanggil dari effects.js, proyektil, dan adegan Pamungkas: air Naga Tirta.
+// Efek khas makhluk yang dipanggil dari effects.js, proyektil, dan adegan Pamungkas: air Naga Tirta; kelapa, kerikil, dan
+// kepulan debu Genderuwo.
 // `fx` = Effects: fx.add (partikel cahaya), fx.dust (partikel biasa), fx.ring, fx.n (jumlah menurut kualitas).
 // Warna air dari palet pemiliknya: ilmu (glow), sirip (hair); buih putih.
 import * as THREE from 'three';
@@ -53,6 +54,17 @@ export function remasan(fx, pos, P, k = 1) {
   }
 }
 
+/** Tumbuh Sekejap (Genderuwo): kepulan debu tebal saat badannya mengecil atau membesar tiba-tiba; k = besar. */
+export function kepulUsil(fx, pos, P, k = 1) {
+  const cols = [0xf2e4c4, TANAH, P.accent, 0xe0c8a0];
+  for (let i = 0, n = fx.n(16 + 8 * k); i < n; i++) {
+    const a = Math.random() * TAU, r = 0.25 * k * Math.random(), sp = (0.8 + Math.random() * 1.6) * k;
+    fx.dust.emit({ pos: { x: pos.x + Math.cos(a) * r, y: pos.y + 0.15 + Math.random() * 1.1 * k, z: pos.z + Math.sin(a) * r }, vel: { x: Math.cos(a) * sp, y: 0.5 + Math.random() * 1.1 * k, z: Math.sin(a) * sp }, life: 0.4 + Math.random() * 0.25, size: 0.34 * k + 0.1, endSize: 0.75 * k, color: cols[i % 4], alpha: 0.85, drag: 3 });
+  }
+  fx.add.emit({ pos: { x: pos.x, y: pos.y + 0.8 * k, z: pos.z }, life: 0.15, size: 1.5 * k, endSize: 0.3, color: P.glow, alpha: 0.6 });
+  fx.ring({ x: pos.x, y: 0.05, z: pos.z }, 0xe8d2a8, { size: 1.7 * k, life: 0.35, additive: false, alpha: 0.8 });
+}
+
 /** Profil ombak yang menggulung ke dalam (jari-jari 1 = dinding luar), dari kaki luar ke bibir ombak lalu ke dalam. */
 const PROFIL = [[1.16, 0], [1.05, 0.16], [0.99, 0.36], [0.95, 0.56], [0.88, 0.7], [0.78, 0.74], [0.7, 0.68], [0.68, 0.58], [0.75, 0.6], [0.82, 0.54], [0.86, 0.4], [0.88, 0.2], [0.86, 0]];
 const OMBAK_V = `
@@ -99,4 +111,17 @@ export function buatOmbak(P) {
 export function aturOmbak(o, x, z, r, h, alfa, waktu) {
   o.position.set(x, 0, z); o.scale.set(r, h, r);
   o.material.uniforms.uAlfa.value = alfa; o.material.uniforms.uWaktu.value = waktu;
+}
+
+/** Kelapa pecah: serpih sabut & tampuk, tetes air kelapa. */
+export function kelapaPecah(fx, pos, P) {
+  fx.dust.burst(pos, fx.n(12), { speed: 4, color: P.secondary, life: 0.55, size: 0.13, gravity: 11, drag: 1 });
+  fx.dust.burst(pos, fx.n(5), { speed: 3, color: P.accent, life: 0.5, size: 0.11, gravity: 11, drag: 1 });
+  fx.dust.burst(pos, fx.n(6), { speed: 3.2, color: BUIH, life: 0.4, size: 0.07, gravity: 12, drag: 1 });
+}
+
+/** Kerikil jatuh ke tanah (atau mengenai batang bambu): dua-tiga batu melenting kecil dan debu tipis. */
+export function kerikilJatuh(fx, pos, P) {
+  fx.dust.burst({ x: pos.x, y: pos.y + 0.05, z: pos.z }, fx.n(4), { speed: 2.2, color: P.weapon, life: 0.4, size: 0.075, gravity: 11, drag: 1 });
+  fx.dust.emit({ pos: { x: pos.x, y: pos.y + 0.05, z: pos.z }, vel: { x: 0, y: 0.5, z: 0 }, life: 0.4, size: 0.25, endSize: 0.55, color: TANAH, alpha: 0.4, drag: 2 });
 }

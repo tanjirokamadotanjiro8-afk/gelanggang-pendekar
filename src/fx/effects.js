@@ -5,7 +5,7 @@ import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
 import { feel } from '../combat/tuning.js';
-import { percikAir, rayap, remasan, sapuanEkor } from './efekMakhluk.js';
+import { percikAir, rayap, remasan, sapuanEkor, kelapaPecah, kerikilJatuh } from './efekMakhluk.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sh = new THREE.Vector3();
@@ -196,6 +196,8 @@ export class Effects {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
       else if (e.kind === 'bongkah') this.bongkahPecah(e.pos, e.palette);
       else if (e.kind === 'air') percikAir(this, e.pos, e.palette, 0.8);
+      else if (e.kind === 'kelapa') kelapaPecah(this, e.pos, e.palette);
+      else if (e.kind === 'kerikil') kerikilJatuh(this, e.pos, e.palette);
       else if (e.kind === 'apiKejar' || e.kind === 'letik') this.apiPucat(e.pos, e.palette, e.kind === 'letik' ? 0.5 : 0.7);
       else if (e.kind === 'kabut') this.mistPuff(e.pos, e.palette, 0.7);
       else if (e.kind === 'ember') {
@@ -216,10 +218,12 @@ export class Effects {
     // Ilmu peringan tubuh: lompatan kedua menjejak angin (cincin & pusaran di bawah kaki).
     g.on('jump', (e) => { if (e.ganda && e.f.pos) this.windBurst(e.f.pos, e.f.palette, 0.8); });
     // Tapak Daun Jatuh: mulai menukik (kilat ilmu) dan menghantam tanah (embusan melebar + debu).
-    g.on('luncur', (e) => this.add.emit({ pos: { x: e.dari.x, y: e.dari.y + 1.0, z: e.dari.z }, life: 0.18, size: 1.2, endSize: 0.1, color: e.f.palette.glow, alpha: 0.8 }));
+    // Terkaman (Genderuwo): tanah tersibak saat melompat dan saat mendarat, tanpa cahaya angin.
+    g.on('terkam', (e) => this.dust.burst({ x: e.f.pos.x, y: 0.12, z: e.f.pos.z }, this.n(10), { speed: 2.8, spread: 1.4, color: 0xc8a070, life: 0.5, size: 0.3, endSize: 0.7, drag: 3, alpha: 0.55 }));
+    g.on('luncur', (e) => e.f.def.unsur === 'angin' && this.add.emit({ pos: { x: e.dari.x, y: e.dari.y + 1.0, z: e.dari.z }, life: 0.18, size: 1.2, endSize: 0.1, color: e.f.palette.glow, alpha: 0.8 }));
     g.on('luncurMendarat', (e) => {
-      this.windBurst(e.pos, e.f.palette, 1.2);
-      this.dust.burst({ x: e.pos.x, y: 0.12, z: e.pos.z }, this.n(10), { speed: 3, spread: 1.4, color: 0xc8a070, life: 0.55, size: 0.3, endSize: 0.7, drag: 3, alpha: 0.55 });
+      if (e.f.def.unsur === 'angin') this.windBurst(e.pos, e.f.palette, 1.2);
+      this.dust.burst({ x: e.pos.x, y: 0.12, z: e.pos.z }, this.n(e.f.besar ? 18 : 10), { speed: 3, spread: 1.4, color: 0xc8a070, life: 0.55, size: 0.3, endSize: 0.7, drag: 3, alpha: 0.55 });
       this.game.camera.shake(feel.getaran.jatuhKeras);
     });
     g.on('land', (e) => {
@@ -329,7 +333,7 @@ export class Effects {
         const a = Math.random() * Math.PI * 2, P = f.palette;
         this.add.emit({ pos: { x: f.pos.x + Math.cos(a) * 0.35, y: f.pos.y + 0.05, z: f.pos.z + Math.sin(a) * 0.35 }, vel: { x: Math.cos(a) * 1.4, y: -1.2, z: Math.sin(a) * 1.4 }, life: 0.4, size: 0.14, endSize: 0.02, color: Math.random() < 0.6 ? P.glow : 0xffffff, alpha: 0.7, drag: 2 });
       }
-      if (f.state === 'attack' && f.luncur && f.luncur.mendarat < 0 && f.ph && f.stateFrame >= f.ph.st) {
+      if (f.state === 'attack' && f.luncur && f.luncur.mendarat < 0 && f.ph && f.stateFrame >= f.ph.st && f.def.unsur === 'angin') {
         const P = f.palette;
         for (let i = 0; i < this.n(3); i++) {
           this.add.emit({ pos: { x: f.pos.x + (Math.random() - 0.5) * 0.6, y: f.pos.y + 0.4 + Math.random() * 1.1, z: f.pos.z + (Math.random() - 0.5) * 0.6 }, vel: { x: -f.vel.x * 0.25, y: -f.vel.y * 0.25, z: -f.vel.z * 0.25 }, life: 0.35, size: 0.16, endSize: 0.02, color: i % 2 ? P.glow : 0xffffff, drag: 3 });

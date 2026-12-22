@@ -1,9 +1,10 @@
 // Bagian tubuh & perlengkapan makhluk cerita rakyat (CLAUDE.md §6 & §8), dipasang lewat daftar `pakaian` di
 // characters.json seperti pakaian pendekar (pakaian.js): perut, wajahButo, mataMelotot, taring, rambutGimbal, lumut,
-// gelangAkar, ikatAkar. Bentuknya rancangan sendiri dari bahan hutan (akar, lumut, kulit kayu); wajahnya bukan salinan
+// gelangAkar, ikatAkar; bagian tubuh berbulu (Genderuwo) di pakaianBulu.js. Bentuknya rancangan sendiri dari bahan hutan (akar, lumut, kulit kayu); wajahnya bukan salinan
 // ragam hias kala, topeng, wayang, atau tokoh dari karya mana pun.
 import * as THREE from 'three';
-import { TAU, V, UP, FWD, LEFT, clamp01, lerp, smooth, TORSO, Piece, ellipsoid, cone, headFrame, headReach, pathTube } from './bentukBadan.js';
+import { TAU, V, UP, FWD, LEFT, clamp01, lerp, smooth, TORSO, Piece, ellipsoid, cone, headFrame, headReach, pathTube, titikMerata } from './bentukBadan.js';
+import { BAGIAN_BULU, placeholderBulu } from './pakaianBulu.js';
 
 /** Bilangan acak tetap 0–1 dari n (bentuk sama di setiap perangkat). */
 const acak = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -125,19 +126,8 @@ function lumut(S, it, L) {
     if (ny > 0.6 || (nz < -0.45 && z < -0.08 && ny > -0.1)) cand.push(i);
   }
   if (!cand.length) return [];
-  const n = Math.min(it.jumlah ?? 16, cand.length), pick = [cand[0]], dm = new Float32Array(cand.length).fill(Infinity);
-  while (pick.length < n) { // titik terjauh berikutnya → sebaran merata
-    const q = pick[pick.length - 1];
-    let bi = 0, bd = -1;
-    cand.forEach((i, k) => {
-      const d = (S.P[i * 3] - S.P[q * 3]) ** 2 + (S.P[i * 3 + 1] - S.P[q * 3 + 1]) ** 2 + (S.P[i * 3 + 2] - S.P[q * 3 + 2]) ** 2;
-      if (d < dm[k]) dm[k] = d;
-      if (dm[k] > bd) { bd = dm[k]; bi = k; }
-    });
-    pick.push(cand[bi]);
-  }
   const u = it.ukuran ?? 0.05;
-  pick.forEach((i, k) => {
+  titikMerata(S, cand, it.jumlah ?? 16).forEach((i, k) => {
     const p = V(S.P[i * 3], S.P[i * 3 + 1], S.P[i * 3 + 2]), nr = V(S.N[i * 3], S.N[i * 3 + 1], S.N[i * 3 + 2]).normalize();
     const w = S.weightsAt(p, set), q = arahkan(nr), r = u * (0.65 + 0.7 * acak(k + 7));
     ellipsoid(pc, V().copy(p).addScaledVector(nr, -0.004), r, r * 0.34, r * (0.8 + 0.4 * acak(k + 19)), w, 9, 5, q);
@@ -213,7 +203,7 @@ function ikatAkar(S, it, L) {
 }
 
 /** Jenis → pembuat potongan (rig model), disatukan ke BUILD di pakaian.js. */
-export const BAGIAN_MAKHLUK = { perut, wajahButo, mataMelotot, taring, rambutGimbal, lumut, gelangAkar, ikatAkar };
+export const BAGIAN_MAKHLUK = { perut, wajahButo, mataMelotot, taring, rambutGimbal, lumut, gelangAkar, ikatAkar, ...BAGIAN_BULU };
 
 /** Versi sederhana untuk rig placeholder; true bila jenisnya dikenal. */
 export function placeholderMakhluk(rig, P, it, col) {
@@ -255,6 +245,6 @@ export function placeholderMakhluk(rig, P, it, col) {
     case 'ikatAkar':
       rig.part(new THREE.TorusGeometry(0.19 * bulk, 0.03, 6, 18), c, j.spine, [0, 0, 0.01], [PI / 2, 0, 0]);
       return true;
-    default: return false;
+    default: return placeholderBulu(rig, P, it, col);
   }
 }

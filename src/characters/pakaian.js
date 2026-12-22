@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { makeToon, smoothNormalGeometry, outlineMat } from '../fx/toon.js';
 import { paletteColor } from './palette.js';
+import { spritePendar } from '../fx/pendar.js';
 import { TAU, V, UP, FWD, LEFT, clamp01, lerp, smooth, TORSO, BodyShape, smoothRing, Piece, pack, tube, ellipsoid, gem, cone, ribbon, headFrame, headReach, pathTube } from './bentukBadan.js';
 import { BAGIAN_MAKHLUK, placeholderMakhluk } from './pakaianMakhluk.js';
 
@@ -671,7 +672,7 @@ function toGeometry(pieces) {
 // Motif kain (tekstur kecil dari warna palet)
 
 function motifTexture(kind, c1, c2) {
-  const S = kind === 'tumpal' || kind === 'serat' ? 32 : 16, d = new Uint8Array(S * S * 4); // tumpal: sisi miring segitiga lebih halus
+  const S = kind === 'tumpal' || kind === 'serat' || kind === 'bulu' ? 32 : 16, d = new Uint8Array(S * S * 4); // tumpal: sisi miring segitiga lebih halus
   const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255]; // sRGB langsung dari heks palet
   const a = rgb(c1), b = rgb(c2);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -689,6 +690,11 @@ function motifTexture(kind, c1, c2) {
       const u = (x % 16) - 7.5, v = y % 16;
       t = v >= 14 ? 0.5 : (v >= 2 && Math.abs(u) <= (v - 2) * 0.62) ? 1 : 0;
     }
+    else if (kind === 'bulu') {
+      // Seikat bulu: helai-helai tegak yang mulai terang pada tinggi berbeda-beda, makin ke ujung makin rapat.
+      const a = Math.sin((x >> 1) * 57.31 + 2.1) * 9173.31, r = a - Math.floor(a);
+      t = y / S > 0.3 + 0.62 * r ? 1 : 0;
+    }
     else if (kind === 'serat') {
       // Serat kulit kayu: alur tegak tak beraturan yang sedikit meliuk, dengan retakan mendatar pendek.
       const xx = (x + Math.round(1.3 * Math.sin(y / 32 * TAU + 1))) & 31, a = Math.sin(xx * 78.233 + 1.7) * 43758.5453, u = a - Math.floor(a);
@@ -700,7 +706,7 @@ function motifTexture(kind, c1, c2) {
   }
   const tex = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = kind === 'tepi' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = kind === 'tepi' || kind === 'bulu' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   if (kind === 'kotak') tex.repeat.set(7, 5.5);
   else if (kind === 'lereng') tex.repeat.set(9, 7);
@@ -736,7 +742,7 @@ export function buildPakaian(rig, palette) {
     // Satu mesh per material (warna + motif + sisi) agar panggilan gambar sedikit.
     const byKey = new Map();
     for (const pc of pieces) {
-      const L = pc.look, k = `${L.warna}|${L.motif && L.warna2 ? L.motif + ':' + L.warna2 : ''}|${CLOTH.has(L.jenis) ? 2 : 1}${L.tanpaGaris ? '|polos' : ''}`;
+      const L = pc.look, k = `${L.warna}|${L.motif && L.warna2 ? L.motif + ':' + L.warna2 : ''}|${CLOTH.has(L.jenis) ? 2 : 1}${L.tanpaGaris ? '|polos' : ''}${L.nyala ? '|nyala' : ''}`;
       if (!byKey.has(k)) byKey.set(k, { look: L, cloth: CLOTH.has(L.jenis), pieces: [] });
       byKey.get(k).pieces.push(pc);
     }
@@ -752,8 +758,9 @@ export function buildPakaian(rig, palette) {
       params.map = motifTexture(L.motif, paletteColor(palette, L.warna), paletteColor(palette, L.warna2));
       params.color = 0xffffff;
     } else params.color = paletteColor(palette, L.warna);
-    const mat = makeToon(params, { rim: true });
-    rig.materials.push(mat);
+    // nyala = bidang bercahaya (mata Genderuwo): warna tetap terang tanpa bayangan.
+    const mat = L.nyala ? new THREE.MeshBasicMaterial(params) : makeToon(params, { rim: true });
+    if (!L.nyala) rig.materials.push(mat);
     const mesh = new THREE.SkinnedMesh(g.geo, mat);
     mesh.name = `pakaian:${L.jenis}`;
     mesh.userData.pakaian = true;
@@ -767,6 +774,14 @@ export function buildPakaian(rig, palette) {
     }
     rig.model.add(mesh);
     meshes.push(mesh);
+    // Pendar lembut yang menempel di tulang (letak dalam ruang ikat → ruang lokal tulang).
+    for (const q of L.pendar || []) {
+      const i = rig.skeleton.bones.findIndex((b) => b.name === q.tulang);
+      if (i < 0) continue;
+      const sp = spritePendar(paletteColor(palette, L.warna), q.kuat);
+      sp.position.copy(q.at).applyMatrix4(rig.skeleton.boneInverses[i]); sp.scale.setScalar(q.ukuran);
+      rig.skeleton.bones[i].add(sp);
+    }
   }
   return meshes;
 }

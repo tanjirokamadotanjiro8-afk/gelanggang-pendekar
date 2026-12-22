@@ -1,6 +1,7 @@
 // Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
 // gumpalan kabut (ilmu kabut), sabit angin (ilmu angin), gelombang kejut (ilmu tenaga dalam), anak sumpit (senjata Sumpit);
-// makhluk: bongkah tanah berakar (Buto Alas), letik api & bola api pengejar (Banaspati), semburan air (Naga Tirta).
+// makhluk: bongkah tanah berakar (Buto Alas), letik api & bola api pengejar (Banaspati), semburan air (Naga Tirta),
+// kelapa tua & hujan kerikil yang melambung (Genderuwo).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
@@ -13,6 +14,7 @@ import { percikAir, tetesAir } from '../fx/efekMakhluk.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Vector3();
 const DT = 1 / 60;
 const API = new Set(['apiKejar', 'letik']); // api pucat (Banaspati)
+const DITANGAN = new Set(['bongkah', 'kelapa', 'kerikil']); // benda yang sudah terlihat di tangan selama ancang-ancang
 const sudut = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dirOf = (yaw) => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
@@ -22,6 +24,19 @@ function arcGeo(r0, r1, span) {
   g.rotateX(-Math.PI / 2);
   g.translate(0, 0, -r1 * 0.75);
   return g;
+}
+
+/** Segenggam kerikil: tiga batu kecil bersudut dalam satu geometri (satu panggilan gambar). */
+function kerikilGeo() {
+  const pos = [], nor = [];
+  for (const [x, y, z, r, i] of [[0, 0, 0, 0.125, 0], [0.17, 0.09, -0.06, 0.085, 1], [-0.13, 0.12, 0.09, 0.075, 2]]) {
+    const g = new THREE.DodecahedronGeometry(r, 0); // tiap sisi bernormal sendiri (tampak bersudut)
+    g.scale(1, 0.78, 1.12); g.rotateX(i * 1.7 + 0.4); g.rotateY(i * 2.3); g.translate(x, y, z); g.computeVertexNormals();
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return out;
 }
 
 /** Nyala berbentuk tetes: bulat di depan (+Z), meruncing ke belakang sepanjang `ekor` m. */
@@ -40,7 +55,7 @@ export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [], bongkah: [], apiKejar: [], letik: [], air: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [], bongkah: [], apiKejar: [], letik: [], air: [], kelapa: [], kerikil: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -71,6 +86,12 @@ export class ProjectileManager {
       // Percik Tirta: gumpalan air berekor (tetes besar), buih di sekelilingnya.
       tetes: tetesGeo(0.24, 0.5),
       buih: new THREE.SphereGeometry(0.07, 8, 6),
+      // Sambit Kelapa: kelapa tua bersabut (lonjong, sedikit bersegi) dengan tampuk pucat di pangkalnya.
+      kelapa: new THREE.SphereGeometry(0.2, 9, 7),
+      tampuk: new THREE.ConeGeometry(0.1, 0.09, 7),
+      // Lempar Kerikil: segenggam kerikil & bayangan di tempat jatuhnya.
+      kerikil: kerikilGeo(),
+      bayang: new THREE.CircleGeometry(0.3, 14).rotateX(-Math.PI / 2),
     };
   }
 
@@ -180,6 +201,23 @@ export class ProjectileManager {
         m.add(luar, inti, buih);
         m.userData.palet = [[luar.material, 'glow'], [inti.material, 'skin']];
         m.userData.buih = buih;
+      } else if (kind === 'kelapa') {
+        // Sambit Kelapa: sabut cokelat kemerahan, tampuk gading.
+        const sabut = makeToon({ color: 0xffffff, fog: false }), tampuk = makeToon({ color: 0xffffff, fog: false });
+        const buah = new THREE.Mesh(this.geos.kelapa, sabut), t = new THREE.Mesh(this.geos.tampuk, tampuk);
+        buah.scale.set(1, 1.18, 1); t.position.y = 0.235;
+        m.add(buah, t);
+        m.userData.palet = [[sabut, 'secondary'], [tampuk, 'accent']];
+      } else if (kind === 'kerikil') {
+        // Lempar Kerikil: tiga batu kecil berputar bersama; bayangannya menandai tempat jatuh agar bisa dihindari.
+        const batu = makeToon({ color: 0xffffff, fog: false });
+        const isi = new THREE.Mesh(this.geos.kerikil, batu);
+        m.add(isi);
+        m.userData.palet = [[batu, 'weapon']];
+        m.userData.isi = isi;
+        const by = new THREE.Mesh(this.geos.bayang, new THREE.MeshBasicMaterial({ color: 0x2a1a14, transparent: true, opacity: 0.4, depthWrite: false, fog: false }));
+        by.position.y = 0.025; by.renderOrder = 1;
+        m.userData.bayang = by;
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -228,7 +266,7 @@ export class ProjectileManager {
    * Lepaskan proyektil. Tambahan untuk makhluk: `lepas` + `turun` = titik lepas setinggi `lepas` m yang turun ke `height`
    * dalam `turun` frame (lemparan raksasa); `tunda` = bola ke-i dilepas i × `tunda` frame kemudian (menunggu di dekat
    * pemiliknya, padam bila ia terkena pukulan); `kejar` + `belok` = selama `kejar` frame membelok ke arah lawan paling
-   * banyak `belok`° per frame, sesudah itu lurus.
+   * banyak `belok`° per frame, sesudah itu lurus; `hujan` = semua dilepas serentak dan melambung (lihat _lambung).
    */
   spawn(owner, pd) {
     const n = pd.count || 1;
@@ -238,6 +276,7 @@ export class ProjectileManager {
     const toYaw = Math.atan2(opp.pos.x - owner.pos.x, opp.pos.z - owner.pos.z);
     let d = Math.atan2(Math.sin(toYaw - yaw), Math.cos(toYaw - yaw));
     if (Math.abs(d) < 0.6) yaw += d;
+    const putar = Math.random() * Math.PI * 2; // hujan kerikil: pola jatuh diputar acak
     for (let i = 0; i < n; i++) {
       const off = n > 1 ? THREE.MathUtils.degToRad(pd.spread) * (i - (n - 1) / 2) : 0;
       const y = yaw + off;
@@ -251,6 +290,7 @@ export class ProjectileManager {
         pos: start, dir, life: pd.life, mesh: this._mesh(pd.kind, owner, pd), spin: Math.random() * 6,
         i, n, umur: 0, tunda: i * (pd.tunda || 0), geser: off,
       };
+      if (pd.hujan) this._lambung(p, owner, opp, putar);
       if (p.tunda) this._tunggu(p);
       p.mesh.position.copy(start);
       p.mesh.rotation.set(0, y, 0);
@@ -274,6 +314,11 @@ export class ProjectileManager {
       // Tanah rontok saat bongkah dilepas.
       const at = owner.localToWorld([0, pd.lepas ?? pd.height, 0.6], _a);
       fx.dust.burst(at, fx.n(8), { speed: 2.4, color: owner.palette.primary, life: 0.6, size: 0.12, gravity: 11, drag: 1 });
+    } else if (fx && pd.kind === 'kelapa') {
+      fx.dust.burst(owner.localToWorld([0, pd.lepas ?? pd.height, 0.7], _a), fx.n(5), { speed: 1.8, color: owner.palette.secondary, life: 0.4, size: 0.1, gravity: 9, drag: 1.5 });
+    } else if (fx && pd.kind === 'kerikil') {
+      // Segenggam kerikil dihamburkan: tanah rontok dari telapak tangan.
+      fx.dust.burst(owner.localToWorld([0, pd.height, 0.6], _a), fx.n(10), { speed: 3, color: owner.palette.weapon, life: 0.5, size: 0.09, gravity: 10, drag: 1 });
     } else if (fx && pd.kind === 'air') {
       // Semburan dari mulut: air memercik di titik lepas.
       percikAir(fx, owner.localToWorld([0, pd.lepas ?? pd.height, pd.depan ?? 0.7], _a), owner.palette, 0.7, dirOf(yaw));
@@ -297,6 +342,23 @@ export class ProjectileManager {
     const dx = start.x - from.x, dz = start.z - from.z, l = Math.hypot(dx, dz) || 1;
     this.game.combat.resolve(owner, target, pd, _n.clone(), true, { x: dx / l, z: dz / l });
     return true;
+  }
+
+  /**
+   * Hujan kerikil (`hujan`): batu ke-i melambung ke dekat tempat lawan berdiri saat dilepas dan mendarat `waktu` + i × `jeda`
+   * frame kemudian (lebih lama bila lawan jauh), tersebar sampai `sebar` m di sekelilingnya. Lawan yang bergeser luput.
+   */
+  _lambung(p, owner, opp, putar) {
+    const H = p.data.hujan, jauh = Math.hypot(opp.pos.x - p.pos.x, opp.pos.z - p.pos.z);
+    const T = (H.waktu + p.i * H.jeda + Math.max(0, jauh - 7) * 1.6) * DT, r = H.sebar * Math.sqrt(p.i / Math.max(1, p.n - 1)), a = putar + p.i * 2.4;
+    const x = opp.pos.x + Math.cos(a) * r, z = opp.pos.z + Math.sin(a) * r;
+    p.dari = p.pos.clone();
+    p.v = { x: (x - p.pos.x) / T, y: (0.06 - p.pos.y) / T + H.gravitasi * T / 2, z: (z - p.pos.z) / T };
+    p.T = T;
+    p.dir = { x: owner.forward(_n).x, z: owner.forward(_n).z };
+    p.bayang = p.mesh.userData.bayang;
+    p.bayang.position.x = x; p.bayang.position.z = z; p.bayang.scale.setScalar(0.3);
+    this.game.scene.add(p.bayang);
   }
 
   /** Bola yang belum dilepas: menunggu di lingkaran kecil di depan-atas pemiliknya. */
@@ -331,7 +393,12 @@ export class ProjectileManager {
       const step = p.data.speed * DT;
       const prev = _c.copy(p.pos);
       if (p.data.kejar && p.data.life - p.life < p.data.kejar && !target.larut) this._kejar(p, target);
-      p.pos.x += p.dir.x * step; p.pos.z += p.dir.z * step;
+      if (p.v) {
+        // Kerikil melambung: lintasan peluru, hilang saat menyentuh tanah.
+        const t = ++p.umur * DT;
+        p.pos.set(p.dari.x + p.v.x * t, p.dari.y + p.v.y * t - p.data.hujan.gravitasi * t * t / 2, p.dari.z + p.v.z * t);
+        if (t >= p.T) { p.pos.y = 0.06; this._kill(p, 'tanah'); continue; }
+      } else { p.pos.x += p.dir.x * step; p.pos.z += p.dir.z * step; }
       if (p.kind === 'rock') p.pos.y = Math.max(0.3, p.pos.y - 0.004 * (p.data.life - p.life));
       if (p.data.lepas) {
         const t = Math.min(1, (p.data.life - p.life + 1) / p.data.turun);
@@ -341,7 +408,8 @@ export class ProjectileManager {
       // Rintangan (batang bambu, batu)
       if (segmentVsCylinders(prev, p.pos, g.arena.colliders, 0) < 1) { this._kill(p, 'wall'); continue; }
       if (Math.hypot(p.pos.x, p.pos.z) > g.arena.radius + 4) { this._kill(p, 'fade'); continue; }
-      if (!target.invulnerable) {
+      // Kerikil hanya mengenai lawan saat menurun (bukan selagi melambung naik).
+      if (!target.invulnerable && (!p.v || p.umur * DT > p.v.y / p.data.hujan.gravitasi)) {
         const r = target.hurtbox(_a, _b);
         if (sphereCapsule(p.pos, p.data.radius, _a, _b, r)) {
           if (target.armorFrames > 0) { g.emit('shieldBlock', { pos: p.pos.clone(), def: target }); this._kill(p, 'shield'); continue; }
@@ -364,21 +432,28 @@ export class ProjectileManager {
   _kill(p, why) {
     p.dead = true;
     this.game.scene.remove(p.mesh);
+    if (p.bayang) this.game.scene.remove(p.bayang);
     this.pool[p.kind].push(p.mesh);
     const color = p.kind === 'dart' ? weaponColor(p.data.warna?.jejak ?? 0xe3ebc8) : p.owner.palette.glow;
     if (why === 'hit' && p.kind === 'kabut') this.game.fx?.mistPuff(p.pos, p.owner.palette, 0.6);
     if (why !== 'hit' && why !== 'clear') this.game.emit('projectileEnd', { pos: p.pos.clone(), kind: p.kind, why, color, palette: p.owner.palette });
   }
 
-  /** Lempar Bongkah: bongkah sudah di tangan (ditarik dari tanah) selama ancang-ancang, lalu lepas sebagai proyektil. */
+  /** Lempar Bongkah, Sambit Kelapa, Lempar Kerikil: benda sudah di tangan selama ancang-ancang, lalu lepas sebagai proyektil. */
   _diTangan() {
     for (const f of [this.game.f1, this.game.f2]) {
-      const pd = f?.move?.projectile, pegang = f && f.state === 'attack' && f.moveId === 'ranged' && pd?.kind === 'bongkah' && f.ph && f.stateFrame < f.ph.st;
-      if (!pegang) { if (f?._bongkah) { this.game.scene.remove(f._bongkah); this.pool.bongkah.push(f._bongkah); f._bongkah = null; } continue; }
-      const m = f._bongkah || (f._bongkah = this._mesh('bongkah', f, pd)), t = Math.min(1, (f.stateFrame + 1) / (f.ph.st * 0.35));
+      const pd = f?.move?.projectile, pegang = f && f.state === 'attack' && DITANGAN.has(pd?.kind) && f.ph && f.stateFrame < f.ph.st;
+      if (f?.benda && (!pegang || f.benda.userData.kind !== pd.kind)) this._simpanBenda(f);
+      if (!pegang) continue;
+      const m = f.benda || (f.benda = this._mesh(pd.kind, f, pd)), t = Math.min(1, (f.stateFrame + 1) / (f.ph.st * 0.35));
       f.rig?.throwHand?.getWorldPosition(m.position);
-      m.position.y += 0.2; m.scale.setScalar(0.3 + 0.7 * t);
+      m.position.y += pd.kind === 'bongkah' ? 0.2 : -0.06; m.scale.setScalar(0.3 + 0.7 * t);
     }
+  }
+
+  _simpanBenda(f) {
+    if (!f?.benda) return;
+    this.game.scene.remove(f.benda); this.pool[f.benda.userData.kind].push(f.benda); f.benda = null;
   }
 
   /** Visual tiap frame render. */
@@ -391,6 +466,16 @@ export class ProjectileManager {
       else if (p.kind === 'bongkah') {
         p.spin += dt * 9; p.mesh.rotation.x = p.spin;
         if (fx && Math.random() < 0.5) fx.dust.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 0.8, y: 0, z: (Math.random() - 0.5) * 0.8 }, life: 0.5, size: 0.1, endSize: 0.05, color: Math.random() < 0.6 ? p.owner.palette.primary : p.owner.palette.secondary, gravity: 9, alpha: 0.9 });
+      }
+      else if (p.kind === 'kelapa') {
+        p.spin += dt * 13; p.mesh.rotation.set(p.spin, Math.atan2(p.dir.x, p.dir.z), 0.5);
+        if (fx && Math.random() < 0.3) fx.dust.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 0.6, y: 0, z: (Math.random() - 0.5) * 0.6 }, life: 0.4, size: 0.06, endSize: 0.03, color: p.owner.palette.secondary, gravity: 8, alpha: 0.9 });
+      }
+      else if (p.kind === 'kerikil') {
+        p.spin += dt * 11;
+        p.mesh.userData.isi.rotation.set(p.spin + p.i, p.spin * 0.7 + p.i * 2, 0);
+        const k = Math.min(1, p.umur * DT / p.T); // bayangan makin besar dan pekat menjelang jatuh
+        p.bayang.scale.setScalar(0.3 + 0.7 * k); p.bayang.material.opacity = 0.12 + 0.38 * k;
       }
       else if (p.kind === 'air') {
         // Gumpalan air bergetar searah lesatannya; tetes tertinggal di belakang.
@@ -463,6 +548,6 @@ export class ProjectileManager {
   clear() {
     for (const p of this.list) this._kill(p, 'clear');
     this.list = [];
-    for (const f of [this.game.f1, this.game.f2]) if (f?._bongkah) { this.game.scene.remove(f._bongkah); f._bongkah = null; }
+    for (const f of [this.game.f1, this.game.f2]) this._simpanBenda(f);
   }
 }

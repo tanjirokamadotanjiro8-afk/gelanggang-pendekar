@@ -628,7 +628,7 @@ export class Fighter {
   _luncurMulai(m) {
     const L = m.luncur, fwd = this.forward(_v);
     this.luncur = { udara: this.pos.y > 0.05, mendarat: -1, akhir: -1, h0: 0 };
-    if (!this.luncur.udara) this.vel.set(fwd.x * (L.maju ?? 0), L.naik, fwd.z * (L.maju ?? 0));
+    if (!this.luncur.udara) { if (!L.tunda) this.vel.set(fwd.x * (L.maju ?? 0), L.naik, fwd.z * (L.maju ?? 0)); }
     else { this.vel.x *= 0.3; this.vel.z *= 0.3; this.vel.y = Math.max(0, this.vel.y) * 0.3 + (L.angkat ?? 1.2); }
   }
 
@@ -636,6 +636,12 @@ export class Fighter {
     const L = m.luncur, S = this.luncur, { st, ac } = this.ph;
     if (f < st) {
       this.gravMul = S.udara ? 0.25 : 1;
+      if (L.tunda && !S.udara) {
+        // Terkaman: jongkok dulu (`tunda` = bagian ancang-ancang), baru melompat.
+        const lepas = Math.round(L.tunda * st);
+        if (f < lepas) this._friction(30);
+        else if (f === lepas) { const d = this.forward(_v); this.vel.set(d.x * (L.maju ?? 0), L.naik, d.z * (L.maju ?? 0)); this.game.emit('terkam', { f: this }); }
+      }
       if (this.toOpp.dist < 9) this._turnToward(Math.atan2(this.toOpp.x, this.toOpp.z), 0.3);
       return;
     }

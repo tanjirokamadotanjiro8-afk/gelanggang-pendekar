@@ -4,13 +4,15 @@ import { feel } from './tuning.js';
 import common from './data/common.json';
 import { amukAlas, geniSungsang, kameraAmukAlas, kameraGeni, kameraJernih, pilihSisi, selesaiMakhluk } from './adeganMakhluk.js';
 import { kameraGerbang, penjagaGerbang } from './adeganNaga.js';
+import { kameraTumbuh, tumbuhSekejap } from './adeganGenderuwo.js';
 
 const _v = new THREE.Vector3();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const ease = (t) => t * t * (3 - 2 * t);
-// Adegan makhluk (adeganMakhluk.js, adeganNaga.js): jenis → [langkah per frame, kamera].
+// Adegan makhluk (adeganMakhluk.js, adeganNaga.js, adeganGenderuwo.js): jenis → [langkah per frame, kamera].
 const MAKHLUK = {
   amukAlas: [amukAlas, kameraAmukAlas], geniSungsang: [geniSungsang, kameraGeni], penjagaGerbang: [penjagaGerbang, kameraGerbang],
+  tumbuhSekejap: [tumbuhSekejap, kameraTumbuh],
 };
 // Kabut Pekat: arah kemunculan Nyi Kabut di sekeliling lawan (rad, relatif arah asalnya); pukulan terakhir dari depan.
 const ARAH_KABUT = [1.25, -2.1, 2.75, -0.85, 2.0, -2.9, 0.7];
@@ -412,8 +414,8 @@ export class UltimateScene {
   _camera() {
     this._bidik();
     // Lawan makhluk besar: kamera menjauh (sorotan yang sudah lebar tidak ditambah, agar tidak masuk tajuk bambu) dan
-    // memandang lebih tinggi.
-    const b = this.def.ukuran - 1, c = this.cam;
+    // memandang lebih tinggi. `cam.dekat` (0–1) = sorotan dekat yang tidak ikut dijauhkan.
+    const b = (this.def.ukuran - 1) * (1 - (this.cam.dekat || 0)), c = this.cam;
     if (b > 0 && this.frame >= 50) {
       c.pos.sub(c.look);
       c.pos.multiplyScalar(Math.max(1, Math.min(1 + b * 0.45, 9.5 / c.pos.length()))).add(c.look);

@@ -37,6 +37,7 @@
     "lontarLilit": 0.32,
     "sapuanEkor": 0.14,
     "penjagaGerbang": 0.28,
+    "tumbuhSekejap": 0.3,
     "dorongKamera": { "ringan": 0.0, "berat": 0.14, "pamungkas": 0.3 },
     "fovKick": { "ringan": 0, "berat": 2.5, "pamungkas": 5 }
   },

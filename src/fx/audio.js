@@ -9,7 +9,7 @@ const vary = (amt = 0.06) => 1 + (Math.random() * 2 - 1) * amt;   // variasi pit
 // rantai = rantai berbandul (hantaman besi berat + gemerincing mata rantai); selendang = selendang besi (lecutan kain
 // + gemerisik lempeng besi); tangan = Tangan Kosong (pukulan/tendangan: debam tumpul, tanpa denting).
 // Makhluk (serangan bawaan, tanpa senjata): raksasa = kepalan besar (debam sangat dalam); jilat = kibasan & gigitan api;
-// gigit = rahang besar mengatup (Naga Tirta).
+// gigit = rahang besar mengatup (Naga Tirta); kera = cakar pendek di tangan yang berat (Genderuwo).
 const METAL = new Set(['tusuk', 'sabet', 'bacok', 'cakar', 'tebas', 'sabit', 'rantai', 'selendang']);
 // Desir: [frek awal, frek akhir, lama ringan, lama berat, gain ringan, gain berat, Q]
 const WHOOSH = {
@@ -25,6 +25,7 @@ const WHOOSH = {
   raksasa: [150, 680, 0.2, 0.32, 0.4, 0.55, 0.8],
   jilat: [420, 2300, 0.13, 0.24, 0.26, 0.4, 0.7],
   gigit: [300, 1250, 0.14, 0.26, 0.28, 0.46, 0.9],
+  kera: [260, 1500, 0.15, 0.26, 0.32, 0.48, 0.85],
 };
 
 export class AudioEngine {
@@ -172,6 +173,14 @@ export class AudioEngine {
       this._tone(t, { freq: (heavy ? 84 : 118) * v, type: 'sine', gain: heavy ? 0.9 : 0.62, dur: heavy ? 0.24 : 0.13, slide: 0.5 });
       return;
     }
+    if (strength !== 'ultimate' && bunyi === 'kera') {
+      // Cakaran: tiga goresan rapat di atas debam telapak yang berat.
+      const heavy = strength === 'heavy';
+      for (let i = 0; i < 3; i++) this._noiseHit(t + i * 0.016, { freq: (2500 - i * 330) * v, q: 1.8, gain: 0.26, dur: 0.035 });
+      this._noiseHit(t, { freq: 700 * v, q: 0.7, type: 'lowpass', gain: heavy ? 0.85 : 0.6, dur: heavy ? 0.18 : 0.1 });
+      this._tone(t, { freq: (heavy ? 72 : 104) * v, type: 'sine', gain: heavy ? 0.95 : 0.7, dur: heavy ? 0.28 : 0.15, slide: 0.5 });
+      return;
+    }
     if (strength !== 'ultimate' && bunyi === 'tiup') {
       // Anak sumpit menancap: ketukan kecil yang tajam, tanpa dentum.
       this._noiseHit(t, { freq: 3400 * v, q: 2.2, gain: 0.3, dur: 0.035 });
@@ -287,6 +296,7 @@ export class AudioEngine {
     const g = c.createGain(); this._env(g, t, 0.07, 0.16, 0.05);
     src.connect(f).connect(g).connect(this.sfx);
     src.start(t, Math.random() * 0.5); src.stop(t + 0.2);
+    if (unsur === 'usil') { this._kekeh(t + 0.02, 2, 190 * v, 0.3); return; }
     const nada = { bintang: 660, api: 165, kabut: 294, alas: 82, apiBiru: 494, tirta: 330 }[unsur] || 220;
     this._tone(t, { freq: nada * v, type: 'triangle', gain: unsur === 'alas' ? 0.2 : 0.08, a: 0.05, dur: unsur === 'alas' ? 0.16 : 0.08, slide: 1.5 });
     if (unsur === 'api' || unsur === 'apiBiru') this._crackle(t, 3, 0.06);
@@ -329,7 +339,7 @@ export class AudioEngine {
       this._noiseHit(t, { freq: 4600 * v, q: 2.5, gain: 0.16, dur: 0.03 });
       return;
     }
-    if (bunyi === 'raksasa') {
+    if (bunyi === 'raksasa' || bunyi === 'kera') {
       // Kepalan raksasa tertahan: debam tumpul yang mendorong.
       this._noiseHit(t, { freq: 480 * v, q: 0.7, type: 'lowpass', gain: 0.6, dur: 0.12 });
       this._tone(t, { freq: 98 * v, type: 'sine', gain: 0.6, dur: 0.18, slide: 0.6 });
@@ -467,6 +477,15 @@ export class AudioEngine {
       // Percik Tirta: air tersembur dari mulut.
       this.air('sembur');
     }
+    else if (kind === 'kelapa') {
+      // Sambit Kelapa: ayunan tangan yang berat.
+      this.whoosh('heavy', 'kera');
+    }
+    else if (kind === 'kerikil') {
+      // Lempar Kerikil: segenggam batu kecil bergemeretak lepas dari telapak.
+      this.whoosh('heavy', 'kera');
+      this._retak(t + 0.02, 9, 0.16);
+    }
     else if (kind === 'dart') {
       // Tiupan sumpit: embusan napas pendek + desis anak sumpit yang melesat.
       this._noiseHit(t, { freq: 520 * vary(), q: 0.7, type: 'lowpass', gain: 0.35, dur: 0.07 });
@@ -504,6 +523,11 @@ export class AudioEngine {
       this._roar(t, 0.55, 0.42, 380, 2400);
       this._tone(t, { freq: 370, type: 'sine', gain: 0.09, a: 0.08, dur: 0.45, slide: 1.33, dest: this.verb });
       this._crackle(t + 0.1, 4, 0.07);
+    } else if (unsur === 'usil') {
+      // Lempar Kerikil: tangan mengeruk kerikil sambil terkekeh.
+      this._noiseHit(t, { freq: 900, q: 0.8, gain: 0.26, dur: 0.16 });
+      this._retak(t + 0.02, 7, 0.14);
+      this._kekeh(t + 0.06, 3, 172, 0.34);
     } else if (unsur === 'tirta') {
       // Lilitan Naga: badan ular melesat membelah air sambil mendesis.
       this.air('desis');
@@ -549,6 +573,11 @@ export class AudioEngine {
       // Penjaga Gerbang: air bergemuruh dan berpusar, nada rendah yang naik (desis & hantaman ombak dibunyikan adegannya).
       this._roar(t + 0.25, 2.2, 0.42, 140, 900);
       for (let i = 0; i < 3; i++) this._tone(t + 0.35 + i * 0.18, { freq: [220, 262, 330][i] * vary(0.01), gain: 0.09, a: 0.12, dur: 0.9, dest: this.verb });
+    }
+    if (unsur === 'usil') {
+      // Tumbuh Sekejap: kekeh panjang yang makin rendah (mengecil, tumbuh, dan hantaman dibunyikan adegannya).
+      this._kekeh(t + 0.3, 6, 205, 0.4);
+      for (let i = 0; i < 3; i++) this._tone(t + 0.35 + i * 0.16, { freq: [330, 294, 247][i] * vary(0.01), gain: 0.07, a: 0.03, dur: 0.4, dest: this.verb });
     }
     if (unsur === 'kabut') {
       // Kabut Pekat: kabut bergulung menebal (gemuruh lembut rendah) dengan nada pelog yang menggantung.
@@ -640,6 +669,66 @@ export class AudioEngine {
       this._noiseHit(t, { freq: last ? 420 : 620, type: 'lowpass', gain: 0.9, dur: last ? 0.6 : 0.25 });
       this._noiseHit(t, { freq: 900 * v, q: 1.2, gain: 0.35, dur: 0.06 }); // kayu
       this._retak(t + 0.02, last ? 10 : 4, 0.24);
+    }
+  }
+
+  /**
+   * Genderuwo: kekeh (tertawa jail), terkam (geraman pendek saat melompat), gedebuk (mendarat), kerikil (batu kecil jatuh ke
+   * tanah), kelapa (kelapa pecah); Tumbuh Sekejap: kecil (menciut), tilik (langkah kaki kecil), colek ke-i, besar (tumbuh
+   * tiba-tiba), hantam (kedua kepalan menghantam tanah).
+   */
+  usil(jenis, i = 0) {
+    if (!this.ok) return;
+    const t = this.ctx.currentTime, v = vary(0.06);
+    if (jenis === 'kekeh') this._kekeh(t, 4, 185 * v, 0.36);
+    else if (jenis === 'terkam') {
+      this._geram(t, 0.3, 0.32, 112 * v);
+      this._desir(t, 300 * v, 1500 * v, 0.26, 0.34, 0.8);
+    } else if (jenis === 'gedebuk') {
+      this._noiseHit(t, { freq: 240 * v, type: 'lowpass', gain: 0.75, dur: 0.24 });
+      this._tone(t, { freq: 60 * v, gain: 0.7, dur: 0.24, slide: 0.55 });
+      this._retak(t + 0.02, 3, 0.12);
+    } else if (jenis === 'kerikil') {
+      if (t - (this.lastKerikil ?? -1) < 0.03) return;
+      this.lastKerikil = t;
+      this._noiseHit(t, { freq: rand(1500, 2600), q: 2.2, gain: 0.3, dur: 0.028 });
+      this._noiseHit(t + 0.035, { freq: rand(1900, 3200), q: 2.6, gain: 0.13, dur: 0.02 });
+    } else if (jenis === 'kelapa') {
+      this._noiseHit(t, { freq: 780 * v, q: 1.3, gain: 0.6, dur: 0.07 });
+      this._tone(t, { freq: 250 * v, type: 'triangle', gain: 0.35, dur: 0.09, slide: 0.55 });
+      this._tetes(t + 0.03, 3, 0.09);
+    } else if (jenis === 'kecil') {
+      this._tone(t, { freq: 420, type: 'triangle', gain: 0.24, dur: 0.3, slide: 3.2 });
+      this._desir(t, 700, 4200, 0.28, 0.32, 0.9);
+      this._kekeh(t + 0.26, 4, 330, 0.24);
+    } else if (jenis === 'tilik') {
+      this._noiseHit(t, { freq: 1300 * v, q: 1.2, gain: 0.13, dur: 0.02 });
+    } else if (jenis === 'colek') {
+      this._tone(t, { freq: (620 + i * 90) * v, type: 'triangle', gain: 0.22, dur: 0.07, slide: 1.5 });
+      this._noiseHit(t, { freq: 1500 * v, q: 1, gain: 0.25, dur: 0.03 });
+      this._kekeh(t + 0.08, 2, 340, 0.2);
+    } else if (jenis === 'besar') {
+      this._tone(t, { freq: 52, gain: 0.95, a: 0.03, dur: 0.75, slide: 1.9 });
+      this._desir(t, 160, 1500, 0.42, 0.62, 0.7);
+      this._geram(t + 0.08, 0.8, 0.5, 66);
+    } else if (jenis === 'hantam') {
+      this._tone(t, { freq: 36, gain: 1.0, dur: 0.95, slide: 0.5 });
+      this._noiseHit(t, { freq: 420, type: 'lowpass', gain: 0.95, dur: 0.6 });
+      this._retak(t + 0.02, 12, 0.24); this._retak(t + 0.24, 6, 0.13);
+    }
+  }
+
+  /** Kekeh: n suku tawa pendek yang makin rendah (gelombang gergaji lewat dua pita suara, buatan kode). */
+  _kekeh(t, n, f0, gain) {
+    const c = this.ctx, g0 = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter();
+    f1.type = f2.type = 'bandpass'; f1.Q.value = 3.5; f2.Q.value = 5;
+    f1.frequency.value = 520 + f0 * 1.1; f2.frequency.value = 980 + f0 * 1.9;
+    g0.gain.value = gain; f1.connect(g0); f2.connect(g0); g0.connect(this.sfx);
+    for (let i = 0; i < n; i++) {
+      const at = t + i * 0.115, o = c.createOscillator(), g = c.createGain(), f = f0 * (1 - i * 0.045) * vary(0.02);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.18, at); o.frequency.exponentialRampToValueAtTime(f * 0.82, at + 0.085);
+      this._env(g, at, 0.012, 1 - i * 0.09, 0.075);
+      o.connect(g); g.connect(f1); g.connect(f2); o.start(at); o.stop(at + 0.12);
     }
   }
 

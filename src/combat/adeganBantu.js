@@ -45,18 +45,26 @@ export function bezier(a, b, c, d, t, out) {
 }
 
 const _dari = new THREE.Vector3(), _ke = new THREE.Vector3();
-/**
- * Sudut kamera (radian dari arah hadap `yaw`; + = sisi kanan petarung) yang paling lapang di sekitar titik `p` sejauh `r`:
- * yang pertama di daftar yang bebas rintangan, atau yang paling sedikit terhalang.
- */
-export function sudutLapang(S, p, yaw, r, daftar) {
+/** Bagian garis pandang (0–1) yang bebas rintangan dari kamera di (x, z) ke titik yang paling terhalang di daftar `titik`. */
+export function kelapangan(S, x, z, titik) {
   const cols = S.game.camera.colliders;
-  let pilih = daftar[0], lapang = -1;
+  _ke.set(x, 1.0, z);
+  return titik.reduce((t, q) => Math.min(t, segmentVsCylinders(_dari.set(q.x, 1.3, q.z), _ke, cols, 0.4)), 1);
+}
+
+/** Pilihan pertama di `daftar` yang nilainya ≥ 1, atau yang nilainya tertinggi. */
+export function palingLega(daftar, nilai) {
+  let pilih = daftar[0], lega = -1;
   for (const a of daftar) {
-    const x = Math.sin(yaw - a), z = Math.cos(yaw - a);
-    const t = segmentVsCylinders(_dari.set(p.x, 1.3, p.z), _ke.set(p.x + x * r, 1.0, p.z + z * r), cols, 0.4);
-    if (t > lapang + 0.05) { lapang = t; pilih = a; }
+    const t = nilai(a);
+    if (t > lega + 0.05) { lega = t; pilih = a; }
     if (t >= 1) break;
   }
   return pilih;
 }
+
+/**
+ * Sudut kamera (radian dari arah hadap `yaw`; + = sisi kanan petarung) yang paling lapang di sekitar titik `p` sejauh `r`:
+ * yang pertama di daftar yang bebas rintangan, atau yang paling sedikit terhalang.
+ */
+export const sudutLapang = (S, p, yaw, r, daftar) => palingLega(daftar, (a) => kelapangan(S, p.x + Math.sin(yaw - a) * r, p.z + Math.cos(yaw - a) * r, [p]));

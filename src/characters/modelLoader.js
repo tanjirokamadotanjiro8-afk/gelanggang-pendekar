@@ -479,6 +479,7 @@ class GltfRig {
       // frame aktif (perpindahan klip yang cepat = hentakan, mis. dua telapak didorong ke depan).
       const s = this.classKlip.serangan?.[f.moveId] ?? this.cfg.klip?.serangan?.[f.moveId];
       if (s?.banting && (f.grab || f.sudahBanting)) return [`serangan:${f.moveId}:banting`, this._spec('serangan', f.moveId, 'banting')];
+      if (s?.mendarat && f.luncur?.mendarat >= 0) return [`serangan:${f.moveId}:mendarat`, this._spec('serangan', f.moveId, 'mendarat')]; // Terkaman sudah menapak
       if (s?.ancang && s?.pukul && f.ph) {
         const anc = f.stateFrame < f.ph.st - (s.ganti ?? 3);
         return [`serangan:${f.moveId}:${anc ? 'ancang' : 'pukul'}`, this._spec('serangan', f.moveId, anc ? 'windup' : 'strike')];
@@ -563,9 +564,9 @@ class GltfRig {
     this._restore();
     this.mixer.update(dt);
     this.stanceW = easeTo(this.stanceW, stanceTarget(f), dt);
-    // Letak tangan tetap (`raih.tetap`: tangkis & menang raksasa) menyatu dengan klip secara halus.
+    // Letak tangan tetap (`raih.tetap`: tangkis & menang raksasa, sikap & langkah kera) menyatu dengan klip secara halus.
     const T = spec?.raih?.tetap ? spec.raih : null;
-    if (T) this.raihT = { R: T, w: this.raihT?.w ?? 0 };
+    if (T) this._letakTangan(T, dt);
     if (this.raihT) {
       this.raihT.w = easeTo(this.raihT.w, T ? 1 : 0, dt, f.state === 'attack' ? 30 : 14);
       if (!T && this.raihT.w < 0.02) this.raihT = null;
@@ -579,7 +580,7 @@ class GltfRig {
       const v = this.flashT * 0.85;
       for (const m of this.materials) m.emissive.setRGB(v, v, v);
     }
-    this.blob.position.y = 0.02 - this.root.position.y;
+    this.blob.position.y = (0.02 - this.root.position.y) / this.root.scale.y;
     const h = Math.max(0, this.root.position.y), s = 1 / (1 + h * 0.6);
     this.blob.scale.set(s, s, s);
   }
@@ -639,6 +640,22 @@ class GltfRig {
     }
   }
 
+  /**
+   * Letak tangan `raih.tetap` yang dituju, dikejar halus bila keadaan berganti. `langkah` { maju, angkat, fase, beda } =
+   * buku jari menapak bergantian seirama klip jalan/lari: terangkat saat diayun ke depan, menapak saat ditarik ke belakang.
+   */
+  _letakTangan(T, dt) {
+    const q = this.raihT || (this.raihT = { w: 0, R: {} }), G = T.langkah, k = q.w > 0.05 ? 1 - Math.exp(-dt * 26) : 1;
+    const fase = G && this.act ? this.act.time / this.act.getClip().duration * Math.PI * 2 + (G.fase ?? 0) : 0;
+    for (const [sisi, geser] of [['kanan', 0], ['kiri', G?.beda ?? Math.PI]]) {
+      const p = T[sisi];
+      if (!p) { q.R[sisi] = null; continue; }
+      const mau = G ? [p[0], p[1] + G.angkat * Math.max(0, -Math.sin(fase + geser)), p[2] + G.maju * Math.cos(fase + geser)] : p;
+      q.R[sisi] = q.R[sisi] ? q.R[sisi].map((v, i) => lerp(v, mau[i], k)) : [...mau];
+    }
+    q.R.condong = lerp(q.R.condong ?? 0, T.condong ?? 0, k);
+  }
+
   /** Waktu klip bagian `banting`: angkat (mulai → angkat), ditahan, dibanting (→ jatuh), lalu pulih (→ akhir). */
   _waktuBanting(spec, f, fr) {
     const mulai = spec.mulai ?? 0, jatuh = spec.jatuh ?? spec.angkat, akhir = spec.akhir ?? jatuh, S = f.grab;
@@ -686,7 +703,7 @@ class GltfRig {
       if (!p) continue;
       for (const n of ['upperarm_', 'lowerarm_']) if (B[n + x]) this._saved.push([B[n + x].quaternion, B[n + x].quaternion.clone()]);
       const g = (i) => (a ? (v ? (1 - s) * (1 - s) * a[i] + 2 * s * (1 - s) * v[i] + s * s * p[i] : lerp(a[i], p[i], s)) : p[i]);
-      const T = _k[0].set(-g(0), g(1), g(2)).applyQuaternion(_q3).add(_k[2]);
+      const T = _k[0].set(-g(0), g(1), g(2)).multiplyScalar(this.root.scale.y).applyQuaternion(_q3).add(_k[2]);
       this._reach('upperarm_' + x, 'lowerarm_' + x, 'hand_' + x, T, w);
     }
   }
@@ -700,7 +717,8 @@ class GltfRig {
   _stance(w) {
     const st = this.def.stance, B = this.bones;
     if (!st || !(w > 0.001) || !B.pelvis) return;
-    const rendah = (st.rendah ?? 0) * w, lebar = (st.lebar ?? 0) * w, condong = (st.condong ?? 0) * w, bungkuk = (st.bungkuk ?? 0) * w, kepala = (st.kepala ?? 0) * w;
+    const K = this.root.scale.y; // badan yang sedang mengecil atau membesar (Tumbuh Sekejap)
+    const rendah = (st.rendah ?? 0) * w * K, lebar = (st.lebar ?? 0) * w * K, condong = (st.condong ?? 0) * w, bungkuk = (st.bungkuk ?? 0) * w, kepala = (st.kepala ?? 0) * w;
     if (!rendah && !lebar && !condong && !bungkuk && !kepala) return;
     const S = this._st || (this._st = {
       p: [new THREE.Vector3(), new THREE.Vector3()], q: [new THREE.Quaternion(), new THREE.Quaternion()],

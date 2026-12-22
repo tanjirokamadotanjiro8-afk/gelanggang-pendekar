@@ -7,6 +7,7 @@
 // Tangan Kosong: balutan kain di kedua tangan; pukulan kiri memakai tangan kiri (serangan bertanda tangan: kiri).
 // Raksasa (makhluk besar, tanpa senjata): gebukan kepalan dari atas; heavy.angkat & heavy.banting = mengangkat lalu
 // membanting lawan yang dicengkeram.
+// Kera (Genderuwo, tanpa senjata): cakaran menyilang di depan badan yang bungkuk; heavy = berjongkok lalu menerkam.
 
 const CLASS_POSES = {
   tongkat: {
@@ -427,6 +428,30 @@ const CLASS_POSES = {
       air: {
         windup: { lean: -0.15, uArmR: [-3.0, 0, 0.2], lArmR: [-0.7, 0, 0], uArmL: [-3.0, 0, -0.2], lArmL: [-0.7, 0, 0] },
         strike: { lean: 0.45, uArmR: [-0.9, 0, 0.2], lArmR: [0, 0, 0], uArmL: [-0.9, 0, -0.2], lArmL: [0, 0, 0] },
+      },
+    },
+  },
+  kera: {
+    anims: {
+      light1: {
+        windup: { twist: 0.6, lean: -0.05, uArmR: [-2.2, 0, -1.0], lArmR: [-1.0, 0, 0] },
+        strike: { twist: -0.6, lean: 0.25, uArmR: [-1.25, 0, 0.55], lArmR: [-0.1, 0, 0], thighL: [-1.0, 0, 0.3], shinL: [0.9, 0, 0] },
+      },
+      light2: {
+        windup: { twist: -0.6, lean: -0.05, uArmL: [-2.2, 0, 1.0], lArmL: [-1.0, 0, 0] },
+        strike: { twist: 0.6, lean: 0.25, uArmL: [-1.25, 0, -0.55], lArmL: [-0.1, 0, 0], thighR: [-1.0, 0, -0.3], shinR: [0.9, 0, 0] },
+      },
+      light3: {
+        windup: { lean: -0.2, uArmR: [-2.3, 0, -1.1], lArmR: [-0.9, 0, 0], uArmL: [-2.3, 0, 1.1], lArmL: [-0.9, 0, 0] },
+        strike: { lean: 0.35, y: -0.18, uArmR: [-1.2, 0, 0.55], lArmR: [-0.1, 0, 0], uArmL: [-1.2, 0, -0.55], lArmL: [-0.1, 0, 0], thighL: [-1.0, 0, 0.3], shinL: [1.0, 0, 0] },
+      },
+      heavy: {
+        windup: { y: -0.32, lean: 0.1, uArmR: [0.5, 0, -0.5], lArmR: [-0.4, 0, 0], uArmL: [0.5, 0, 0.5], lArmL: [-0.4, 0, 0], thighL: [-1.3, 0, 0.35], shinL: [1.9, 0, 0], thighR: [-1.2, 0, -0.35], shinR: [1.9, 0, 0] },
+        strike: { y: -0.05, lean: 0.6, uArmR: [-1.9, 0, -0.1], lArmR: [-0.2, 0, 0], uArmL: [-1.9, 0, 0.1], lArmL: [-0.2, 0, 0], thighL: [0.2, 0, 0.25], shinL: [0.7, 0, 0], thighR: [0.4, 0, -0.25], shinR: [0.7, 0, 0] },
+      },
+      air: {
+        windup: { lean: -0.15, uArmR: [-2.8, 0, -0.3], lArmR: [-0.7, 0, 0], uArmL: [-2.8, 0, 0.3], lArmL: [-0.7, 0, 0] },
+        strike: { lean: 0.5, uArmR: [-1.0, 0, 0.1], lArmR: [0, 0, 0], uArmL: [-1.0, 0, -0.1], lArmL: [0, 0, 0] },
       },
     },
   },

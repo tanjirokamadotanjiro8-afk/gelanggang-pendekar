@@ -133,6 +133,23 @@ export class BodyShape {
   }
 }
 
+/** `n` titik dari daftar indeks verteks `cand` yang tersebar merata di permukaan badan (titik terjauh berikutnya). */
+export function titikMerata(S, cand, n) {
+  if (!cand.length) return [];
+  const pick = [cand[0]], dm = new Float32Array(cand.length).fill(Infinity);
+  while (pick.length < Math.min(n, cand.length)) {
+    const q = pick[pick.length - 1];
+    let bi = 0, bd = -1;
+    cand.forEach((i, k) => {
+      const d = (S.P[i * 3] - S.P[q * 3]) ** 2 + (S.P[i * 3 + 1] - S.P[q * 3 + 1]) ** 2 + (S.P[i * 3 + 2] - S.P[q * 3 + 2]) ** 2;
+      if (d < dm[k]) dm[k] = d;
+      if (dm[k] > bd) { bd = dm[k]; bi = k; }
+    });
+    pick.push(cand[bi]);
+  }
+  return pick;
+}
+
 export function smoothRing(R, passes) {
   const K = R.length;
   for (let s = 0; s < passes; s++) {

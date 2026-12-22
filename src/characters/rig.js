@@ -205,7 +205,7 @@ export class ProceduralRig {
       for (const m of this.materials) m.emissive.setRGB(v, v, v);
     }
     // bayangan tetap di tanah walau tubuh melompat (root.y diatur fighter view)
-    this.blob.position.y = 0.02 - this.root.position.y;
+    this.blob.position.y = (0.02 - this.root.position.y) / this.root.scale.y;
     const h = Math.max(0, this.root.position.y);
     const s = 1 / (1 + h * 0.6);
     this.blob.scale.set(s, s, s);
