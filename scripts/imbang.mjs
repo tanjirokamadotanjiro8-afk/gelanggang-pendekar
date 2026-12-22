@@ -46,12 +46,15 @@ const tabs = await Promise.all(Array.from({ length: PARALEL }, bukaTab));
 // N laga untuk satu pasangan (a = sisi kiri, b = sisi kanan) di satu tingkat CPU.
 const tanding = (page, a, b, diff) => page.evaluate((a, b, N, diff) => {
   const g = window.__game, hasil = { menangA: 0, menangB: 0, rusakA: 0, rusakB: 0 };
-  g.gambarSekali = () => {}; // logika saja: tidak menggambar apa pun (ribuan laga tanpa jeda memenuhi memori GPU)
+  // Logika saja, tanpa gambar dan tulisan HUD: ribuan laga tanpa jeda menumpuk memori GPU dan elemen halaman (uji jadi lambat).
+  g.gambarSekali = () => {};
+  Object.assign(g.hud, { damageNumber() {}, flash() {}, showBanner() {} });
   for (let r = 0; r < N; r++) {
     g.startMatch({ p1: a, p2: b, mode: 'watch', diff, rounds: 1, s1: null, s2: null });
     g.cpu1.rnd = Math.random; g.cpu2.rnd = Math.random;
     let guard = 0;
     while (g.roundState !== 'ko' && guard++ < 60 * 130) g.step();
+    g.fx.update(9); // bagian gambar tidak jalan di sini: habiskan efek (cincin) laga ini agar tidak menumpuk
     hasil.rusakA += g.f2.maxHp - g.f2.hp; hasil.rusakB += g.f1.maxHp - g.f1.hp;
     if (g.roundWinner === 0) hasil.menangA++; else if (g.roundWinner === 1) hasil.menangB++;
   }

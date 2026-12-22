@@ -624,6 +624,8 @@ export class Fighter {
    * (`naik` m/dtk) selama ancang-ancang; dari udara melayang di tempat (`angkat` m/dtk, gravitasi dikurangi). Pada frame
    * aktif pertama meluncur lurus ke depan lawan (`laju` m/dtk, paling jauh `jarak` m, berhenti sebelum badan
    * bertabrakan) sambil menebas ke bawah; hitbox aktif sampai 3 frame setelah mendarat, lalu pemulihan.
+   * Terkaman (`tunda`): jongkok dulu (bagian ancang-ancang), lalu melompat ke tempat lawan berdiri saat itu; selagi di udara
+   * sasarannya hanya bisa bergeser `kejar` m/dtk, jadi lawan yang berlari ke samping lolos.
    */
   _luncurMulai(m) {
     const L = m.luncur, fwd = this.forward(_v);
@@ -636,18 +638,28 @@ export class Fighter {
     const L = m.luncur, S = this.luncur, { st, ac } = this.ph;
     if (f < st) {
       this.gravMul = S.udara ? 0.25 : 1;
+      const T = S.sasaran;
       if (L.tunda && !S.udara) {
-        // Terkaman: jongkok dulu (`tunda` = bagian ancang-ancang), baru melompat.
         const lepas = Math.round(L.tunda * st);
         if (f < lepas) this._friction(30);
-        else if (f === lepas) { const d = this.forward(_v); this.vel.set(d.x * (L.maju ?? 0), L.naik, d.z * (L.maju ?? 0)); this.game.emit('terkam', { f: this }); }
+        else if (f === lepas) {
+          const d = this.forward(_v);
+          this.vel.set(d.x * (L.maju ?? 0), L.naik, d.z * (L.maju ?? 0));
+          S.sasaran = { x: opp.pos.x, z: opp.pos.z };
+          this.game.emit('terkam', { f: this });
+        } else if (T) {
+          const dx = opp.pos.x - T.x, dz = opp.pos.z - T.z, k = Math.min(1, ((L.kejar ?? 0) * DT) / (Math.hypot(dx, dz) || 1));
+          T.x += dx * k; T.z += dz * k;
+        }
       }
-      if (this.toOpp.dist < 9) this._turnToward(Math.atan2(this.toOpp.x, this.toOpp.z), 0.3);
+      if (T) this._turnToward(Math.atan2(T.x - this.pos.x, T.z - this.pos.z), 0.3);
+      else if (this.toOpp.dist < 9) this._turnToward(Math.atan2(this.toOpp.x, this.toOpp.z), 0.3);
       return;
     }
     if (f === st) {
-      const d = Math.min(L.jarak ?? 5, Math.max(0, this.toOpp.dist - this.bodyR - opp.bodyR - 0.05));
-      const ux = this.toOpp.x, uz = this.toOpp.z, h = Math.max(0, this.pos.y);
+      const T = S.sasaran, jauh = T ? Math.hypot(T.x - this.pos.x, T.z - this.pos.z) || 1 : this.toOpp.dist;
+      const ux = T ? (T.x - this.pos.x) / jauh : this.toOpp.x, uz = T ? (T.z - this.pos.z) / jauh : this.toOpp.z, h = Math.max(0, this.pos.y);
+      const d = Math.min(L.jarak ?? 5, Math.max(0, jauh - this.bodyR - opp.bodyR - 0.05));
       const n = Math.max(4, Math.min(ac - 3, Math.ceil(Math.hypot(d, h) / (L.laju * DT))));
       this.yaw = Math.atan2(ux, uz);
       this.vel.set(ux * d / (n * DT), -h / (n * DT), uz * d / (n * DT));

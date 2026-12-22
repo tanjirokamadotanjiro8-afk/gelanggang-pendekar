@@ -70,7 +70,7 @@ export class CpuController {
       const willParry = willBlock && r() < p.parry;
       const delay = Math.max(1, Math.round(p.reaction * (0.7 + r() * 0.6)));
       const st = opp.ph?.st ?? 10, H = opp.move?.hentak;
-      if (opp.move?.cengkeram && willBlock) {
+      if (opp.move?.cengkeram && willBlock && !me.besar) {
         // Cengkeraman makhluk besar menembus tangkisan biasa: Tepis tepat waktu, atau lompat/menjauh.
         if (willParry) this.reactQueue.push({ at: this.t + Math.max(delay, st - 3 - Math.floor(r() * 4)), kind: 'parry', startup: st });
         else this.reactQueue.push({ at: this.t + Math.max(delay, st - (me.hover ? 8 : 14)), kind: 'hindar', startup: st });
@@ -82,6 +82,7 @@ export class CpuController {
       } else if (opp.move?.rendah && willBlock && !willParry && r() < 0.5 && dist < reachOf(opp.move, me.hurtR ?? HURT_R) + 0.6) {
         // Sapuan rendah (Sapuan Ekor): dilompati tepat sebelum ekor tiba (Lesat bagi makhluk melayang).
         this.reactQueue.push({ at: this.t + Math.max(delay, st - (me.hover ? 3 : 7)), kind: 'lompat', startup: st });
+        // (Terhadap sesama makhluk besar ia hanya pukulan berat biasa: cukup ditangkis.)
       } else this.reactQueue.push({ at: this.t + delay, kind: willParry ? 'parry' : willBlock ? 'block' : 'none', startup: st });
     }
     // Serangan jarak jauh lawan: tangkis, atau (anak sumpit yang melesat lurus) bergeser ke samping.
@@ -140,7 +141,7 @@ export class CpuController {
         const id = opp.buffer.frame - opp.stateFrame;
         if (this.ayunan?.id !== id) this.ayunan = { id, henti: r() < p.block };
         if (this.ayunan.henti) {
-          if (!opp.move.cengkeram) this.blocking = Math.max(this.blocking, opp.ph.st + opp.ph.ac - opp.stateFrame + 3);
+          if (!opp.move.cengkeram || me.besar) this.blocking = Math.max(this.blocking, opp.ph.st + opp.ph.ac - opp.stateFrame + 3);
           return out;
         }
       }
@@ -154,6 +155,12 @@ export class CpuController {
     // Lesat (makhluk melayang): Serang selagi melesat bila lawan sudah dekat.
     if (me.state === 'lesat') {
       out.wx = me.lesat.x; out.wz = me.lesat.z; out.mag = 1;
+      // Sesama makhluk besar: patukan ringan yang kena tidak menyentak lawan, jadi dipotong ke serangan berat (sekali putusan per pukulan).
+      if (me.besar && opp.besar?.tahanRingan && me.hitConfirmed && me.move?.kelas === 'ringan' && me.move.cancel?.includes('heavy')) {
+        const id = me.buffer.frame - me.stateFrame;
+        if (this.potong?.id !== id) this.potong = { id, ya: r() < p.cancel };
+        if (this.potong.ya) { out.pressed.push('heavy'); return out; }
+      }
       if (dist < 2.1 && me.stateFrame >= 3 && !opp.invulnerable && r() < 0.3 * aggr) out.pressed.push('light');
       return out;
     }
