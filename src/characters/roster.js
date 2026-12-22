@@ -44,7 +44,7 @@ function makeDef(c) {
     name: c.nama,
     jenis: c.jenis,
     makhluk: c.jenis === 'makhluk',
-    // Bentuk badan: humanoid (rig Quaternius + skala tulang) atau bolaApi (digerakkan prosedural, apiRig.js).
+    // Bentuk badan: humanoid (rig Quaternius + skala tulang), bolaApi (apiRig.js), atau ular (ularRig.js), keduanya prosedural.
     bentuk: c.bentuk || 'humanoid',
     school: c.perguruan || c.asal,
     latar: c.latar,

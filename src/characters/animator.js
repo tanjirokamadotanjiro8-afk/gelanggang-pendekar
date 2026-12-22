@@ -20,6 +20,7 @@ export const SALTO_PUSAT = 0.9;
  * salto lompatan kedua, atau telentang saat dicengkeram dan dibanting makhluk besar (Fighter.heldTilt, heldTurun).
  */
 export function putarBadan(f, sub = 0) {
+  if (f?.state === 'held' && f.heldLilit) return { sudut: -(f.heldTilt || 0) * 0.5, turun: 0 };
   if (f?.state === 'held') return { sudut: -(f.heldTilt || 0), turun: f.heldTurun || 0 };
   return { sudut: saltoAngle(f, sub), turun: 0 };
 }
@@ -97,6 +98,11 @@ export function computePose(f, def, time) {
     pose = P.jump; sharp = 12;
   } else if (s === 'lesat') {
     pose = { ...P.idle, lean: 0.45 }; sharp = 24;
+  } else if (s === 'held' && f.heldLilit) {
+    // Terlilit: berdiri, lengan terjepit di sisi badan, meronta; melenting saat diremas.
+    const w = Math.sin(fr * 0.42) * 0.12, k = f.heldTilt * 1.6;
+    pose = { ...P.stagger, y: 0, lean: -0.1 - k * 0.6, roll: w, twist: 0, uArmL: [0.05, 0, 0.06], uArmR: [0.05, 0, -0.06], lArmL: [-0.15, 0, 0], lArmR: [-0.15, 0, 0], thighL: [0, 0, 0.03], thighR: [0, 0, -0.03], shinL: [0.08, 0, 0], shinR: [0.08, 0, 0], head: [-0.25 - k, 0, -w] };
+    sharp = 24;
   } else if (s === 'held') {
     // Dicengkeram makhluk besar: meronta; badan diputar rig (putarBadan).
     const w = Math.sin(fr * 0.8) * 0.35;

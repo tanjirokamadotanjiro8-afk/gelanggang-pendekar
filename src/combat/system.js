@@ -4,7 +4,8 @@
 // sisiBelakang (Rencong), balasTepis (Badik), tarik (Celurit), lemahDekat (Tombak, anak sumpit), perlambat (anak sumpit,
 // Kabut Merayap), lentur (Selendang Besi);
 // tebasanLebar (Mandau) sudah melebarkan hitbox di weapons.js.
-// Makhluk (CLAUDE.md §8): super armor makhluk besar, cengkeraman (`cengkeram`), dan gelombang tanah (`hentak`).
+// Makhluk (CLAUDE.md §8): super armor makhluk besar, cengkeraman (`cengkeram`, juga lilitan yang meremas), gelombang tanah
+// (`hentak`), dan sapuan rendah yang bisa dilompati (`rendah`).
 import * as THREE from 'three';
 import common from './data/common.json';
 import { feel, reactionFor, STRENGTH_OF } from './tuning.js';
@@ -20,6 +21,8 @@ export class CombatSystem {
   checkMelee(att, def, m) {
     if (def.invulnerable) return;
     if (m.hentak) { this._hentak(att, def, m); return; }
+    // Sapuan rendah (Sapuan Ekor): lawan yang melompat (kaki di atas `rendah` m) atau melesat lolos.
+    if (m.rendah && (def.pos.y > m.rendah || def.state === 'lesat')) return;
     // Lawan yang melompat atau melesat tidak bisa dicengkeram.
     if (m.cengkeram && (def.pos.y > (m.cengkeram.naikMaks ?? 0.35) || def.state === 'launch' || def.state === 'lesat')) return;
     const r = att.hitCapsule(m, _p, _q);
@@ -70,12 +73,13 @@ export class CombatSystem {
   }
 
   /**
-   * @param h data serangan (move atau projectile): damage, kelas, hitstun, push, dsb.
+   * @param h data serangan (move atau projectile): damage, kelas, hitstun, push, dsb. `remas` = remasan pada lawan yang
+   *   sedang dililit (`held`, yang kebal terhadap serangan lain): melukai tanpa reaksi.
    * @returns 'hit' | 'block' | 'parry' | 'armor' | null
    */
   resolve(att, def, h, pos, isProjectile, dir) {
     const g = this.game;
-    if (def.invulnerable) return null;
+    if (def.invulnerable && !h.remas) return null;
     let dx, dz;
     if (dir) { dx = dir.x; dz = dir.z; } else {
       dx = def.pos.x - att.pos.x; dz = def.pos.z - att.pos.z;
@@ -174,7 +178,10 @@ export class CombatSystem {
     // goyahnya. Serangan berat, kaitan, tarikan, Tepis, dan Pamungkas tetap berlaku.
     const tahan = !!def.besar?.tahanRingan && kelas === 'ringan' && !armored && !trip && !pull && def.hp > 0;
     let stopMs, applied = reaction;
-    if (armored && def.hp > 0) {
+    if (h.remas && def.hp > 0) {
+      stopMs = feel.hitstopMs.remas;
+      applied = 'lilit'; // tetap terlilit
+    } else if (armored && def.hp > 0) {
       g.emit('armorHit', { att, def, pos: pos.clone(), dmg });
       stopMs = feel.hitstopMs.ringan;
       applied = 'armor'; // ditahan Perisai Cadas: tidak ada reaksi
@@ -197,10 +204,10 @@ export class CombatSystem {
     if (slowed) def.slowDown(h.perlambat.frame, h.perlambat.kali, h.warna?.jejak ?? att.palette.glow);
     g.addHitstop(stopMs);
     const G = feel.getaran;
-    g.camera.shake(G[kelas] ?? G.ringan);
+    g.camera.shake(h.remas ? G.remas : G[kelas] ?? G.ringan);
     g.camera.kick(dx, dz, G.dorongKamera[kelas] || 0);
     g.camera.fovKick(G.fovKick[kelas] || 0);
-    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch' && !h.banting, banting: !!h.banting, tumbang: tumbang && applied === 'launch', sisi, balas, tarik: pulled, dekat, lambat: slowed });
+    g.emit('hit', { att, def, pos: pos.clone(), dir: { x: dx, z: dz }, dmg, kelas, strength, reaction: applied, hitstopMs: stopMs, isProjectile, combo: def.comboCount, color: att.palette.glow, bunyi: h.bunyi, counter, trip: trip && applied === 'launch' && !h.banting, banting: !!h.banting, lilit: !!h.cengkeram?.lilit, tumbang: tumbang && applied === 'launch', sisi, balas, tarik: pulled, dekat, lambat: slowed, remas: !!h.remas });
     if (def.hp <= 0) g.emit('ko', { att, def });
     return armored ? 'armor' : 'hit';
   }

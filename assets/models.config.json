@@ -32,6 +32,10 @@
     "rebah": 0.1, "bangun": 0.08, "menang": 0.3, "kalah": 0.3
   },
   "hitbox": { "dariTulang": true, "batasGeser": 0.35, "titikSenjata": 0.6 },
+  "klipUmum": {
+    "_catatan": "Klip untuk semua karakter (dipakai bila karakter & kelas senjatanya tidak punya sendiri). terlilit = lawan di dalam Lilitan Naga: berdiri, kedua lengan terjepit di sisi badan (raih.tetap), badan menggeliat lewat kode.",
+    "terlilit": { "klip": "Hit_Chest", "mulai": 0.1, "akhir": 0.12, "raih": { "kanan": [0.21, 0.8, 0.04], "kiri": [-0.21, 0.8, 0.04], "tetap": true } }
+  },
   "kelasSenjata": {
     "tongkat": {
       "_catatan": "Tongkat Bambu (Raka): klip pedang dua tangan dari UAL, tongkat di tangan kanan.",

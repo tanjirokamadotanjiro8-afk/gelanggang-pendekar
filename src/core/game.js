@@ -88,12 +88,13 @@ export class Game {
 
   _bindEvents() {
     this.on('hit', (e) => {
-      audio.hit(e.strength, e.bunyi); // proyektil ilmu tidak membawa bunyi senjata; anak sumpit membawa 'tiup'
+      if (e.remas) audio.air('remas'); // Lilitan Naga: bunyi remasan, bukan gigitan
+      else audio.hit(e.strength, e.bunyi); // proyektil ilmu tidak membawa bunyi senjata; anak sumpit membawa 'tiup'
       if (this.matchCfg.mode === 'training' || e.strength !== 'light') this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, e.strength);
       // Properti khusus senjata: teks singkat di atas benturan.
       if (e.counter) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'SERANG BALIK', 'special', 0.45); }
       if (e.trip) this.hud.damageNumber(e.pos, this.camera.cam, 'TERKAIT', 'special', 0.45);
-      if (e.banting) this.hud.damageNumber(e.pos, this.camera.cam, 'DIBANTING', 'special', 0.45);
+      if (e.banting) this.hud.damageNumber(e.pos, this.camera.cam, e.lilit ? 'DILONTARKAN' : 'DIBANTING', 'special', 0.45);
       if (e.tumbang) this.hud.damageNumber(e.pos, this.camera.cam, 'TUMBANG', 'special', 0.45);
       if (e.sisi) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, e.sisi === 'belakang' ? 'DARI BELAKANG' : 'DARI SAMPING', 'special', 0.45); }
       if (e.balas) { audio.counter(); this.hud.damageNumber(e.pos, this.camera.cam, 'BALAS TEPIS', 'special', 0.45); }
@@ -106,6 +107,7 @@ export class Game {
     this.on('parry', (e) => { audio.parry(); this.hud.damageNumber(e.pos, this.camera.cam, 'TEPIS!', 'heavy'); });
     this.on('armorHit', (e) => { audio.block(); this.hud.damageNumber(e.pos, this.camera.cam, e.dmg, 'block'); });
     this.on('step', (e) => {
+      if (e.f.def.bentuk === 'ular') { audio.air('rayap'); return; }
       if (!e.f.besar) { audio.step(e.run); return; }
       audio.raksasa('langkah'); // makhluk besar: derap berat yang sedikit menggetarkan kamera
       if (this.mode === 'fight') this.camera.shake(feel.getaran.langkahBesar);
@@ -115,7 +117,8 @@ export class Game {
     this.on('active', (e) => {
       const m = e.move;
       if (m.type === 'projectile') audio.throw(m.projectile.kind);
-      else if (['shield', 'sapuan', 'luncur', 'dorong', 'hentak'].includes(m.type)) audio.jurus(e.f.def.unsur);
+      else if (m.rendah) audio.air('sapu');
+      else if (['shield', 'sapuan', 'luncur', 'dorong', 'hentak', 'cengkeram'].includes(m.type)) audio.jurus(e.f.def.unsur);
       else audio.whoosh(m.kelas === 'berat' ? 'heavy' : 'light', m.bunyi);
     });
     this.on('moveStart', (e) => { if (e.id === 'jurus' && e.move.type === 'projectile') audio.jurus(e.f.def.unsur); });
@@ -140,11 +143,13 @@ export class Game {
     this.on('tapakPukul', () => audio.tapak('pukul'));
     // Makhluk besar: Hentak Bumi menggetarkan kamera saat kaki menghantam tanah; cengkeraman & bantingan.
     this.on('active', (e) => { if (e.move.hentak) this.camera.shake(feel.getaran.hentakBumi); });
-    this.on('grab', () => audio.raksasa('cengkeram'));
+    this.on('grab', (e) => (e.att.move?.cengkeram?.lilit ? audio.air('lilit') : audio.raksasa('cengkeram')));
     this.on('banting', () => { audio.raksasa('banting'); this.camera.shake(feel.getaran.banting); });
+    this.on('lontar', () => { audio.air('lontar'); this.camera.shake(feel.getaran.lontarLilit); });
     // Amuk Alas (Buto Alas): batang pohon tercabut, ayunan, hantaman. Geni Sungsang (Banaspati): berubah wujud, lidah api.
     this.on('amuk', (e) => audio.raksasa(e.jenis, e.last));
     this.on('geni', (e) => audio.apiBiru(e.jenis, e.last));
+    this.on('gerbang', (e) => audio.air(e.jenis, e.i)); // Penjaga Gerbang (Naga Tirta)
     this.on('hit', () => this.stats.hits++);
     this.on('block', () => this.stats.blocks++);
     this.on('parry', () => this.stats.parries++);

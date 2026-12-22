@@ -18,6 +18,7 @@ import { paletteColor } from './palette.js';
 import { buildPakaian, applyBoneScale } from './pakaian.js';
 import { flexState, spinAngle } from './weaponModels.js';
 import { ApiRig } from './apiRig.js';
+import { UlarRig } from './ularRig.js';
 
 const BASE = import.meta.env.BASE_URL;
 let config = { characters: {}, sounds: {} };
@@ -62,7 +63,7 @@ export async function loadModelConfig() {
   modelInfo.rambut = [...hairLib.keys()];
   const kurang = new Set();
   for (const c of Object.values(config.characters || {})) for (const n of clipNames(c.klip)) if (!clipLib.has(n)) kurang.add(n);
-  for (const def of ROSTER) modelInfo.karakter[def.id] = def.bentuk === 'bolaApi' ? 'prosedural' : usable(def) ? 'model' : 'placeholder';
+  for (const def of ROSTER) modelInfo.karakter[def.id] = def.bentuk !== 'humanoid' ? 'prosedural' : usable(def) ? 'model' : 'placeholder';
   for (const k of Object.values(config.kelasSenjata || {})) for (const n of clipNames(k.klip)) if (!clipLib.has(n)) kurang.add(n);
   modelInfo.kurang = [...kurang];
   if (kurang.size) console.warn('[model] Klip tidak ditemukan (dipakai klip cadangan):', [...kurang].join(', '));
@@ -90,12 +91,13 @@ function usable(def) {
 
 /**
  * Membuat rig untuk karakter: model GLTF bila tersedia, jika tidak placeholder. Makhluk yang tidak berbentuk manusia
- * (`bentuk: "bolaApi"`, Banaspati) selalu memakai rig prosedural sendiri (apiRig.js); model dasar `pria` hanya dipakai
- * untuk wujud manusia api di Pamungkasnya.
+ * selalu memakai rig prosedural sendiri: `bentuk: "bolaApi"` (Banaspati, apiRig.js; model dasar `pria` hanya dipakai untuk
+ * wujud manusia api di Pamungkasnya) dan `bentuk: "ular"` (Naga Tirta, ularRig.js).
  * opts.weapon = entri weapons.json (bawaan karakter bila kosong), opts.variant = varian senjata (mis. luk keris).
  */
 export function createRig(def, palette, opts = {}) {
   if (def.bentuk === 'bolaApi') return new ApiRig(def, palette, { gltf: baseCache.get('pria') });
+  if (def.bentuk === 'ular') return new UlarRig(def, palette);
   if (usable(def)) {
     try { return new GltfRig(def, palette, baseCache.get(def.look.modelDasar.badan), config.characters[def.id], opts); } catch (e) {
       console.warn(`[model] Rig model ${def.id} gagal dibuat; memakai placeholder.`, e);
@@ -191,12 +193,12 @@ const STATE_KEY = {
 const FALLBACK = {
   jalan: 'diam', lari: 'jalan', lompat: 'diam', mendarat: 'diam', tangkis: 'diam', tangkisKena: 'tangkis', kena: 'diam',
   terpental: 'kena', dipatahkan: 'terpental', terlempar: 'terpental', rebah: 'terlempar', bangun: 'diam', menang: 'diam', kalah: 'diam',
-  tertangkap: 'terlempar',
+  tertangkap: 'terlempar', terlilit: 'kena',
 };
 const LOOP_KEYS = new Set(['diam', 'jalan', 'lari', 'lompat', 'menang']);
 const FADE_GROUP = {
   kena: 'kena', terpental: 'kena', dipatahkan: 'kena', tangkisKena: 'kena', tangkis: 'tangkis', lompat: 'lompat', mendarat: 'mendarat',
-  terlempar: 'terlempar', rebah: 'rebah', bangun: 'bangun', menang: 'menang', kalah: 'kalah', tertangkap: 'kena',
+  terlempar: 'terlempar', rebah: 'rebah', bangun: 'bangun', menang: 'menang', kalah: 'kalah', tertangkap: 'kena', terlilit: 'kena',
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -428,7 +430,7 @@ class GltfRig {
   // ---------- pemilihan klip ----------
   /** Klip dari kelas senjata lebih dulu (sikap, tangkis, serangan ringan & berat), lalu dari karakter. */
   _spec(key, moveId, ultPose) {
-    const K = this.cfg.klip || {}, C = this.classKlip || {};
+    const K = this.cfg.klip || {}, C = this.classKlip || {}, U = config.klipUmum || {};
     if (key === 'serangan') {
       const s = C.serangan?.[moveId] ?? K.serangan?.[moveId];
       // Pamungkas dan serangan dua bagian (ancang + pukul, mis. Tapak Dorong): bagian dipilih menurut pose.
@@ -439,7 +441,7 @@ class GltfRig {
       return n && clipLib.has(n.klip) ? n : this._spec('diam');
     }
     for (let k = key, guard = 0; k && guard < 6; k = FALLBACK[k], guard++) {
-      let spec = C[k] ?? K[k];
+      let spec = C[k] ?? K[k] ?? U[k];
       if (Array.isArray(spec)) spec = spec[this.hitAlt % spec.length];
       const n = norm(spec);
       if (n && clipLib.has(n.klip)) return { ...n, _key: k };
@@ -487,7 +489,7 @@ class GltfRig {
       const k = f.ultPose === 'strike' ? 'pukul' : f.ultPose === 'windup' || !f.ultPose ? 'ancang' : f.ultPose; // penutup atau bagian lain
       return [`serangan:ultimate:${k}`, this._spec('serangan', 'ultimate', f.ultPose)];
     }
-    const key = STATE_KEY[f.state] || 'diam';
+    const key = f.state === 'held' && f.heldLilit ? 'terlilit' : STATE_KEY[f.state] || 'diam';
     return [key, null];
   }
 
@@ -593,6 +595,7 @@ class GltfRig {
       pelvis.position.multiplyScalar(this.pelvisScale);
     }
     this._stance(this.stanceW);
+    if (f?.state === 'held' && f.heldLilit) this._meronta(f);
     if (spec?.tendang) {
       const w = progress ?? attackWeight(f, 2); // kaki baru dilecut menjelang dampak
       if (w > 0.001) {
@@ -617,6 +620,22 @@ class GltfRig {
         this._saved.push([hand.quaternion, hand.quaternion.clone()]);
         this._aim(hand, spec.arahBilah, w);
       }
+    }
+  }
+
+  /**
+   * Terlilit (Lilitan Naga): badan menggeliat ke kiri-kanan dan melenting ke belakang setiap diremas (heldTilt); lengan
+   * terjepit di sisi badan lewat `raih.tetap` pada klip `terlilit`.
+   */
+  _meronta(f) {
+    const w = Math.min(1, f.stateFrame / 10), g = Math.sin(this.time * 15) * 0.12 * w, k = f.heldTilt * 1.6;
+    this.model.getWorldQuaternion(_q3);
+    const x = _k[1].set(1, 0, 0).applyQuaternion(_q3).clone(), z = _k[1].set(0, 0, 1).applyQuaternion(_q3).clone();
+    for (const [n, a, b] of [['spine_01', -0.5 * k, g * 0.6], ['spine_02', -0.6 * k, g], ['neck_01', -0.7 * k, -g * 1.2], ['Head', -0.9 * k, -g]]) {
+      const B = this.bones[n];
+      if (!B) continue;
+      this._saved.push([B.quaternion, B.quaternion.clone()]);
+      this._rotWorld(B, x, a); this._rotWorld(B, z, b);
     }
   }
 

@@ -1,13 +1,14 @@
-// Adegan Pamungkas makhluk (dipanggil dari ultimate.js): Amuk Alas (Buto Alas) dan Geni Sungsang (Banaspati).
+// Adegan Pamungkas makhluk (dipanggil dari ultimate.js): Amuk Alas (Buto Alas) dan Geni Sungsang (Banaspati), ditambah
+// persiapan, pembersihan, dan alat kamera untuk semua adegan makhluk (Naga Tirta: adeganNaga.js).
 // Amuk Alas: batang pohon digerakkan lewat tabel bingkai di ruang petarung [kanan, atas, depan]; kedua tangan mengikutinya (IK).
 // Geni Sungsang: adegan mengisi `S.geni` (wujud, langkah tangan, lidah api); ApiRig yang menggambarnya (apiRig.js).
 import * as THREE from 'three';
 import { feel } from './tuning.js';
 import { segmentVsCylinders } from '../core/collision.js';
 import { BATANG, buatBatang, buangBatang, jariBatang } from '../fx/batangPohon.js';
+import { arahDunia, clamp01, halus, keDunia, pilihPose } from './adeganBantu.js';
+import { buangNaga, selesaiNaga, siapkanNaga } from './adeganNaga.js';
 
-const clamp01 = (x) => Math.min(1, Math.max(0, x));
-const halus = (t) => t * t * (3 - 2 * t);
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 
@@ -71,19 +72,6 @@ function letak(tabel, f, out) {
   out.G.set(L(1), L(2), L(3)); out.D.set(L(4), L(5), L(6)).normalize();
   out.condong = L(7); out.w = L(8);
   return out;
-}
-
-const pilihPose = (daftar, f) => { let p = daftar[0][1]; for (const [fr, nama] of daftar) if (f >= fr) p = nama; return p; };
-
-/** Titik [kanan, atas, depan] petarung → dunia, dari letak & hadap rig (halus antar-frame) atau petarung. */
-function keDunia(att, v, out) {
-  const s = Math.sin(att.yaw), c = Math.cos(att.yaw);
-  // depan = (sin, cos); kanan = (−cos, sin)
-  return out.set(att.pos.x - c * v.x + s * v.z, att.pos.y + v.y, att.pos.z + s * v.x + c * v.z);
-}
-function arahDunia(att, v, out) {
-  const s = Math.sin(att.yaw), c = Math.cos(att.yaw);
-  return out.set(-c * v.x + s * v.z, v.y, s * v.x + c * v.z);
 }
 
 /** Memasang letak batang & membawa kedua tangan ke batang (dipanggil rig setelah klip; `rig.ekstra`). */
@@ -437,17 +425,22 @@ export function siapkanMakhluk(game, f) {
   for (const m of [M.jurus, M.ranged]) if (m.projectile) benda.push(game.projectiles.siapkan(f, m.projectile));
   if (jenis === 'geniSungsang') benda.push(f.rig.siapkan());
   if (jenis === 'amukAlas') benda.push(f.batang = buatBatang(f.palette));
+  if (jenis === 'penjagaGerbang') benda.push(...siapkanNaga(f));
   game.gambarSekali(benda);
 }
 
 /** Petarung diganti (laga baru): membuang benda yang disiapkan untuknya. */
-export function buangMakhluk(f) { if (f.batang) { buangBatang(f.batang); f.batang = null; } }
+export function buangMakhluk(f) {
+  if (f.batang) { buangBatang(f.batang); f.batang = null; }
+  if (f.ombak) buangNaga(f);
+}
 
 /** Membersihkan adegan (juga bila pertandingan dihentikan di tengah adegan). */
 export function selesaiMakhluk(S) {
   if (S.batang) { S.batang.removeFromParent(); S.batang = null; }
   if (S.att.rig) { S.att.rig.ekstra = null; if (S.geni) S.att.rig.geni = null; }
   if (S.kind === 'amukAlas') S.att.pos.y = 0;
+  if (S.kind === 'penjagaGerbang') selesaiNaga(S);
 }
 
 /** Kamera adegan tidak terhalang lentera, batu, atau bambu: ditarik ke depan rintangan. */

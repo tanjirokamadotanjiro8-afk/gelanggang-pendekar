@@ -77,9 +77,10 @@ export class Fighter {
     this.gravMul = 1;       // pengali gravitasi frame ini (melayang, meluncur)
     this.melayang = false;  // sedang melayang frame ini (jatuh dibatasi ilmu.peringan.layangJatuh)
     this.luncur = null;     // keadaan jurus luncur (Tapak Daun Jatuh)
-    this.grab = null;       // sedang mencengkeram lawan: { opp, t, p, fase } (cengkeraman makhluk besar)
+    this.grab = null;       // sedang mencengkeram lawan: { opp, t, p, fase, lilit } (cengkeraman makhluk besar)
     this.heldTilt = 0;      // miring badan saat dicengkeram (rad, untuk rig)
     this.heldTurun = 0;     // badan yang dibanting merapat ke tanah (m, untuk rig)
+    this.heldLilit = false; // terlilit (Lilitan Naga): berdiri terjepit, bukan terangkat (untuk rig)
     this.sudahBanting = false; // pemulihan sesudah membanting (klip bantingan diteruskan)
     this.lesat = null;      // arah Lesat (makhluk melayang)
     this.buffer.clear();
@@ -96,7 +97,7 @@ export class Fighter {
     if (this.grab && s !== 'attack') this._lepasCengkeram(); // terganggu saat mencengkeram: lawan terlepas
     this.state = s; this.stateFrame = 0;
     this.gravMul = 1; this.melayang = false;
-    if (s !== 'held') { this.heldTilt = 0; this.heldTurun = 0; }
+    if (s !== 'held') { this.heldTilt = 0; this.heldTurun = 0; this.heldLilit = false; }
     if (s !== 'air' && s !== 'attack') this.saltoSisa = 0;
     if (this.larut && s !== 'attack' && s !== 'ultimate') this.larut = false; // kabut tidak pernah tertinggal
   }
@@ -538,12 +539,15 @@ export class Fighter {
    */
   mulaiCengkeram(opp) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = opp.pos.x - this.pos.x, dz = opp.pos.z - this.pos.z;
-    this.grab = { opp, t: 0, p: 0, fase: 'angkat', dari: [s * dz - c * dx, opp.pos.y, s * dx + c * dz] };
+    const lilit = this.move.cengkeram.lilit ? { lilit: 0, remas: 0 } : null;
+    this.grab = { opp, t: 0, p: 0, fase: lilit ? 'lilit' : 'angkat', dari: [s * dz - c * dx, opp.pos.y, s * dx + c * dz], lilit };
     opp.vel.set(0, 0, 0);
     opp.setState('held');
+    opp.heldLilit = !!lilit;
   }
 
   _cengkeramTick(m, opp) {
+    if (m.cengkeram.lilit) { this._lilitTick(m, opp); return; }
     const C = m.cengkeram, S = this.grab, A = S.dari, B = C.puncak, D = C.jatuh, M = C.miring ?? 1.2;
     const t = S.t++, a = C.angkat, b = a + C.tahan;
     this.vel.x = 0; this.vel.z = 0;
@@ -566,15 +570,46 @@ export class Fighter {
     if (t >= b + C.banting - 1) this._banting(m, opp);
   }
 
-  /** Lawan membentur tanah: kerusakan cengkeraman, lalu ia terpental rendah dan rebah. */
+  /**
+   * Cengkeraman yang melilit (`cengkeram.lilit`, mis. Lilitan Naga): lawan ditarik ke `letak` [depan, tinggi] m selagi badan
+   * melingkarinya (`lilit` frame), diremas `remas.kali` kali tiap `remas.jeda` frame (masing-masing `remas.damage`), lalu
+   * lilitan mengencang (`lepas` frame) dan melontarkannya (kerusakan penutup `damage`, `push`, `naik`).
+   * grab.lilit = { lilit, remas } (0–1) dibaca rig: seberapa jauh badan melingkar & seberapa kencang.
+   */
+  _lilitTick(m, opp) {
+    const C = m.cengkeram, S = this.grab, R = C.remas, L = S.lilit, t = S.t++, akhir = C.lilit + R.kali * R.jeda;
+    this.vel.x = 0; this.vel.z = 0;
+    this.stateFrame = this.ph.st + this.ph.ac - 1;
+    const u = halus(clamp01(t / C.lilit));
+    L.lilit = u; S.p = u;
+    this.localToWorld([lerp(S.dari[0], 0, u), lerp(S.dari[1], C.letak[1], u), lerp(S.dari[2], C.letak[0], u)], opp.pos);
+    opp.yaw = this.yaw + Math.PI;
+    if (t < C.lilit) { opp.heldTilt = 0.05 * u; return; }
+    if (t >= akhir) { // mengencang terakhir kali, lalu dilontarkan
+      S.fase = 'lepas'; L.remas = halus(clamp01((t - akhir + 1) / C.lepas));
+      opp.heldTilt = 0.05 + 0.12 * L.remas;
+      if (t >= akhir + C.lepas - 1) this._banting(m, opp);
+      return;
+    }
+    S.fase = 'remas';
+    const k = (t - C.lilit) % R.jeda, tekan = R.jeda - 5; // mengencang di akhir tiap jeda, lalu mengendur
+    L.remas = k >= tekan ? (k - tekan + 1) / 5 : Math.max(0, 1 - (k + 1) / 5) * (t - C.lilit >= R.jeda ? 1 : 0);
+    opp.heldTilt = 0.05 + 0.1 * L.remas;
+    if (k !== R.jeda - 1) return;
+    const pos = opp.pos.clone(); pos.y += 1.0;
+    this.game.combat.resolve(this, opp, { ...m, damage: R.damage, kelas: 'ringan', meterGain: 0, remas: true }, pos, false);
+    if (opp.hp <= 0) { this.grab = null; this.sudahBanting = true; } // kalah oleh remasan: lilitan terlepas
+  }
+
+  /** Lawan membentur tanah (atau dilontarkan lilitan): kerusakan cengkeraman, lalu ia terpental rendah dan rebah. */
   _banting(m, opp) {
-    const C = m.cengkeram;
+    const C = m.cengkeram, lilit = !!C.lilit;
     this.grab = null;
     this.sudahBanting = true;
     opp.pos.y = 0;
     opp.setState('stagger'); opp.stun = 1; opp.stunTotal = 1; // tidak lagi `held` (kebal) saat kerusakan dihitung
-    const pos = opp.pos.clone(); pos.y += 0.35;
-    this.game.emit('banting', { att: this, def: opp, pos: opp.pos.clone() });
+    const pos = opp.pos.clone(); pos.y += lilit ? 1.0 : 0.35;
+    this.game.emit(lilit ? 'lontar' : 'banting', { att: this, def: opp, pos: opp.pos.clone() });
     this.game.combat.resolve(this, opp, { ...m, damage: C.damage, push: C.push ?? 2.5, jatuhkan: { naik: C.naik ?? 5 }, banting: true }, pos, false);
   }
 

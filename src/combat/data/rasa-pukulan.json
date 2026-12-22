@@ -1,13 +1,14 @@
 {
   "_catatan": "NILAI BAWAAN RASA PUKULAN — satu-satunya tempat angka-angka ini (lihat CLAUDE.md). Waktu dalam milidetik (ms) atau frame logika (1 frame = 1/60 dtk ≈ 16,7 ms). Panel Setel di game hanya mengubah nilai sementara di perangkat; tombol 'Salin Nilai' menghasilkan teks yang bisa ditempel ke sesi berikutnya untuk ditulis ke file ini.",
   "hitstopMs": {
-    "_catatan": "Lama hit-stop (semua gerak berhenti sesaat) menurut kelas serangan. pamungkasBeruntun = pukulan-pukulan di tengah adegan Pamungkas.",
+    "_catatan": "Lama hit-stop (semua gerak berhenti sesaat) menurut kelas serangan. pamungkasBeruntun = pukulan-pukulan di tengah adegan Pamungkas; remas = tiap remasan Lilitan Naga.",
     "ringan": 50,
     "berat": 90,
     "pamungkas": 150,
     "pamungkasBeruntun": 35,
     "tangkis": 35,
-    "tepis": 130
+    "tepis": 130,
+    "remas": 30
   },
   "beku": { "_catatan": "Selama hit-stop: getarKena = getar petarung yang terkena (meter), animasi = pengali laju animasi (0 = diam total).", "getarKena": 0.08, "animasi": 0.12 },
   "getaran": {
@@ -32,6 +33,10 @@
     "hentakBumi": 0.42,
     "amukAlas": 0.3,
     "geniSungsang": 0.26,
+    "remas": 0.13,
+    "lontarLilit": 0.32,
+    "sapuanEkor": 0.14,
+    "penjagaGerbang": 0.28,
     "dorongKamera": { "ringan": 0.0, "berat": 0.14, "pamungkas": 0.3 },
     "fovKick": { "ringan": 0, "berat": 2.5, "pamungkas": 5 }
   },

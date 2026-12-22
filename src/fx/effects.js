@@ -5,6 +5,7 @@ import { ParticleSystem } from './particles.js';
 import { WeaponTrail } from './trails.js';
 import { makeToon, smoothNormalGeometry, outlineMat } from './toon.js';
 import { feel } from '../combat/tuning.js';
+import { percikAir, rayap, remasan, sapuanEkor } from './efekMakhluk.js';
 
 const _t = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sh = new THREE.Vector3();
@@ -194,6 +195,7 @@ export class Effects {
     g.on('projectileEnd', (e) => {
       if (e.kind === 'rock') this.dust.burst(e.pos, this.n(8), { speed: 3, color: 0x8a8478, life: 0.5, size: 0.14, gravity: 10 });
       else if (e.kind === 'bongkah') this.bongkahPecah(e.pos, e.palette);
+      else if (e.kind === 'air') percikAir(this, e.pos, e.palette, 0.8);
       else if (e.kind === 'apiKejar' || e.kind === 'letik') this.apiPucat(e.pos, e.palette, e.kind === 'letik' ? 0.5 : 0.7);
       else if (e.kind === 'kabut') this.mistPuff(e.pos, e.palette, 0.7);
       else if (e.kind === 'ember') {
@@ -231,9 +233,13 @@ export class Effects {
       this.dust.burst({ x: e.def.pos.x, y: 0.15, z: e.def.pos.z }, this.n(8), { speed: 2.5, spread: 1.4, color: 0xc8a070, life: 0.45, size: 0.26, endSize: 0.6, drag: 3, alpha: 0.55 });
     });
     g.on('banting', (e) => this.hantamTanah(e.pos, e.att.palette, 0.8));
+    // Lilitan Naga: remasan memeras air; lontaran terakhir memercik ke segala arah.
+    g.on('hit', (e) => { if (e.remas) remasan(this, e.pos, e.att.palette); });
+    g.on('lontar', (e) => { const p = { x: e.pos.x, y: 1.0, z: e.pos.z }; remasan(this, p, e.att.palette, 1.8); percikAir(this, p, e.att.palette, 1.4, e.att.forward(_d)); });
     g.on('bolaLepas', (e) => this.apiPucat(e.pos, e.f.palette, 0.35));
     g.on('step', (e) => {
       const p = e.f.pos;
+      if (e.f.def.bentuk === 'ular') { rayap(this, e.f); return; }
       if (e.f.besar) { // derap raksasa: kepulan debu di telapak yang mendarat
         const s = Math.sin(e.f.walkPhase) >= 0 ? 1 : -1, q = e.f.localToWorld([s * 0.3, 0.08, 0.25], _t);
         this.dust.burst(q, this.n(5), { speed: 1.6, spread: 1.5, color: 0xc8a070, life: 0.5, size: 0.28, endSize: 0.7, drag: 3, alpha: 0.5 });
@@ -244,7 +250,10 @@ export class Effects {
     });
     g.on('active', (e) => {
       const f = e.f;
-      if (e.move.sapuan && f.rig?.j?.handR) {
+      if (e.move.rendah) { // Sapuan Ekor dilepas: cincin debu di sekeliling badan
+        this.ring(f.pos, 0xc8a070, { size: e.move.sapuan.jari, life: 0.32, additive: false, alpha: 0.6 });
+        this.game.camera.shake(feel.getaran.sapuanEkor);
+      } else if (e.move.sapuan && f.rig?.j?.handR) {
         // Cambuk Bara dilepas: kilat api di tangan.
         f.rig.j.handR.getWorldPosition(_t);
         this.add.emit({ pos: _t, life: 0.16, size: 1.2, endSize: 0.1, color: 0xffffff, alpha: 0.85 });
@@ -309,7 +318,8 @@ export class Effects {
         tr.update(_t, _b, active);
       }
       // Cambuk Bara (jurus sapuan): bara berkumpul di tangan, lalu rantai api menyapu busur di depan badan.
-      if (f.state === 'attack' && f.move?.sapuan && f.ph) this._sweep(f);
+      // Sapuan Ekor (sapuan rendah): debu & air terseret di sepanjang ekor.
+      if (f.state === 'attack' && f.move?.sapuan && f.ph) { if (f.move.rendah) sapuanEkor(this, f); else this._sweep(f); }
       // Tapak Dorong (jurus dorong): tenaga berkumpul di telapak, lalu gelombang kejut melaju di depan badan.
       if (f.state === 'attack' && f.move?.dorong && f.ph) this._gelombang(f);
       // Hentak Bumi (jurus hentak): gelombang tanah melebar dari kaki yang menghentak.

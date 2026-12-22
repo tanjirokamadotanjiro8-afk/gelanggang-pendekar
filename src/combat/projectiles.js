@@ -1,6 +1,6 @@
 // Proyektil: serpih batu (ilmu batu), panah cahaya & panah rasi (ilmu cahaya bintang), bola bara (ilmu api),
 // gumpalan kabut (ilmu kabut), sabit angin (ilmu angin), gelombang kejut (ilmu tenaga dalam), anak sumpit (senjata Sumpit);
-// makhluk: bongkah tanah berakar (Buto Alas), letik api & bola api pengejar (Banaspati).
+// makhluk: bongkah tanah berakar (Buto Alas), letik api & bola api pengejar (Banaspati), semburan air (Naga Tirta).
 // Logika 60 Hz, visual mengikuti. Panah Sekar berupa ILMU (cahaya yang dilepas dari tangan), bukan anak panah dari
 // busur — tetap masuk akal dengan senjata apa pun (CLAUDE.md §7). Proyektil tidak diberi garis tepi (CLAUDE.md §3).
 import * as THREE from 'three';
@@ -8,11 +8,13 @@ import { sphereCapsule, segmentVsCylinders, segmentSegmentDist } from '../core/c
 import { makeToon } from '../fx/toon.js';
 import { weaponColor } from '../characters/weaponModels.js';
 import { spritePendar } from '../fx/pendar.js';
+import { percikAir, tetesAir } from '../fx/efekMakhluk.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Vector3();
 const DT = 1 / 60;
 const API = new Set(['apiKejar', 'letik']); // api pucat (Banaspati)
 const sudut = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const dirOf = (yaw) => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
 /** Sabit (busur cincin) mendatar di bidang XZ, cembung ke +Z, pusat lengkung di belakang titik proyektil. */
 function arcGeo(r0, r1, span) {
@@ -38,7 +40,7 @@ export class ProjectileManager {
   constructor(game) {
     this.game = game;
     this.list = [];
-    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [], bongkah: [], apiKejar: [], letik: [] };
+    this.pool = { rock: [], arrow: [], starArrow: [], dart: [], ember: [], kabut: [], angin: [], gelombang: [], bongkah: [], apiKejar: [], letik: [], air: [] };
     this.geos = {
       rock: new THREE.DodecahedronGeometry(0.22, 0),
       shaft: new THREE.CylinderGeometry(0.02, 0.02, 0.8, 5),
@@ -66,6 +68,9 @@ export class ProjectileManager {
       // Api pucat: inti bulat dan nyala berbentuk tetes (ekornya ke belakang, −Z).
       apiInti: new THREE.SphereGeometry(0.1, 10, 8),
       apiNyala: tetesGeo(0.17, 0.52),
+      // Percik Tirta: gumpalan air berekor (tetes besar), buih di sekelilingnya.
+      tetes: tetesGeo(0.24, 0.5),
+      buih: new THREE.SphereGeometry(0.07, 8, 6),
     };
   }
 
@@ -165,6 +170,16 @@ export class ProjectileManager {
         m.add(grp);
         m.userData.palet = [[luar.material, 'primary'], [dalam.material, 'skin'], [inti.material, 'accent'], [pendar.material, 'glow']];
         m.userData.nyala = [luar, dalam];
+      } else if (kind === 'air') {
+        // Percik Tirta: selubung air tembus pandang, inti terang, dan butir buih yang berputar di sekelilingnya.
+        const luar = new THREE.Mesh(this.geos.tetes, makeToon({ color: 0xffffff, fog: false, transparent: true, opacity: 0.82 }));
+        const inti = new THREE.Mesh(this.geos.tetes, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false, depthWrite: false }));
+        inti.scale.set(0.5, 0.5, 0.62); inti.position.z = 0.03; luar.renderOrder = 3; inti.renderOrder = 4;
+        const buih = new THREE.Group(), mat = makeToon({ color: 0xf4ffff, fog: false });
+        for (const [x, y, z, sc] of [[0.24, 0.06, -0.12, 1], [-0.16, 0.2, -0.2, 0.75], [-0.1, -0.22, -0.02, 0.9], [0.1, -0.12, -0.42, 0.6]]) { const b = new THREE.Mesh(this.geos.buih, mat); b.position.set(x, y, z); b.scale.setScalar(sc); buih.add(b); }
+        m.add(luar, inti, buih);
+        m.userData.palet = [[luar.material, 'glow'], [inti.material, 'skin']];
+        m.userData.buih = buih;
       } else if (kind === 'rock') {
         for (let i = 0; i < 3; i++) {
           const r = new THREE.Mesh(this.geos.rock, makeToon({ color: 0x9c9a8e, fog: false }));
@@ -259,6 +274,9 @@ export class ProjectileManager {
       // Tanah rontok saat bongkah dilepas.
       const at = owner.localToWorld([0, pd.lepas ?? pd.height, 0.6], _a);
       fx.dust.burst(at, fx.n(8), { speed: 2.4, color: owner.palette.primary, life: 0.6, size: 0.12, gravity: 11, drag: 1 });
+    } else if (fx && pd.kind === 'air') {
+      // Semburan dari mulut: air memercik di titik lepas.
+      percikAir(fx, owner.localToWorld([0, pd.lepas ?? pd.height, pd.depan ?? 0.7], _a), owner.palette, 0.7, dirOf(yaw));
     } else if (fx && pd.kind !== 'rock') {
       // Kilat saat cahaya dilepas dari tangan.
       const at = owner.localToWorld([0, pd.height, 0.55], _a);
@@ -373,6 +391,14 @@ export class ProjectileManager {
       else if (p.kind === 'bongkah') {
         p.spin += dt * 9; p.mesh.rotation.x = p.spin;
         if (fx && Math.random() < 0.5) fx.dust.emit({ pos: p.pos, vel: { x: (Math.random() - 0.5) * 0.8, y: 0, z: (Math.random() - 0.5) * 0.8 }, life: 0.5, size: 0.1, endSize: 0.05, color: Math.random() < 0.6 ? p.owner.palette.primary : p.owner.palette.secondary, gravity: 9, alpha: 0.9 });
+      }
+      else if (p.kind === 'air') {
+        // Gumpalan air bergetar searah lesatannya; tetes tertinggal di belakang.
+        p.spin += dt * 16;
+        p.mesh.rotation.y = Math.atan2(p.dir.x, p.dir.z);
+        p.mesh.scale.set(1 + Math.sin(p.spin) * 0.09, 1 - Math.sin(p.spin) * 0.09, 1 + Math.sin(p.spin * 0.7) * 0.12);
+        p.mesh.userData.buih.rotation.z = p.spin * 0.6;
+        if (fx) tetesAir(fx, { x: p.pos.x - p.dir.x * 0.4, y: p.pos.y, z: p.pos.z - p.dir.z * 0.4 }, p.owner.palette, 0.26, 0.2);
       }
       else if (API.has(p.kind)) {
         // Api pucat: nyala bergetar searah lesatannya, percik biru tertinggal di belakang.
