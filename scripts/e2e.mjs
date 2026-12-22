@@ -1049,7 +1049,13 @@ try {
           for (const b of kotak('.tabs button')) for (const a of kotak('.toolbar button')) if (tumpuk(a.r, b.r)) x.push(`${nama} ${l}: ${b.t} tertutup ${a.t}`);
           if (!T.muat()) x.push(`${nama} ${l}: tidak muat`);
         };
-        window.__game.showSelect('vs'); periksa('petarung'); T.tekan('Lanjut'); periksa('lawan'); window.__game.showSelect('tantangan'); periksa('jalur');
+        // Huruf tiap perangkat berbeda lebar: diuji juga dengan huruf yang lebar.
+        for (const huruf of ['', "'DejaVu Sans', Verdana, sans-serif"]) {
+          document.documentElement.style.setProperty('--font', huruf);
+          const h = huruf ? ' (huruf lebar)' : '';
+          window.__game.showSelect('vs'); periksa(`petarung${h}`); T.tekan('Lanjut'); periksa(`lawan${h}`); window.__game.showSelect('tantangan'); periksa(`jalur${h}`);
+        }
+        document.documentElement.style.removeProperty('--font');
         return x;
       }, `${width}×${height}`));
     }

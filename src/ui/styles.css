@@ -189,6 +189,7 @@ h2.screen-title { margin: 0; font-size: 26px; color: var(--gold); -webkit-text-s
 /* ---------- bilah alat atas ---------- */
 .toolbar { position: absolute; top: 62px; right: calc(8px + var(--safe-r)); display: flex; gap: 6px; z-index: 5; }
 .toolbar.menu { top: 8px; }
+.toolbar.menu .jeda { display: none; } /* di menu tidak ada yang dijeda: ruangnya untuk judul & tab */
 .tbtn { font-family: var(--font); font-size: 12px; font-weight: 900; padding: 5px 8px; border: 2px solid var(--ink); border-radius: 8px; background: rgba(255,240,210,.9); color: var(--ink); cursor: pointer; min-width: 34px; }
 .tbtn.on { background: var(--gold); }
 .fps { position: absolute; top: 62px; left: calc(8px + var(--safe-l)); font: 700 12px/1.2 monospace; background: rgba(0,0,0,.55); color: #9f9; padding: 3px 6px; border-radius: 4px; pointer-events: none; z-index: 5; white-space: pre; }

@@ -203,7 +203,7 @@ export class Game {
       },
     });
     const pause = document.createElement('button');
-    pause.className = 'tbtn';
+    pause.className = 'tbtn jeda';
     pause.textContent = '❚❚';
     pause.addEventListener('click', (e) => { e.stopPropagation(); this.togglePause(); });
     bar.append(style, tune, fps, pause);
